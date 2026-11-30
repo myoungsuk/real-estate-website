@@ -172,6 +172,12 @@ test("되살리기 결과: 일부 건너뜀은 까닭별 한 줄(relinked·chang
   const nothing = restoreResultText("가상", { restored: {}, skipped: [{ table: "notes", reason: "exists", count: 1 }], remaining: 0 });
   assert.equal(nothing.lead, "'가상'에서 되살린 것이 없습니다. 아래 까닭을 보세요.");
   assert.equal(nothing.state, "warn");
+  // 메모 사진이 30장을 넘게 되어 남긴 사진(note_full, 사용자 답 2026-11-30 "넘으면 휴지통에 남김")
+  const full = restoreResultText("가상 사진", { restored: { files: 0 }, skipped: [{ table: "files", reason: "note_full", count: 2 }], remaining: 2 });
+  assert.equal(full.lines.length, 1);
+  assert.equal(full.lines[0].text, "그 메모에 사진이 이미 30장이라 남겨 두었습니다. 메모에서 쓰지 않는 사진을 지운 뒤 이 묶음에서 다시 '되살리기'를 누르세요.");
+  assert.match(full.lines[0].subject, /2장$/u);
+  assert.equal(full.remaining, true);
 });
 
 test("영구 삭제 글자 확인·결과·오류 글", () => {

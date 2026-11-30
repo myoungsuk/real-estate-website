@@ -356,6 +356,68 @@ test("사진 한 장만 지운 묶음은 그 메모가 없으면 note_missing으
   assert.deepEqual(noteFileRows(database).map((row) => row.id).sort(), [keep.id, single.id].sort());
 });
 
+// 사용자 답 2026-11-30 "넘으면 휴지통에 남김": 되살리면 메모 사진이 30장(올리기 상한)을 넘게 되는 사진은 넣지 않고 휴지통에 남긴다.
+const fillNotePhotos = (database, noteId, count) => {
+  const insert = database.prepare("INSERT INTO files (id, r2_key, kind, mime_type, byte_size, sha256_hex, note_id, created_at) VALUES (?, ?, 'property_photo', 'image/jpeg', 10, ?, ?, ?)");
+  for (let index = 0; index < count; index += 1) insert.run(`fill-${index}`, `work/property_photo/2026/11/fill-${index}.jpg`, "a".repeat(64), noteId, STAMP);
+};
+const notePhotoCount = (database, noteId) => rows(database, "SELECT count(*) AS n FROM files WHERE note_id = ?", noteId)[0].n;
+
+test("사진 한 장을 지운 뒤 그 메모가 30장으로 차면 되살리기는 그 사진을 note_full로 휴지통에 남기고, 한 장을 지운 뒤 다시 누르면 들어간다", async () => {
+  const { database, env } = setup();
+  const note = await makeNote(env, { body: "가상 현장" });
+  const photo = (await uploadTo(env, `note:${note.id}`)).json.data.file;
+  const batch = (await work(env, `/files/${photo.id}`, { method: "DELETE", body: {} })).json.data.trash.batchId;
+  fillNotePhotos(database, note.id, 30);
+  assert.equal((await uploadTo(env, `note:${note.id}`)).status, 409, "올리기는 30장에서 막힘");
+
+  const full = await restore(env, batch);
+  assert.equal(full.status, 200, JSON.stringify(full.json));
+  assert.deepEqual([full.json.data.restored.files, full.json.data.remaining, full.json.data.skipped], [0, 1, [{ table: "files", reason: "note_full", count: 1 }]]);
+  assert.equal(notePhotoCount(database, note.id), 30, "31장이 되지 않음");
+  assert.deepEqual(trashFileRows(database, batch), [photo.id], "휴지통에 그대로 남음");
+  assert.equal(rows(database, "SELECT json_extract(row_json, '$._skip') AS skip FROM trash_rows WHERE batch_id = ?", batch)[0].skip, null, "남긴 줄의 표시는 지움");
+
+  database.prepare("DELETE FROM files WHERE id = 'fill-0'").run();
+  const again = await restore(env, batch);
+  assert.deepEqual([again.json.data.restored.files, again.json.data.remaining, again.json.data.skipped], [1, 0, []]);
+  assert.equal(notePhotoCount(database, note.id), 30);
+  assert.equal((await work(env, `/notes/${note.id}`)).json.data.photos.some((item) => item.id === photo.id), true);
+});
+
+test("한 묶음에 같은 메모 사진이 여러 장이면 남은 자리만큼 올린 차례대로 넣고 나머지만 note_full로 남긴다", async () => {
+  const { database, env } = setup();
+  const note = await makeNote(env, { body: "가상 현장" });
+  const ids = [];
+  for (let index = 0; index < 3; index += 1) ids.push((await uploadTo(env, `note:${note.id}`)).json.data.file.id);
+  const batches = [];
+  for (const id of ids) batches.push((await work(env, `/files/${id}`, { method: "DELETE", body: {} })).json.data.trash.batchId);
+  // 화면에서 만들 수 없는 '같은 메모 사진 여러 장' 묶음을 만들려고 세 묶음을 하나로 합친다(차례 세기 확인용).
+  for (const other of batches.slice(1)) {
+    database.prepare("UPDATE trash_rows SET batch_id = ? WHERE batch_id = ?").run(batches[0], other);
+    database.prepare("DELETE FROM trash_batches WHERE id = ?").run(other);
+  }
+  fillNotePhotos(database, note.id, 28);
+
+  const back = await restore(env, batches[0]);
+  assert.equal(back.status, 200, JSON.stringify(back.json));
+  assert.deepEqual([back.json.data.restored.files, back.json.data.remaining, back.json.data.skipped], [2, 1, [{ table: "files", reason: "note_full", count: 1 }]]);
+  assert.equal(notePhotoCount(database, note.id), 30);
+  const sorted = [...ids].sort();
+  assert.deepEqual(trashFileRows(database, batches[0]), [sorted[2]], "올린 때가 같으면 id 순서로 뒤의 것이 남음");
+});
+
+test("메모째 지운 묶음(메모 + 사진 30장)은 30장을 모두 되살린다(상한 검사가 제 사진을 세지 않음)", async () => {
+  const { database, env } = setup();
+  const note = await makeNote(env, { body: "가상 현장" });
+  fillNotePhotos(database, note.id, 30);
+  const batch = (await work(env, `/notes/${note.id}`, { method: "DELETE" })).json.data.trash.batchId;
+  assert.equal(trashFileRows(database, batch).length, 30);
+  const back = await restore(env, batch);
+  assert.deepEqual([back.json.data.restored.notes, back.json.data.restored.files, back.json.data.remaining, back.json.data.skipped], [1, 30, 0, []]);
+  assert.equal(notePhotoCount(database, note.id), 30);
+});
+
 test("손님을 지우면 그 손님 메모·단독 거래 메모의 사진이 같은 묶음에 들고 7일 만료 때 R2까지 지워진다. 함께 하는 거래에 남기는 메모(손님 연결만 끊음)의 사진은 메모와 함께 남는다", async () => {
   const { database, env, r2 } = setup();
   const a = await makeCustomer(env, "가상 손님 A");
