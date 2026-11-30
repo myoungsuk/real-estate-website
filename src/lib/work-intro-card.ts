@@ -2,9 +2,13 @@
 // 글은 src/lib/work/intro-paper.mjs buildIntroView()가 office.json 확정 공개 정보로 만들고, 이 파일은 그리기만 한다(입력 칸·서버 요청·브라우저 저장 없음).
 // 사진은 공개 승인 사진(대표·사무소 간판·상담실·리더스시티 4·5블록·신흥 SK뷰)만 쓴다. 모든 모양 아래에 사무소 명시사항 5항목(28px).
 // view.copy(한 줄 글)는 '문구 고치기' 칸에서 고칠 수 있다(2판). 고친 글이 제 자리를 넘으면(아래 글과 겹치면) overflow로 알린다.
+// 끌어 옮기기(대조표 13위 PR 3): 그림에 로고가 없어 '대표 사진'·'한 줄 글' 두 부품만 part()로 감쌌다(부품 목록은 paper-layout.mjs SHAPE_PARTS). 그리는 차례·계산은 감싸기 전과 같아
+// 편집하지 않은 그림은 감싸기 전 PNG와 바이트까지 같다(e2e/admin-paper-edit-shapes.spec.mjs). 초록 카드·사진 크게의 한 줄 글은 자기 색 칸(초록 칸·큰 사진 칸) 안에서만 움직인다.
 import { INTRO_CARD_SIZE } from "./work/intro-paper.mjs";
+import { PAPER_EDIT_RULES, paperZone, shapeParts, splitZones } from "./work/paper-layout.mjs";
 import { CARD_COLORS as C, text, type Pen } from "./work-card-draw";
 import { drawCover, drawOfficeFooter, fitPx, loadImage, measureOfficeFooter, paintBackground } from "./work-paper-parts";
+import { circleBox, composePaper, part, textBox, type Composer, type EditPaper, type PaperLayout, type PaperPartBox, type PaperPartDef, type PaperPlaces } from "./work-paper-compose";
 
 export type IntroShape = "white" | "green" | "photo";
 export type IntroView = {
@@ -20,7 +24,7 @@ export type IntroView = {
   photos: { representative: string; storefront: string; strip: readonly (readonly string[])[] };
   disclosure: string[];
 };
-export type IntroResult = { dataUrl: string; overflow: boolean; minBodyPx: number };
+export type IntroResult = { dataUrl: string; overflow: boolean; minBodyPx: number; parts: PaperPartBox[]; lockTop: number };
 
 const W = INTRO_CARD_SIZE.width;
 const H = INTRO_CARD_SIZE.height;
@@ -30,7 +34,7 @@ const RED = "#B3261E";
 const GREEN = { deep: "#1F4A36", cream: "#F4EFE1", light: "#DDE7DF", ink: "#1D2A22", soft: "#4A544D", rule: "#CFC6AE" };
 
 type Images = { representative: HTMLImageElement | null; storefront: HTMLImageElement | null; strip: (HTMLImageElement | null)[] };
-type Ctx = { pen: Pen; view: IntroView; images: Images };
+type Ctx = { pen: Pen; view: IntroView; images: Images; cm: Composer };
 
 // 사진 칸: 사진이 없으면(읽기 실패) 옅은 회색 칸만.
 function photoBox(pen: Pen, image: HTMLImageElement | null, box: { x: number; y: number; w: number; h: number }, fy = 0.5) {
@@ -74,16 +78,19 @@ function contactRow(pen: Pen, left: string[], phone: string, y: number, { color 
 }
 
 // ── 01 흰 종이 ──
-function drawWhite({ pen, view, images }: Ctx) {
+// 부품: 대표 사진 · 한 줄 글.
+function drawWhite({ pen, view, images, cm }: Ctx): PaperLayout {
   paintBackground(pen, W, H, C.paper);
   const foot = footer(pen, view);
   const photo = { x: PAD, y: 72, w: 300, h: 380 };
-  photoBox(pen, images.representative, photo, 0.2);
+  part(cm, pen, "photo", () => photoBox(pen, images.representative, photo, 0.2), () => photo);
   const rx = photo.x + photo.w + 40;
   const rw = W - PAD - rx;
   let y = text(pen, `${view.brand} ${view.role}`, rx, photo.y + 8, { px: 28, color: C.soft, maxW: rw, lh: 1.35 });
   y = text(pen, view.name, rx, y + 4, { px: fitPx(pen, view.name, rw, 112, 72), weight: 900, color: C.navy, lh: 1.15 });
-  y = text(pen, view.copy.white, rx, y + 10, { px: 40, weight: 800, maxW: rw, lh: 1.35 });
+  const lineAt = y + 10;
+  const lineOpts = { px: 40, weight: 800, maxW: rw, lh: 1.35 };
+  y = part(cm, pen, "line", () => text(pen, view.copy.white, rx, lineAt, lineOpts), () => textBox(pen, view.copy.white, rx, lineAt, lineOpts));
   const placeBottom = text(pen, view.place, rx, y + 10, { px: 26, color: C.soft, maxW: rw, lh: 1.35 });
   // 대표 말(소개글 셋째 문장): 왼쪽 빨간 줄
   const qTop = photo.y + photo.h + 50;
@@ -99,11 +106,12 @@ function drawWhite({ pen, view, images }: Ctx) {
   if (pen.draw) { pen.ctx.fillStyle = C.paper2; pen.ctx.fillRect(PAD - 20, boxTop, MAXW + 40, boxBottom - boxTop); }
   // 회색 칸 안이라 왼쪽 글을 20px 안으로(칸이 좌우 20px 넓음) 들이지 않고 PAD에 맞춘다.
   inner(pen);
-  return { bottom: crowded ? Infinity : boxBottom, limit: foot - 20 };
+  return { bottom: crowded ? Infinity : boxBottom, limit: foot - 20, lockTop: foot };
 }
 
 // ── 06 초록 카드 ──
-function drawGreen({ pen, view, images }: Ctx) {
+// 부품: 대표 사진(둥근 사진 + 테두리) · 한 줄 글(초록 칸 안에서만).
+function drawGreen({ pen, view, images, cm }: Ctx): PaperLayout {
   const r = 150;
   const cx = PAD + r;
   const cy = 80 + r;
@@ -113,18 +121,24 @@ function drawGreen({ pen, view, images }: Ctx) {
   const top = (p: Pen) => {
     let y = text(p, `${view.brand} ${view.role}`, rx, cy - 140, { px: 28, color: GREEN.light, maxW: rw, lh: 1.35 });
     y = text(p, view.name, rx, y + 4, { px: fitPx(p, view.name, rw, 112, 72), weight: 900, color: GREEN.cream, lh: 1.15 });
-    y = text(p, view.copy.green, rx, y + 12, { px: 36, weight: 700, color: "#FFFFFF", maxW: rw, lh: 1.4 });
+    const lineAt = y + 12;
+    const lineOpts = { px: 36, weight: 700, color: "#FFFFFF", maxW: rw, lh: 1.4 };
+    y = part(cm, p, "line", () => text(p, view.copy.green, rx, lineAt, lineOpts), () => textBox(p, view.copy.green, rx, lineAt, lineOpts));
     const ruleY = Math.max(y, cy + r) + 36;
     if (p.draw) { p.ctx.fillStyle = "rgba(221, 231, 223, 0.35)"; p.ctx.fillRect(PAD, ruleY, MAXW, 2); }
     return text(p, view.quote, PAD, ruleY + 28, { px: 32, color: GREEN.light, maxW: MAXW, lh: 1.5 });
   };
   const split = top({ ...pen, draw: false }) + 44;
+  cm.zones.green = splitZones(split).green;
   if (pen.draw) {
     pen.ctx.fillStyle = GREEN.cream;
     pen.ctx.fillRect(0, 0, W, H);
     pen.ctx.fillStyle = GREEN.deep;
     pen.ctx.fillRect(0, 0, W, split);
-    // 둥근 대표 사진 + 크림색 테두리
+  }
+  // 둥근 대표 사진 + 크림색 테두리(굵기 6이라 겉 네모는 반지름 + 3)
+  part(cm, pen, "photo", () => {
+    if (!pen.draw) return;
     pen.ctx.save();
     pen.ctx.beginPath();
     pen.ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -136,20 +150,22 @@ function drawGreen({ pen, view, images }: Ctx) {
     pen.ctx.beginPath();
     pen.ctx.arc(cx, cy, r, 0, Math.PI * 2);
     pen.ctx.stroke();
-  }
+  }, () => circleBox(cx, cy, r + 3));
   top(pen);
   const foot = footer(pen, view, { color: GREEN.ink, soft: GREEN.soft, rule: GREEN.rule });
   let y = strip(pen, view, images, split + 40, 170, GREEN.deep, 700);
   if (pen.draw) { pen.ctx.fillStyle = GREEN.deep; pen.ctx.fillRect(PAD, y + 26, MAXW, 2); }
   y = contactRow(pen, [view.hours, view.place], view.phone, y + 50, { color: GREEN.deep, soft: GREEN.soft });
-  return { bottom: y, limit: foot - 20 };
+  return { bottom: y, limit: foot - 20, lockTop: foot };
 }
 
 // ── 10 사진 크게 ──
-function drawPhoto({ pen, view, images }: Ctx) {
+// 부품: 한 줄 글(큰 사진 칸 안에서만) · 대표 사진.
+function drawPhoto({ pen, view, images, cm }: Ctx): PaperLayout {
   paintBackground(pen, W, H, C.paper);
   const foot = footer(pen, view);
   const photoH = 620;
+  cm.zones.photo = paperZone("photo", PAPER_EDIT_RULES.margin, photoH - PAPER_EDIT_RULES.lockGap);
   photoBox(pen, images.storefront, { x: 0, y: 0, w: W, h: photoH }, 0.35);
   if (pen.draw) {
     const grad = pen.ctx.createLinearGradient(0, photoH * 0.5, 0, photoH);
@@ -161,11 +177,12 @@ function drawPhoto({ pen, view, images }: Ctx) {
   const headPx = fitPx(pen, view.copy.photo, MAXW, 76, 52);
   const headTop = photoH - 40 - headPx * 1.15;
   // 한 줄에 들지 않으면(52px에도 넘침) 둘째 줄이 사진 아래 칸으로 내려가므로 막는다.
-  const headLines = text(pen, view.copy.photo, PAD, headTop, { px: headPx, weight: 900, color: "#FFFFFF", lh: 1.15 });
+  const headOpts = { px: headPx, weight: 900, color: "#FFFFFF", lh: 1.15 };
+  const headLines = part(cm, pen, "line", () => text(pen, view.copy.photo, PAD, headTop, headOpts), () => textBox(pen, view.copy.photo, PAD, headTop, headOpts));
   const crowded = headLines > headTop + headPx * 1.15 + 1;
   text(pen, view.place, PAD, headTop - 28 * 1.35 - 4, { px: 28, weight: 600, color: "#FFFFFF", lh: 1.35 });
   const photo = { x: PAD, y: photoH + 40, w: 200, h: 240 };
-  photoBox(pen, images.representative, photo, 0.2);
+  part(cm, pen, "photo", () => photoBox(pen, images.representative, photo, 0.2), () => photo);
   const rx = photo.x + photo.w + 36;
   const rw = W - PAD - rx;
   let y = text(pen, view.role, rx, photo.y, { px: 26, color: C.soft, maxW: rw, lh: 1.35 });
@@ -174,12 +191,14 @@ function drawPhoto({ pen, view, images }: Ctx) {
   y = Math.max(y, photo.y + photo.h) + 30;
   if (pen.draw) { pen.ctx.fillStyle = C.edge; pen.ctx.fillRect(PAD, y, MAXW, 2); }
   y = contactRow(pen, [view.hours], view.phone, y + 24);
-  return { bottom: crowded ? Infinity : y, limit: foot - 16 };
+  return { bottom: crowded ? Infinity : y, limit: foot - 16, lockTop: foot };
 }
 
-const DRAW: Record<IntroShape, (c: Ctx) => { bottom: number; limit: number }> = { white: drawWhite, green: drawGreen, photo: drawPhoto };
+const DRAW: Record<IntroShape, (c: Ctx) => PaperLayout> = { white: drawWhite, green: drawGreen, photo: drawPhoto };
 
-export async function renderIntroCard(canvas: HTMLCanvasElement, shape: IntroShape, view: IntroView): Promise<IntroResult> {
+// 편집 종이 준비(13위 PR 3): 사진을 읽은 뒤 같은 그리기 함수로 부품 목록을 잰다. 줄이기·내리기는 없다(배율 1, 내림 0).
+// 바탕: 캔버스 폭을 다시 정해 상태까지 처음으로 돌린다(감싸기 전에는 새 캔버스에 한 번만 그렸으므로 그때와 같은 상태에서 그린다).
+export async function prepareIntroPaper(canvas: HTMLCanvasElement, shape: IntroShape, view: IntroView): Promise<EditPaper> {
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d");
@@ -192,8 +211,24 @@ export async function renderIntroCard(canvas: HTMLCanvasElement, shape: IntroSha
     document.fonts?.ready,
   ]);
   const images: Images = { representative, storefront, strip };
-  const pen: Pen = { ctx, draw: true, minPx: 999, dy: 0, pad: PAD, maxW: MAXW };
-  ctx.clearRect(0, 0, W, H);
-  const layout = DRAW[shape]({ pen, view, images });
-  return { dataUrl: canvas.toDataURL("image/png"), overflow: layout.bottom > layout.limit, minBodyPx: pen.minPx };
+  return composePaper({
+    ctx,
+    defs: shapeParts(`intro:${shape}`) as readonly PaperPartDef[],
+    pad: PAD,
+    maxW: MAXW,
+    scales: [1],
+    maxDy: 0,
+    base: (c) => {
+      c.canvas.width = W;
+      c.clearRect(0, 0, W, H);
+    },
+    run: (pen, cm) => DRAW[shape]({ pen, view, images, cm }),
+  });
+}
+
+// overrides: 끌어 옮긴 부품 자리. 비면 처음 배치다. 고친 배치여도 처음 흐름이 넘치면 overflow로 막는다(손대지 않은 글이 겹치지 않게).
+export async function renderIntroCard(canvas: HTMLCanvasElement, shape: IntroShape, view: IntroView, overrides: PaperPlaces = {}): Promise<IntroResult> {
+  const paper = await prepareIntroPaper(canvas, shape, view);
+  const { parts, minPx } = paper.draw(overrides);
+  return { dataUrl: canvas.toDataURL("image/png"), overflow: paper.overflow, minBodyPx: minPx, parts, lockTop: paper.lockTop };
 }

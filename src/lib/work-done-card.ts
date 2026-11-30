@@ -32,7 +32,7 @@ export type DonePlace = { x: number; y: number; k: number };
 export type DoneOverrides = Partial<Record<DonePartId, DonePlace>>;
 // 부품의 겉 네모(그림 px)와 지금 배율, 가장 작은 글자(그림만 있으면 null).
 export type DonePartBox = { id: DonePartId; label: string; kind: "title" | "body"; x: number; y: number; w: number; h: number; k: number; minPx: number | null };
-// parts·lockTop은 '기본' 모양만 돌려준다(다른 모양은 아직 끌어 옮기기가 없음).
+// parts·lockTop은 '기본' 모양 결과다(다른 모양은 work-done-shapes.ts DoneShapeResult, 13위 PR 3).
 export type DoneCardResult = { dataUrl: string; overflow: boolean; minBodyPx: number; parts?: DonePartBox[]; lockTop?: number };
 // 편집 종이: 한 번 준비한 뒤 배치만 바꿔 다시 그린다(글꼴·로고·자동 줄임 배율은 준비 때 정함).
 export type DonePaper = { lockTop: number; overflow: boolean; measure: (overrides: DoneOverrides) => DonePartBox[]; draw: (overrides: DoneOverrides) => { parts: DonePartBox[]; minPx: number } };

@@ -1,0 +1,32 @@
+---
+// 홍보 종이 편집 칸(대조표 13위 PR 2·3): 그림과 같은 함수로 그린 canvas 위에 부품 손잡이를 얹는다(src/lib/work-paper-editor.ts가 채움).
+// 거래 완료·대표 소개 두 칸이 같이 쓴다. 배치는 화면 메모리에만 두고 서버 요청·저장·주소·브라우저 저장소에 넣지 않는다.
+interface Props {
+  // 안내 글 앞머리(움직이는 것). 거래 완료는 '글', 대표 소개는 '사진과 글'.
+  what?: string;
+}
+const { what = "글" } = Astro.props;
+---
+<div class="paper-edit" data-paper-edit hidden>
+  <div class="paper-edit__bar" role="group" aria-label="종이 편집">
+    <button class="work-secondary-button" type="button" data-edit-act="undo" aria-keyshortcuts="Control+Z" disabled>되돌리기</button>
+    <button class="work-secondary-button" type="button" data-edit-act="redo" aria-keyshortcuts="Control+Shift+Z Control+Y" disabled>다시</button>
+    <button class="work-secondary-button" type="button" data-edit-act="reset" disabled>처음 배치로</button>
+    <p class="paper-edit__hint">종이 위 {what}을 끌어 옮기고 모서리로 크기를 바꿉니다. 맨 아래 사무소 명시사항 칸은 움직이지 않습니다.</p>
+  </div>
+  <div class="paper-edit__paper" data-edit-paper>
+    <canvas role="img" data-edit-canvas></canvas>
+    <div class="paper-edit__guide" aria-hidden="true" data-edit-guide></div>
+    <span class="paper-edit__lock" aria-hidden="true" data-edit-lock>🔒 고정 · 사무소 명시사항</span>
+    <div class="paper-edit__parts" data-edit-parts></div>
+  </div>
+  <p class="paper-edit__sel" aria-live="polite" data-edit-sel></p>
+  <div class="paper-edit__pad" role="group" aria-label="고른 글 옮기기">
+    <button class="work-secondary-button" type="button" data-edit-nudge="smaller">작게</button>
+    <button class="work-secondary-button" type="button" data-edit-nudge="up">▲ 위</button>
+    <button class="work-secondary-button" type="button" data-edit-nudge="bigger">크게</button>
+    <button class="work-secondary-button" type="button" data-edit-nudge="left">◀ 왼쪽</button>
+    <button class="work-secondary-button" type="button" data-edit-nudge="down">▼ 아래</button>
+    <button class="work-secondary-button" type="button" data-edit-nudge="right">오른쪽 ▶</button>
+  </div>
+</div>

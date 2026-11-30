@@ -3,6 +3,7 @@ import AdminIcon from "../../../components/admin/AdminIcon.astro";
 import AdminPageHelp from "../../../components/admin/AdminPageHelp.astro";
 import BusinessCard from "../../../components/admin/BusinessCard.astro";
 import PaperCopyFields from "../../../components/admin/PaperCopyFields.astro";
+import PaperEditSheet from "../../../components/admin/PaperEditSheet.astro";
 import office from "../../../data/office.json";
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import { INTRO_SHAPES, INTRO_SHAPE_DEFAULT } from "../../../lib/work/intro-paper.mjs";
@@ -137,30 +138,8 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
       <p class="admin-form-status" role="status" aria-live="polite" data-done-status></p>
       <figure class="paper-done__preview" data-done-preview hidden>
         <img alt="" data-done-image />
-        <!-- 편집 종이(대조표 13위 PR 2): '기본' 모양만. 그림과 같은 함수로 그린 canvas 위에 글 손잡이를 얹는다. 배치는 화면 메모리에만 둔다. -->
-        <div class="paper-edit" data-paper-edit hidden>
-          <div class="paper-edit__bar" role="group" aria-label="종이 편집">
-            <button class="work-secondary-button" type="button" data-edit-act="undo" aria-keyshortcuts="Control+Z" disabled>되돌리기</button>
-            <button class="work-secondary-button" type="button" data-edit-act="redo" aria-keyshortcuts="Control+Shift+Z Control+Y" disabled>다시</button>
-            <button class="work-secondary-button" type="button" data-edit-act="reset" disabled>처음 배치로</button>
-            <p class="paper-edit__hint">종이 위 글을 끌어 옮기고 모서리로 크기를 바꿉니다. 아래 회색 띠(사무소 명시사항)는 움직이지 않습니다.</p>
-          </div>
-          <div class="paper-edit__paper" data-edit-paper>
-            <canvas role="img" data-edit-canvas></canvas>
-            <div class="paper-edit__guide" aria-hidden="true" data-edit-guide></div>
-            <span class="paper-edit__lock" aria-hidden="true" data-edit-lock>🔒 고정 · 사무소 명시사항</span>
-            <div class="paper-edit__parts" data-edit-parts></div>
-          </div>
-          <p class="paper-edit__sel" aria-live="polite" data-edit-sel></p>
-          <div class="paper-edit__pad" role="group" aria-label="고른 글 옮기기">
-            <button class="work-secondary-button" type="button" data-edit-nudge="smaller">작게</button>
-            <button class="work-secondary-button" type="button" data-edit-nudge="up">▲ 위</button>
-            <button class="work-secondary-button" type="button" data-edit-nudge="bigger">크게</button>
-            <button class="work-secondary-button" type="button" data-edit-nudge="left">◀ 왼쪽</button>
-            <button class="work-secondary-button" type="button" data-edit-nudge="down">▼ 아래</button>
-            <button class="work-secondary-button" type="button" data-edit-nudge="right">오른쪽 ▶</button>
-          </div>
-        </div>
+        <!-- 편집 종이(대조표 13위 PR 2·3): 모든 모양. 그림과 같은 함수로 그린 canvas 위에 글 손잡이를 얹는다. 배치는 모양마다 화면 메모리에만 둔다. -->
+        <PaperEditSheet />
       </figure>
       <canvas data-done-canvas hidden></canvas>
     </section>
@@ -186,6 +165,8 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
       <p class="admin-form-status" role="status" aria-live="polite" data-intro-status></p>
       <figure class="paper-done__preview" data-intro-preview hidden>
         <img alt="" data-intro-image />
+        <!-- 편집 종이(대조표 13위 PR 3): 대표 사진·한 줄 글 두 부품. 배치는 모양마다 화면 메모리에만 둔다. -->
+        <PaperEditSheet what="사진과 글" />
       </figure>
       <canvas data-intro-canvas hidden></canvas>
     </section>
@@ -263,11 +244,10 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
   <script>
     import office from "../../../data/office.json";
     import { loadLogo } from "../../../lib/work-card-draw";
-    import { basicDoneNotice, renderDoneShape, type DoneShape } from "../../../lib/work-done-shapes";
-    import { prepareDonePaper } from "../../../lib/work-done-card";
+    import { prepareDoneShape, renderDoneShape, type DoneShape } from "../../../lib/work-done-shapes";
     import { createPaperEditor, type PaperEditChange } from "../../../lib/work-paper-editor";
     import { checkPaperLayout, isFirstLayout, pulledMessage } from "../../../lib/work/paper-layout.mjs";
-    import { renderIntroCard, type IntroShape, type IntroView } from "../../../lib/work-intro-card";
+    import { prepareIntroPaper, renderIntroCard, type IntroShape, type IntroView } from "../../../lib/work-intro-card";
     import { CARD_SHAPE_VERTICAL, areaBandText, buildDoneNotice, doneFileName } from "../../../lib/work/promo-paper.mjs";
     import { buildIntroView, introFileName } from "../../../lib/work/intro-paper.mjs";
     import { todayInKorea } from "../../../lib/work/legal-dates.mjs";
@@ -302,7 +282,7 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
       const image = root.querySelector<HTMLImageElement>("[data-done-image]");
       const canvas = root.querySelector<HTMLCanvasElement>("[data-done-canvas]");
       const sheet = root.querySelector<HTMLElement>("[data-done-sheet]");
-      const editHost = root.querySelector<HTMLElement>("[data-paper-edit]");
+      const editHost = root.querySelector<HTMLElement>("[data-done-tool] [data-paper-edit]");
 
       // 인쇄: 누른 단추에 맞는 인쇄 칸 하나만 보이게 body에 표시를 달고, 인쇄 창이 닫히면 뗀다.
       const printAs = (mode: "done" | "card" | "sheet" | "sheet-v") => {
@@ -339,7 +319,7 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
           preview.hidden = true;
           if (editHost) editHost.hidden = true;
         };
-        // 편집 종이(대조표 13위 PR 2): 배치를 바꾸면 만든 그림을 거두고 다시 만들게 한다. 배치·되돌리기 기록은 이 변수에만 있다(입력이 바뀌거나 모양을 바꿔도 남음).
+        // 편집 종이(대조표 13위 PR 2·3): 배치를 바꾸면 만든 그림을 거두고 다시 만들게 한다. 배치·되돌리기 기록은 모양마다 이 편집기 메모리에만 있다(입력이 바뀌거나 모양을 바꿔도 남음).
         const editor = editHost
           ? createPaperEditor(editHost, (change: PaperEditChange) => {
               clearOutputs();
@@ -394,13 +374,13 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
           make.disabled = true;
           try {
             const alt = `거래 완료 알림: ${built.notice.name} · ${built.notice.fact}${built.notice.price ? ` · ${built.notice.price}` : ""}`;
-            // '기본' 모양은 편집 종이를 먼저 같은 글로 다시 준비한다. 글이 길어져 고친 글이 칸 밖이면 왼쪽 위를 두고 칸 안으로 당긴다.
-            const editing = chosen === "basic" && editor && editHost ? editor : null;
+            // 편집 종이를 먼저 그 모양·같은 글로 다시 준비한다(13위 PR 3부터 모든 모양). 글이 길어져 고친 글이 칸 밖이면 왼쪽 위를 두고 칸 안으로 당긴다.
+            const editing = editor && editHost ? editor : null;
             let pulled: string[] = [];
             if (editing) {
-              const paper = await prepareDonePaper(editing.canvas, basicDoneNotice(built.notice, words.copy));
+              const paper = await prepareDoneShape(editing.canvas, chosen, built.notice, words.copy);
               if (mine !== token) return;
-              pulled = editing.load(paper, alt);
+              pulled = editing.load(paper, alt, `done:${chosen}`);
             }
             const overrides = editing ? editing.overrides() : {};
             const result = await renderDoneShape(canvas, chosen, built.notice, words.copy, overrides);
@@ -483,6 +463,7 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
       const introPreview = root.querySelector<HTMLElement>("[data-intro-preview]");
       const introImage = root.querySelector<HTMLImageElement>("[data-intro-image]");
       const introCanvas = root.querySelector<HTMLCanvasElement>("[data-intro-canvas]");
+      const introEditHost = root.querySelector<HTMLElement>("[data-intro-tool] [data-paper-edit]");
       if (introMake && introDownload && introShare && introCopyButton && introStatus && introPreview && introImage && introCanvas) {
         let introToken = 0;
         const setIntroStatus = (text: string, state: "idle" | "success" | "error") => {
@@ -491,15 +472,29 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
         };
         const syncIntroShare = bindCardShare(introShare, introCopyButton, introDownload, setIntroStatus);
         const introShape = () => (introShapes.find((input) => input.checked)?.value ?? "white") as IntroShape;
-        const clearIntro = () => {
+        // 만든 그림(저장·공유)만 거둔다. 편집 종이는 그대로 둔다(배치를 바꿨을 때).
+        const clearIntroOutputs = () => {
           introToken += 1;
           introDownload.hidden = true;
           introDownload.removeAttribute("href");
           syncIntroShare();
-          introPreview.hidden = true;
           introImage.removeAttribute("src");
           introImage.alt = "";
         };
+        const clearIntro = () => {
+          clearIntroOutputs();
+          introPreview.hidden = true;
+          if (introEditHost) introEditHost.hidden = true;
+        };
+        // 편집 종이(대조표 13위 PR 3): 거래 완료와 같은 편집기. 배치·되돌리기 기록은 모양마다 이 편집기 메모리에만 있다.
+        const introEditor = introEditHost
+          ? createPaperEditor(introEditHost, (change: PaperEditChange) => {
+              clearIntroOutputs();
+              introMake.disabled = false;
+              const lead = [change.pulled.length > 0 ? pulledMessage(change.pulled) : "", change.note ?? ""].filter(Boolean).join(" ");
+              setIntroStatus(`${lead ? `${lead} ` : ""}배치를 바꿨습니다. '소개 그림 만들기'를 누르면 바꾼 배치로 그림을 다시 만듭니다.`, "idle");
+            })
+          : null;
         const introRender = async () => {
           const built = buildIntroView(office);
           if (!built.ok) {
@@ -518,20 +513,40 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
           const mine = ++introToken;
           introMake.disabled = true;
           try {
-            const result = await renderIntroCard(introCanvas, chosen, view);
+            const alt = `대표 소개: ${built.view.brand} ${built.view.role} ${built.view.name}`;
+            // 편집 종이를 먼저 같은 글·사진으로 준비한다. 고친 글이 길어져 칸 밖이면 왼쪽 위를 두고 칸 안으로 당긴다.
+            let pulled: string[] = [];
+            if (introEditor) {
+              const paper = await prepareIntroPaper(introEditor.canvas, chosen, view);
+              if (mine !== introToken) return;
+              pulled = introEditor.load(paper, alt, `intro:${chosen}`);
+            }
+            const overrides = introEditor ? introEditor.overrides() : {};
+            const result = await renderIntroCard(introCanvas, chosen, view, overrides);
             if (mine !== introToken) return;
             if (result.overflow) {
               setIntroStatus("글이 길어 그림 안 다른 글과 겹칩니다. '문구 고치기'의 글을 줄이거나 사무소 정보를 확인해 주세요.", "error");
               return;
             }
+            introImage.hidden = Boolean(introEditor);
+            if (introEditHost) introEditHost.hidden = !introEditor;
+            // 고친 배치는 마지막으로 다시 본다(종이 안·자기 색 칸 안·명시사항 칸과 겹치지 않음·글자 하한). 어긋나면 편집 종이만 두고 저장·공유 단추를 내놓지 않는다.
+            if (introEditor && !isFirstLayout(overrides)) {
+              const check = checkPaperLayout({ lockTop: result.lockTop, parts: result.parts });
+              if (!check.ok) {
+                introPreview.hidden = false;
+                setIntroStatus([pulled.length > 0 ? pulledMessage(pulled) : "", check.error.message].filter(Boolean).join(" "), "error");
+                return;
+              }
+            }
             introImage.src = result.dataUrl;
-            introImage.alt = `대표 소개: ${built.view.brand} ${built.view.role} ${built.view.name}`;
+            introImage.alt = alt;
             introPreview.hidden = false;
             introDownload.href = result.dataUrl;
             introDownload.download = introFileName(todayInKorea());
             introDownload.hidden = false;
             syncIntroShare();
-            setIntroStatus("✓ 그림을 만들었습니다. '그림 저장'으로 내려받으세요.", "success");
+            setIntroStatus(`✓ 그림을 만들었습니다. '그림 저장'으로 내려받으세요.${pulled.length > 0 ? ` ${pulledMessage(pulled)}` : ""}`, "success");
           } catch {
             if (mine === introToken) setIntroStatus("그림을 만들지 못했습니다. 다시 눌러 주세요.", "error");
           } finally {
@@ -555,6 +570,7 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
         resets.push(() => {
           for (const input of introShapes) input.checked = input.value === "white";
           introCopy?.resetAll();
+          introEditor?.clear();
           clearIntro();
           setIntroStatus("", "idle");
         });
