@@ -140,10 +140,13 @@ export function takeResultText(added, skippedCancelled, total) {
 
 // 주요 거래 묶음의 '다 담기'(2026-11-30): 묶음 이름을 붙인 단추 글자와, 자리가 모자라 못 담는 건수(over). 담기 상한은 그대로 PROMO_IDS_MAX건이다.
 // 묶음 안 거래가 남은 자리보다 많으면 위(금액 높은 순)에서 남은 자리만큼 담고, 못 담는 건수를 단추 옆에 미리 알린다.
+// 다 찼을 때(2026-11-30 사용자 결정 "'자리 없음'으로"): 그 묶음에서 담은 것이 있으면 'n건 담음', 없으면 '자리 없음'.
+// 담은 것이 없는 묶음에 '6건 담음'이 보이면 그 묶음을 담은 것처럼 읽혀서다. 해제 거래만 있는 묶음은 그대로 '담을 거래 없음'.
 export function takeGroupView(short, visible, pickedKeys, max = PROMO_IDS_MAX) {
   const room = max - pickedKeys.size;
   const candidates = visible.filter((item) => isPromoSelectable(item) && !pickedKeys.has(item.tradeKey)).length;
-  if (room <= 0) return { text: `${max}건 담음`, disabled: true, over: candidates };
+  const pickedHere = visible.filter((item) => pickedKeys.has(item.tradeKey)).length;
+  if (room <= 0 && (candidates > 0 || pickedHere > 0)) return { text: pickedHere > 0 ? `${pickedHere}건 담음` : "자리 없음", disabled: true, over: candidates };
   if (candidates === 0) return { text: visible.some((item) => pickedKeys.has(item.tradeKey)) ? `${short} 다 담음` : "담을 거래 없음", disabled: true, over: 0 };
   const count = Math.min(room, candidates);
   return { text: candidates <= room ? `${short} ${count}건 다 담기` : `${short} 위에서 ${count}건 담기`, disabled: false, over: candidates - count };

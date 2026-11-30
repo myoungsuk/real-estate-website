@@ -421,6 +421,12 @@ test("묶음 '다 담기'(주요 거래, 2026-11-30): 단추에 묶음 이름, �
   assert.deepEqual(takeGroupView("금액", trades.slice(0, 4), four), { text: "금액 다 담음", disabled: true, over: 0 });
   const full = new Set(trades.slice(0, 6).map((item) => item.tradeKey));
   assert.deepEqual(takeGroupView("59㎡대", trades, full), { text: "6건 담음", disabled: true, over: 4 }, "다 차면 꺼지고 남은 4건을 못 담는다고 알림");
+  // 다 찼을 때(사용자 결정 2026-11-30 "'자리 없음'으로"): 그 묶음에서 담은 것이 없으면 '자리 없음', 있으면 그 묶음에서 담은 건수
+  const other = Array.from({ length: 3 }, (_, n) => sale({ tradeKey: key("sale", "202611", 90 + n), aptName: `가상들${n}단지`, umdName: "천동", areaM2: 59.98, floor: 3, dealDate: "2026-11-10", priceWon: 300_000_000 }));
+  assert.deepEqual(takeGroupView("59㎡대", other, full), { text: "자리 없음", disabled: true, over: 3 }, "담은 것이 없는 묶음은 '6건 담음'이 아니라 '자리 없음'");
+  assert.deepEqual(takeGroupView("신고가", [trades[0], ...other], full), { text: "1건 담음", disabled: true, over: 3 }, "다른 묶음에서 담은 같은 거래도 이 묶음 건수로 셈");
+  assert.deepEqual(takeGroupView("신고가", trades.slice(0, 2), full), { text: "2건 담음", disabled: true, over: 0 }, "묶음을 다 담았고 다 찼으면 담은 건수");
+  assert.deepEqual(takeGroupView("59㎡대", [{ ...other[0], cancelled: true }], full), { text: "담을 거래 없음", disabled: true, over: 0 }, "해제 거래만 있으면 다 차도 '담을 거래 없음'");
   assert.deepEqual(takeGroupView("59㎡대", [{ ...trades[0], cancelled: true }], none), { text: "담을 거래 없음", disabled: true, over: 0 }, "해제 거래만 있으면 꺼짐");
   assert.deepEqual(takeGroupView("59㎡대", [], none), { text: "담을 거래 없음", disabled: true, over: 0 });
   assert.equal(takeGroupResultText("84㎡대", 6, 0, 4, 6), "84㎡대 묶음에서 6건을 담았습니다. 4건은 자리가 없어 담지 못했습니다(최대 6건). 담은 거래 6건(최대 6건).");

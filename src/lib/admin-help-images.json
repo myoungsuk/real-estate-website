@@ -802,7 +802,7 @@
     },
     "promo-make": {
       "route": "/admin/work/realprice/promo/",
-      "sources": "f254ea8e58a030becb617668678469b78442d6dba6932f00d06a2449c4a5effa",
+      "sources": "6cab05712cf3193fc927583560f8837988176facf66f9bd9aa1021e964a521a2",
       "shots": {
         "promo-phone-2-card": {
           "width": 780,

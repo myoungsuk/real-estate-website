@@ -283,7 +283,9 @@ test("실거래가 D안 주요 거래·다 담기: view=major 묶음 4개(신고
   await expect(groupTake("top"), "이미 담은 신고가 1건은 빼고 남은 자리 5건").toHaveText("금액 위에서 5건 담기");
   await groupTake("top").click();
   await expect(page.locator("[data-rt-live]")).toHaveText("금액 묶음에서 5건을 담았습니다. 4건은 자리가 없어 담지 못했습니다(최대 6건). 담은 거래 6건(최대 6건).");
-  await expect(groupTake("m84")).toHaveText("6건 담음");
+  await expect(groupTake("high"), "다 차면 그 묶음에서 담은 건수(사용자 결정 2026-11-30)").toHaveText("1건 담음");
+  await expect(groupTake("top")).toHaveText("6건 담음");
+  await expect(groupTake("m84"), "가짜 거래는 모두 84㎡대라 담은 6건이 이 묶음에도 있음").toHaveText("6건 담음");
   await expect(heads.nth(2).locator("[data-rt-group-note]"), "다 차면 넘친 건수 줄은 숨김").toBeHidden();
   await page.getByRole("button", { name: "비우기" }).click();
   majorItems = [];
