@@ -218,6 +218,16 @@ test("처리방침에 할 일의 손님 연결과 그 할 일을 손님과 함�
   has(privacy, "최근 개정일: 2026년 11월 30일", "개정일");
 });
 
+test("처리방침에 업무 메모에 붙이는 사진과 그 사진을 메모와 함께 지우는 기준이 있다(중개날개 대조표 11위, 사용자 답 2026-11-30 11:37:06 '11·13 추천대로')", async () => {
+  const privacy = await readSource("src/pages/privacy.astro");
+  const section = (number) => privacy.slice(privacy.indexOf(`<h2>${number}. `), privacy.indexOf(`<h2>${number + 1}. `));
+  const has = (text, part, name) => assert.ok(text.includes(part), name);
+  has(section(6), "<p>사진: 사무소가 손님 기록이나 업무 메모에 올린 현장 사진(집을 보러 가서 찍은 매물 사진 포함)과 서류 사진(주민등록번호를 가린 계약서 사본 포함). 사진에 찍힌 사람, 계약 상대방이나 그 집에 사는 분의 정보가 함께 담길 수 있으며, 신분증이나 주민등록번호가 보이는 사진은 올리지 않습니다.", "6항 사진 문단");
+  has(section(7), "메모에 붙인 사진은 그 메모와 함께 보관하고, 메모를 지우면 함께 지웁니다(손님 기록과 이은 메모는 손님 기록을 지울 때도 함께 지웁니다. 다른 손님과 함께한 거래에 걸린 메모와 사진은 그 거래에 남깁니다). 손님께서 삭제를 요청하시면", "7항 손님 기록 문단의 메모 사진 문장(함께한 거래 예외 포함)");
+  assert.ok(!privacy.includes("사무소가 손님 기록에 올린 현장 사진과 서류 사진"), "옛 6항 사진 문장이 남지 않음");
+  has(privacy, "업무 메모에 붙이는 사진과 그 삭제 기준 추가)", "개정일 괄호");
+});
+
 test("Google 태그는 공개 레이아웃의 Production 빌드와 운영 도메인에서만 실행된다", async () => {
   const [baseLayout, adminLayout] = await Promise.all([
     readSource("src/layouts/BaseLayout.astro"),
