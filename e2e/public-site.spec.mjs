@@ -182,7 +182,8 @@ test("360px 매물 화면에서 조건 패널과 선택 기능이 가로 넘침 
   await filterForm.getByLabel("거래유형").selectOption("sale");
   await filterForm.getByRole("button", { name: "조건 적용" }).click();
   await expect(filterToggle).toHaveAttribute("aria-expanded", "false");
-  await page.locator("[data-compare-button]").first().click();
+  // 첫 카드가 거른 조건 밖이면 숨어 있으므로 보이는 비교 단추를 누른다(매물 자동 갱신으로 맨 앞 매물이 바뀜)
+  await page.locator("[data-compare-button]:visible").first().click();
   await expect(page.locator("[data-compare-tray]")).toBeVisible();
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
