@@ -9,7 +9,7 @@ import { DONE_CARD_SIZE, DONE_COPY } from "./work/promo-paper.mjs";
 import { seededRandom } from "./work/paper-parts.mjs";
 import { defaultPaperCopy, stampLines } from "./work/paper-copy.mjs";
 import { CARD_COLORS as C, font, hline, loadLogo, text, type Logo, type Pen } from "./work-card-draw";
-import { type DoneCardResult, type DoneNotice, renderDoneCard } from "./work-done-card";
+import { type DoneCardResult, type DoneNotice, type DoneOverrides, renderDoneCard } from "./work-done-card";
 import { drawContractDoc, drawOfficeFooter, drawStamp, fitPx, measureOfficeFooter, paintBackground } from "./work-paper-parts";
 
 export type DoneShape = "basic" | "white" | "green" | "receipt" | "stamp";
@@ -360,13 +360,18 @@ const drawStampShape: Draw = (pen, notice, s, _logo, copy) => {
 const DRAW: Record<Exclude<DoneShape, "basic">, Draw> = { white: drawWhite, green: drawGreen, receipt: drawReceipt, stamp: drawStampShape };
 
 // 그리기: 본문이 아래 칸(전화 줄) 위로 넘치면 글자를 5%씩 줄인다(80%까지). 그래도 넘치면 overflow로 알린다. 남는 자리는 절반만큼 내린다(최대 60px).
+// '기본' 모양의 글: 머리 줄 제목·도장 글·안내 글(둘째 줄은 '문구 고치기'의 상담 문장)을 notice에 넣는다. 편집 종이도 같은 글로 그린다.
+export function basicDoneNotice(notice: DoneNotice, copy?: DoneCopy): DoneNotice {
+  const words = copy ?? defaultPaperCopy("done", "basic", null);
+  const message = [notice.message[0], ...(words.consult ? [words.consult] : [])];
+  return { ...notice, title: words.title ?? notice.title, stamp: words.stamp ?? notice.stamp, message };
+}
+
 // copy: 그 모양의 고친 글(checkPaperCopy() 결과). 없으면 처음 문구. '기본'은 머리 줄 제목·도장 글·안내 글을 notice에 넣어 지금 그림을 그린다.
-export async function renderDoneShape(canvas: HTMLCanvasElement, shape: DoneShape, notice: DoneNotice, copy?: DoneCopy): Promise<DoneCardResult> {
+// overrides: '기본' 모양에서 끌어 옮긴 부품 자리(대조표 13위 PR 2). 비면 처음 배치다.
+export async function renderDoneShape(canvas: HTMLCanvasElement, shape: DoneShape, notice: DoneNotice, copy?: DoneCopy, overrides: DoneOverrides = {}): Promise<DoneCardResult> {
   const words = copy ?? defaultPaperCopy("done", shape, null);
-  if (shape === "basic" || !DRAW[shape]) {
-    const message = [notice.message[0], ...(words.consult ? [words.consult] : [])];
-    return renderDoneCard(canvas, { ...notice, title: words.title ?? notice.title, stamp: words.stamp ?? notice.stamp, message });
-  }
+  if (shape === "basic" || !DRAW[shape]) return renderDoneCard(canvas, basicDoneNotice(notice, words), overrides);
   const draw = DRAW[shape];
   canvas.width = W;
   canvas.height = H;

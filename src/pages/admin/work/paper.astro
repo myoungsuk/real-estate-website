@@ -120,6 +120,30 @@ const cropMarks = [
       <p class="admin-form-status" role="status" aria-live="polite" data-done-status></p>
       <figure class="paper-done__preview" data-done-preview hidden>
         <img alt="" data-done-image />
+        <!-- 편집 종이(대조표 13위 PR 2): '기본' 모양만. 그림과 같은 함수로 그린 canvas 위에 글 손잡이를 얹는다. 배치는 화면 메모리에만 둔다. -->
+        <div class="paper-edit" data-paper-edit hidden>
+          <div class="paper-edit__bar" role="group" aria-label="종이 편집">
+            <button class="work-secondary-button" type="button" data-edit-act="undo" aria-keyshortcuts="Control+Z" disabled>되돌리기</button>
+            <button class="work-secondary-button" type="button" data-edit-act="redo" aria-keyshortcuts="Control+Shift+Z Control+Y" disabled>다시</button>
+            <button class="work-secondary-button" type="button" data-edit-act="reset" disabled>처음 배치로</button>
+            <p class="paper-edit__hint">종이 위 글을 끌어 옮기고 모서리로 크기를 바꿉니다. 아래 회색 띠(사무소 명시사항)는 움직이지 않습니다.</p>
+          </div>
+          <div class="paper-edit__paper" data-edit-paper>
+            <canvas role="img" data-edit-canvas></canvas>
+            <div class="paper-edit__guide" aria-hidden="true" data-edit-guide></div>
+            <span class="paper-edit__lock" aria-hidden="true" data-edit-lock>🔒 고정 · 사무소 명시사항</span>
+            <div class="paper-edit__parts" data-edit-parts></div>
+          </div>
+          <p class="paper-edit__sel" aria-live="polite" data-edit-sel></p>
+          <div class="paper-edit__pad" role="group" aria-label="고른 글 옮기기">
+            <button class="work-secondary-button" type="button" data-edit-nudge="smaller">작게</button>
+            <button class="work-secondary-button" type="button" data-edit-nudge="up">▲ 위</button>
+            <button class="work-secondary-button" type="button" data-edit-nudge="bigger">크게</button>
+            <button class="work-secondary-button" type="button" data-edit-nudge="left">◀ 왼쪽</button>
+            <button class="work-secondary-button" type="button" data-edit-nudge="down">▼ 아래</button>
+            <button class="work-secondary-button" type="button" data-edit-nudge="right">오른쪽 ▶</button>
+          </div>
+        </div>
       </figure>
       <canvas data-done-canvas hidden></canvas>
     </section>
@@ -209,7 +233,10 @@ const cropMarks = [
   <script>
     import office from "../../../data/office.json";
     import { loadLogo } from "../../../lib/work-card-draw";
-    import { renderDoneShape, type DoneShape } from "../../../lib/work-done-shapes";
+    import { basicDoneNotice, renderDoneShape, type DoneShape } from "../../../lib/work-done-shapes";
+    import { prepareDonePaper } from "../../../lib/work-done-card";
+    import { createPaperEditor, type PaperEditChange } from "../../../lib/work-paper-editor";
+    import { checkPaperLayout, isFirstLayout, pulledMessage } from "../../../lib/work/paper-layout.mjs";
     import { renderIntroCard, type IntroShape, type IntroView } from "../../../lib/work-intro-card";
     import { areaBandText, buildDoneNotice, doneFileName } from "../../../lib/work/promo-paper.mjs";
     import { buildIntroView, introFileName } from "../../../lib/work/intro-paper.mjs";
@@ -245,6 +272,7 @@ const cropMarks = [
       const image = root.querySelector<HTMLImageElement>("[data-done-image]");
       const canvas = root.querySelector<HTMLCanvasElement>("[data-done-canvas]");
       const sheet = root.querySelector<HTMLElement>("[data-done-sheet]");
+      const editHost = root.querySelector<HTMLElement>("[data-paper-edit]");
 
       // 인쇄: 누른 단추에 맞는 인쇄 칸 하나만 보이게 body에 표시를 달고, 인쇄 창이 닫히면 뗀다.
       const printAs = (mode: "done" | "card" | "sheet") => {
@@ -265,17 +293,31 @@ const cropMarks = [
         };
         // '카톡·문자로 보내기'·'그림 복사'는 '그림 저장'이 보일 때만 보인다(같은 그림·같은 파일 이름).
         const syncShare = bindCardShare(share, copy, download, setStatus);
-        const clearImage = () => {
+        // 만든 그림(저장·공유·인쇄)만 거둔다. 편집 종이는 그대로 둔다(배치를 바꿨을 때).
+        const clearOutputs = () => {
           token += 1;
           download.hidden = true;
           download.removeAttribute("href");
           syncShare();
           print.hidden = true;
-          preview.hidden = true;
           image.removeAttribute("src");
           image.alt = "";
           sheet.replaceChildren();
         };
+        const clearImage = () => {
+          clearOutputs();
+          preview.hidden = true;
+          if (editHost) editHost.hidden = true;
+        };
+        // 편집 종이(대조표 13위 PR 2): 배치를 바꾸면 만든 그림을 거두고 다시 만들게 한다. 배치·되돌리기 기록은 이 변수에만 있다(입력이 바뀌거나 모양을 바꿔도 남음).
+        const editor = editHost
+          ? createPaperEditor(editHost, (change: PaperEditChange) => {
+              clearOutputs();
+              make.disabled = false;
+              const lead = [change.pulled.length > 0 ? pulledMessage(change.pulled) : "", change.note ?? ""].filter(Boolean).join(" ");
+              setStatus(`${lead ? `${lead} ` : ""}배치를 바꿨습니다. '알림 그림 만들기'를 누르면 바꾼 배치로 그림을 다시 만듭니다.`, "idle");
+            })
+          : null;
         // 가격 칸: '가격 넣기'를 켰을 때만 보이고, 월세는 보증금·월세 두 칸, 매매·전세는 한 칸(이름만 바뀜).
         const syncPriceRows = () => {
           const rent = deal.value === "monthly-rent";
@@ -321,13 +363,33 @@ const cropMarks = [
           const mine = ++token;
           make.disabled = true;
           try {
-            const result = await renderDoneShape(canvas, chosen, built.notice, words.copy);
+            const alt = `거래 완료 알림: ${built.notice.name} · ${built.notice.fact}${built.notice.price ? ` · ${built.notice.price}` : ""}`;
+            // '기본' 모양은 편집 종이를 먼저 같은 글로 다시 준비한다. 글이 길어져 고친 글이 칸 밖이면 왼쪽 위를 두고 칸 안으로 당긴다.
+            const editing = chosen === "basic" && editor && editHost ? editor : null;
+            let pulled: string[] = [];
+            if (editing) {
+              const paper = await prepareDonePaper(editing.canvas, basicDoneNotice(built.notice, words.copy));
+              if (mine !== token) return;
+              pulled = editing.load(paper, alt);
+            }
+            const overrides = editing ? editing.overrides() : {};
+            const result = await renderDoneShape(canvas, chosen, built.notice, words.copy, overrides);
             if (mine !== token) return;
             if (result.overflow) {
               setStatus("글이 길어 그림에 다 들어가지 않습니다. 단지 이름이나 '문구 고치기'의 글을 줄여 주세요.", "error");
               return;
             }
-            const alt = `거래 완료 알림: ${built.notice.name} · ${built.notice.fact}${built.notice.price ? ` · ${built.notice.price}` : ""}`;
+            image.hidden = Boolean(editing);
+            if (editHost) editHost.hidden = !editing;
+            // 고친 배치는 마지막으로 다시 본다(종이 안·명시사항 띠와 겹치지 않음·글자 하한). 어긋나면 편집 종이만 두고 저장·공유·인쇄 단추를 내놓지 않는다.
+            if (editing && !isFirstLayout(overrides) && result.parts && result.lockTop !== undefined) {
+              const check = checkPaperLayout({ lockTop: result.lockTop, parts: result.parts });
+              if (!check.ok) {
+                preview.hidden = false;
+                setStatus([pulled.length > 0 ? pulledMessage(pulled) : "", check.error.message].filter(Boolean).join(" "), "error");
+                return;
+              }
+            }
             image.src = result.dataUrl;
             image.alt = alt;
             preview.hidden = false;
@@ -340,7 +402,7 @@ const cropMarks = [
             printed.alt = alt;
             sheet.replaceChildren(printed);
             print.hidden = false;
-            setStatus("✓ 그림을 만들었습니다. '그림 저장'으로 내려받거나 '종이로 뽑기(A4)'를 누르세요.", "success");
+            setStatus(`✓ 그림을 만들었습니다. '그림 저장'으로 내려받거나 '종이로 뽑기(A4)'를 누르세요.${pulled.length > 0 ? ` ${pulledMessage(pulled)}` : ""}`, "success");
           } catch {
             if (mine === token) setStatus("그림을 만들지 못했습니다. 다시 눌러 주세요.", "error");
           } finally {
@@ -375,6 +437,7 @@ const cropMarks = [
           monthly.value = "";
           for (const input of shapes) input.checked = input.value === "basic";
           doneCopy?.resetAll();
+          editor?.clear();
           make.disabled = false;
           refresh();
         });

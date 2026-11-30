@@ -1673,6 +1673,46 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
 .paper-card h2 { margin: 0 0 8px; color: var(--ds-navy); font-size: 1.25rem; font-weight: 800; }
 .paper-done__preview { margin: 16px 0 0; }
 .paper-done__preview img { display: block; width: min(100%, 432px); height: auto; border: 1px solid var(--ds-edge); }
+.paper-done__preview img[hidden] { display: none; }
+/* 편집 종이(대조표 13위 PR 2, '기본' 모양만): 그림과 같은 canvas 위에 글 손잡이(파란 테두리)를 얹는다. 종이 폭은 979px 이하는 미리보기 그림과 같고, 980px 이상은 640px까지 키운다(사용자 답 2026-11-30 14:47:14).
+   손잡이는 겉 14px, 누르는 곳 44px. 끄는 동안 사무소 명시사항 띠 위 16px 자리에 빨간 점선을 보인다. 979px 이하는 종이 아래 단추 줄(48px).
+   '고정' 표는 종이 아래 끝(사무소 명시사항 띠 밑)에 매달아 종이 위 글을 가리지 않는다. */
+.paper-edit { display: grid; gap: 10px; width: min(100%, 432px); }
+.paper-edit[hidden] { display: none; }
+.paper-edit__bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.paper-edit__bar .work-secondary-button { flex: 1 1 0; min-width: max-content; }
+.paper-edit__hint { flex: 1 1 100%; margin: 0; color: var(--ds-ink-soft); font-size: 1rem; }
+.paper-edit__paper { position: relative; margin-bottom: 24px; border: 1px solid var(--ds-edge); background: var(--ds-paper); user-select: none; -webkit-user-select: none; }
+.paper-edit__paper canvas { display: block; width: 100%; height: auto; }
+.paper-edit__parts { position: absolute; inset: 0; }
+.paper-edit__part { position: absolute; box-sizing: border-box; cursor: grab; touch-action: none; outline: none; }
+.paper-edit__part:hover { box-shadow: 0 0 0 1px var(--ad-blue); }
+.paper-edit__part.is-selected { box-shadow: 0 0 0 2px var(--ad-blue); }
+.paper-edit__part:focus-visible { box-shadow: 0 0 0 2px var(--ad-blue); outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.paper-edit__part.is-dragging { cursor: grabbing; }
+.paper-edit__tag { position: absolute; left: -2px; bottom: calc(100% + 4px); display: none; padding: 0 6px; border-radius: 4px; color: var(--ds-paper); background: var(--ad-blue); font-size: 1rem; font-weight: 800; line-height: 1.5; white-space: nowrap; pointer-events: none; }
+.paper-edit__part.is-near-top .paper-edit__tag { top: calc(100% + 4px); bottom: auto; }
+.paper-edit__part.is-right .paper-edit__tag { left: auto; right: -2px; }
+.paper-edit__part.is-selected .paper-edit__tag { display: block; }
+.paper-edit__handle { position: absolute; z-index: 1; display: none; box-sizing: border-box; width: 14px; height: 14px; border: 2px solid var(--ad-blue); border-radius: 3px; background: var(--ds-paper); }
+.paper-edit__handle::before { content: ""; position: absolute; inset: -15px; }
+.paper-edit__part.is-selected .paper-edit__handle { display: block; }
+.paper-edit__handle[data-corner="nw"] { left: -8px; top: -8px; cursor: nwse-resize; }
+.paper-edit__handle[data-corner="ne"] { right: -8px; top: -8px; cursor: nesw-resize; }
+.paper-edit__handle[data-corner="sw"] { left: -8px; bottom: -8px; cursor: nesw-resize; }
+.paper-edit__handle[data-corner="se"] { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.paper-edit__guide { position: absolute; left: 0; right: 0; display: none; border-top: 2px dashed var(--ds-stamp); pointer-events: none; }
+.paper-edit__paper.is-dragging .paper-edit__guide { display: block; }
+.paper-edit__lock { position: absolute; top: 100%; right: -1px; padding: 0 8px; border-radius: 0 0 4px 4px; color: var(--ds-paper); background: var(--ds-ink-soft); font-size: 1rem; font-weight: 800; line-height: 1.5; white-space: nowrap; pointer-events: none; }
+.paper-edit__sel { margin: 0; color: var(--ds-ink); font-size: 1rem; font-weight: 700; }
+.paper-edit__pad { display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.paper-edit__pad .work-secondary-button { min-height: 48px; padding: 4px; }
+@media (max-width: 979px) {
+  .paper-edit__pad { display: grid; }
+}
+@media (min-width: 980px) {
+  .paper-edit { width: min(100%, 640px); }
+}
 /* 매물 안내지(보드 45번 D): 담기 목록 → 매물마다 명시사항 칸(글 초안과 같은 bl-row) → 그림. 인쇄는 홍보 종이 인쇄 칸을 같이 쓴다. */
 .lp-step { margin-top: 28px; }
 .lp-step h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--ds-navy); font-size: 1.25rem; font-weight: 800; }
