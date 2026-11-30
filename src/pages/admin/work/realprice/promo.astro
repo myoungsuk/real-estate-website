@@ -2,11 +2,12 @@
 import AdminIcon from "../../../../components/admin/AdminIcon.astro";
 import AdminPageHelp from "../../../../components/admin/AdminPageHelp.astro";
 import AdminLayout from "../../../../layouts/AdminLayout.astro";
-import { PROMO_IDS_MAX, PROMO_PLACES, PROMO_STYLE_DEFAULT, PROMO_STYLES } from "../../../../lib/work/realprice-promo.mjs";
+import { PROMO_IDS_MAX, PROMO_LAYOUT_DEFAULT, PROMO_LAYOUTS, PROMO_PARTS_DEFAULT, PROMO_PLACES, PROMO_RECENT_MAX, PROMO_STYLE_DEFAULT, PROMO_STYLES } from "../../../../lib/work/realprice-promo.mjs";
 
 // 단계 P 실거래가 홍보물(P1-e, 운영자 시안 승인 2026-11-20 10:43:09: 카드 A안, 4 ~ 6건은 3건씩 최대 2장(2026-11-24부터 4건까지 한 장), 해시태그·카카오톡은 권하는 대로).
 // 2026-11-24 사용자 답(새 모양): 담은 거래 요약 → 카드 모양 4가지(처음 '기본') → 카드 그림 → 그림 저장 → 올릴 곳 단추 4개(누르면 그곳 글 복사, '✓ 복사됨').
 // 4건까지 한 장, 5 ~ 6건은 3건씩 두 장. 글 미리 보기는 접어 두고, 맨 아래에 A4 인쇄. 글·그림은 브라우저에서만 만들고 서버에 저장하지 않는다.
+// 2026-11-30(중개날개 대조표 7.1절 3위): 카드 모양 아래 '담는 방식'(모아 보기·표 한 장·한 건씩)과 '넣을 것'(그래프·최근 거래). 고른 값은 화면 메모리에만 두고 글 4가지는 그대로다.
 const listHref = "/admin/work/realprice/";
 ---
 
@@ -62,10 +63,31 @@ const listHref = "/admin/work/realprice/";
             </label>
           ))}
         </div>
+        <h3 class="rt-where__sub" id="promo-layout-title">담는 방식</h3>
+        <div class="rt-styles rt-styles--3" role="radiogroup" aria-labelledby="promo-layout-title">
+          {PROMO_LAYOUTS.map(([value, label]) => (
+            <label class="rt-style">
+              <input type="radio" name="promo-layout" value={value} checked={value === PROMO_LAYOUT_DEFAULT} autocomplete="off" />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+        <h3 class="rt-where__sub" id="promo-parts-title">넣을 것</h3>
+        <div class="rt-styles rt-styles--2" role="group" aria-labelledby="promo-parts-title" aria-describedby="promo-parts-help">
+          <label class="rt-style rt-part">
+            <input type="checkbox" name="promo-part" value="chart" checked={PROMO_PARTS_DEFAULT.chart} autocomplete="off" />
+            <span>그래프</span>
+          </label>
+          <label class="rt-style rt-part">
+            <input type="checkbox" name="promo-part" value="recent" checked={PROMO_PARTS_DEFAULT.recent} autocomplete="off" />
+            <span>최근 거래</span>
+          </label>
+        </div>
+        <p class="work-help" id="promo-parts-help">그래프는 12개월 흐름선, 최근 거래는 같은 단지·같은 면적 매매 {PROMO_RECENT_MAX}건까지입니다.</p>
         <p class="rt-loading" role="status" data-promo-card-loading>카드 그림을 그리고 있습니다…</p>
         <div class="rt-promo__card-list" data-promo-card-list></div>
         <p class="rt-promo__warn" data-promo-card-warn hidden>글이 길어 그림 아래 칸과 겹칠 수 있습니다. 그림을 확인해 주세요.</p>
-        <p class="work-help">1080×1350 PNG(인스타그램 세로 피드 크기)입니다. 4건까지 한 장, 5건 이상은 3건씩 두 장으로 나눕니다.</p>
+        <p class="work-help">1080×1350 PNG(인스타그램 세로 피드 크기)입니다. 모아 보기는 5건부터 두 장으로 나눕니다.</p>
         <div class="rt-step__downloads" data-promo-downloads></div>
         <div class="work-card-share" data-promo-share></div>
 
@@ -105,8 +127,10 @@ const listHref = "/admin/work/realprice/";
     import { createCardShareButtons, type CardImage } from "../../../../lib/work-card-share";
     import { todayInKorea } from "../../../../lib/work/legal-dates.mjs";
     import {
+      PROMO_LAYOUT_DEFAULT,
       PROMO_PLACES,
       PROMO_STYLE_DEFAULT,
+      isPromoLayout,
       isPromoStyle,
       parsePromoIds,
       priceText,
@@ -116,7 +140,7 @@ const listHref = "/admin/work/realprice/";
       promoTexts,
       textCount,
     } from "../../../../lib/work/realprice-promo.mjs";
-    import { loadPromoTrades } from "../../../../lib/work/realprice-promo-load.mjs";
+    import { loadPromoRecent, loadPromoTrades } from "../../../../lib/work/realprice-promo-load.mjs";
     import { apiErrorText, kindLabel } from "../../../../lib/work/realprice-view.mjs";
 
     type Kind = "threads" | "instagram" | "blog" | "kakao";
@@ -162,6 +186,8 @@ const listHref = "/admin/work/realprice/";
       let shownKind: Kind = PROMO_PLACES[0][0] as Kind;
       let cardInput: { items: unknown; receivedAt: unknown; office: unknown; insights?: Record<string, unknown> } | null = null;
       let drawSeq = 0;
+      // 최근 거래(넣을 것): 단지 상세 응답을 요청 글마다 이 화면 메모리에만 둔다(같은 단지·면적은 다시 묻지 않음).
+      const recentCache = new Map<string, unknown>();
 
       function showState(title: string, body: string, { symbol = "!", canRetry = false } = {}) {
         boot.hidden = true;
@@ -177,6 +203,14 @@ const listHref = "/admin/work/realprice/";
         const value = root.querySelector<HTMLInputElement>('input[name="promo-style"]:checked')?.value;
         return (isPromoStyle(value) ? value : PROMO_STYLE_DEFAULT) as PromoStyle;
       };
+      const selectedLayout = () => {
+        const value = root.querySelector<HTMLInputElement>('input[name="promo-layout"]:checked')?.value;
+        return isPromoLayout(value) ? value : PROMO_LAYOUT_DEFAULT;
+      };
+      const selectedParts = () => ({
+        chart: root.querySelector<HTMLInputElement>('input[name="promo-part"][value="chart"]')?.checked !== false,
+        recent: root.querySelector<HTMLInputElement>('input[name="promo-part"][value="recent"]')?.checked === true,
+      });
       // 글 미리 보기·글자 수를 그 곳에 맞춘다.
       function showText(kind: Kind) {
         if (!texts) return;
@@ -197,7 +231,7 @@ const listHref = "/admin/work/realprice/";
         }
       }
       root.addEventListener("change", (event) => {
-        if ((event.target as HTMLInputElement).name !== "promo-style") return;
+        if (!["promo-style", "promo-layout", "promo-part"].includes((event.target as HTMLInputElement).name)) return;
         // 새 그림이라 저장·복사 표시를 처음으로 돌린다(목록 오른쪽 미리보기 칸과 같음).
         resetCopied();
         status.textContent = "";
@@ -313,11 +347,22 @@ const listHref = "/admin/work/realprice/";
       async function redraw() {
         if (!cardInput) return;
         const seq = ++drawSeq;
-        const cards = promoCards({ ...cardInput, style: selectedStyle() }) as PromoCard[];
-        cardTotal = cards.length;
         cardLoading.textContent = "카드 그림을 그리고 있습니다…";
         cardLoading.hidden = false;
         printButton.disabled = true;
+        const parts = selectedParts();
+        let recent: Record<string, unknown> = {};
+        if (parts.recent) {
+          const result = await loadPromoRecent(readWork, cardInput.items as PromoItem[], recentCache);
+          if (seq !== drawSeq) return;
+          recent = result.recent;
+          if (result.failed > 0) {
+            pick("[data-promo-notice-text]").textContent = `최근 거래를 불러오지 못한 거래 ${result.failed}건은 최근 거래 없이 그렸습니다.`;
+            notice.hidden = false;
+          }
+        }
+        const cards = promoCards({ ...cardInput, style: selectedStyle(), layout: selectedLayout(), parts, recent }) as PromoCard[];
+        cardTotal = cards.length;
         try {
           await drawCards(cards, seq);
         } catch {

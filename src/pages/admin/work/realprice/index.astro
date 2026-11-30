@@ -9,10 +9,14 @@ import {
   REALPRICE_LAWD_OPTIONS,
   REALPRICE_PERIODS,
   REALPRICE_PRICE_OPTIONS,
+  REALPRICE_SORT_DEFAULT,
+  REALPRICE_SORT_OPTIONS,
   chipText,
+  listCaption,
+  sortLabel,
   umdSelectGroups,
 } from "../../../../lib/work/realprice-view.mjs";
-import { PROMO_IDS_MAX, PROMO_PATH, PROMO_PLACES, PROMO_STYLE_DEFAULT, PROMO_STYLES } from "../../../../lib/work/realprice-promo.mjs";
+import { PROMO_IDS_MAX, PROMO_LAYOUT_DEFAULT, PROMO_LAYOUTS, PROMO_PARTS_DEFAULT, PROMO_PATH, PROMO_PLACES, PROMO_STYLE_DEFAULT, PROMO_STYLES, promoLookSummary } from "../../../../lib/work/realprice-promo.mjs";
 import { COMPLEX_FLOW_RULE } from "../../../../lib/work/realprice-complex-view.mjs";
 
 // 단계 P 실거래가(P1-d, P1-f). 운영자 결정 2026-11-20 13:36:35 D안: 위 상태 한 줄 → 보기 3칸(새 거래·주요 거래·관심 단지) → 찾기칸 →
@@ -22,6 +26,8 @@ import { COMPLEX_FLOW_RULE } from "../../../../lib/work/realprice-complex-view.m
 // 1221px 이상 표는 칸 3개(흐름 아래 3개월 건수, 거래 종류·표시는 금액 아래, 법정동·준공연도는 단지 아래 작은 줄), 1220px 이하 카드는 '흐름·직전 거래'를 눌러 펼친다. 쪽을 그린 뒤 보이는 매매 ID만 30개씩 한 번에 묻고 페이지 메모리에서 다시 쓴다.
 // 오른쪽 미리보기 칸(D-3, 2026-11-23 사용자 승인 "이대로 구현"·"세로로 2장"): 1221px 이상만 380px 칸에 담은 거래의 홍보물 카드(지금 홍보물 화면 그림 그대로, 2장이면 세로)와
 // 그림 저장·글 복사·종이로 뽑기(A4)를 두고, 층·동은 표의 전용면적 아래 작은 줄로 내린다. 1220px 이하는 칸 없이 아래 막대 '홍보물 만들기' 그대로다.
+// 중개날개 대조표 7.1절 3위(2026-11-30): 'n건 보는 중' 제목 옆 '정렬'(계약일순·올라온 순·높은 가격순, 주요 거래에서는 숨김), 주요 거래 묶음 4개(신고가·금액·84㎡대·59㎡대 TOP 10, 묶음마다 '다 담기'),
+// 미리보기 칸 '담는 방식'(모아 보기·표 한 장·한 건씩)과 '넣을 것'(그래프·최근 거래). 고른 값은 모두 화면 메모리에만 둔다.
 const settingsHref = "/admin/work/realprice/settings/";
 const mainLead = "대전 5개 구(동구·중구·서구·유성구·대덕구) 아파트 실거래 신고 자료를 10분마다 조금씩 받아 둡니다. 계약일 기준이며, 신고 기한(30일) 때문에 최근 거래는 늘어날 수 있습니다.";
 const criterion = "같은 단지·같은 전용면적에서 계약일이 앞선 매매(해제·직거래 뺌)의 최고가보다 높은 거래";
@@ -223,11 +229,22 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         <section class="admin-panel rt-list" aria-labelledby="rt-list-title" data-rt-list>
           <div class="rt-strip" data-rt-strip>
             <div class="rt-strip__text">
-              <h2 id="rt-list-title"><span class="sr-only" data-rt-list-name>새 거래</span> <span data-rt-count></span><span data-rt-count-suffix> 보는 중</span></h2>
+              <div class="rt-strip__head">
+                <h2 id="rt-list-title"><span class="sr-only" data-rt-list-name>새 거래</span> <span data-rt-count></span><span data-rt-count-suffix> 보는 중</span></h2>
+                <label class="rt-strip__sort" data-rt-sort-wrap>
+                  <span aria-hidden="true" data-rt-sort-text>{sortLabel(REALPRICE_SORT_DEFAULT)}</span>
+                  <select id="rt-sort" aria-label="정렬" data-rt-sort autocomplete="off">
+                    {REALPRICE_SORT_OPTIONS.map((option) => (
+                      <option value={option.value} selected={option.value === REALPRICE_SORT_DEFAULT}>{option.label}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
               <p class="rt-strip__on"><span data-rt-on-text>거르기 없음 · 해제 거래 뺌</span><button class="rt-strip__clear" type="button" data-rt-clear-all hidden>모두 끄기</button></p>
             </div>
             <button class="rt-take" type="button" data-rt-take hidden>위에서 6건 담기</button>
           </div>
+          <p class="rt-sort-note" data-rt-sort-note hidden></p>
           <p class="admin-inline-notice rt-notice" data-rt-notice hidden><span aria-hidden="true">i</span><span data-rt-notice-text></span></p>
           <p class="rt-loading" role="status" data-rt-loading hidden>거래를 불러오고 있습니다…</p>
           <div class="rt-skeleton" aria-hidden="true" data-rt-skeleton hidden>
@@ -247,7 +264,7 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
           </div>
           <div class="admin-table-wrap rt-table-wrap" data-rt-table-wrap hidden>
             <table class="admin-table rt-table">
-              <caption class="sr-only">실거래 목록(계약일 최근순)</caption>
+              <caption class="sr-only" data-rt-caption>{listCaption()}</caption>
               <thead>
                 <tr>
                   <th scope="col" class="rt-pick-col">담기</th>
@@ -293,6 +310,29 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
                 </label>
               ))}
             </div>
+            <details class="rt-preview__more" data-rt-preview-more>
+            <summary>담는 방식·넣을 것 <small data-rt-preview-more-now>{promoLookSummary(PROMO_LAYOUT_DEFAULT, PROMO_PARTS_DEFAULT)}</small></summary>
+            <p class="rt-preview__where" id="rt-preview-layout-title">담는 방식</p>
+            <div class="rt-preview__styles rt-preview__styles--3" role="radiogroup" aria-labelledby="rt-preview-layout-title">
+              {PROMO_LAYOUTS.map(([value, label]) => (
+                <label class="rt-preview__style">
+                  <input type="radio" name="rt-promo-layout" value={value} checked={value === PROMO_LAYOUT_DEFAULT} autocomplete="off" />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+            <p class="rt-preview__where" id="rt-preview-parts-title">넣을 것</p>
+            <div class="rt-preview__styles rt-preview__styles--2" role="group" aria-labelledby="rt-preview-parts-title">
+              <label class="rt-preview__style rt-part">
+                <input type="checkbox" name="rt-promo-part" value="chart" checked={PROMO_PARTS_DEFAULT.chart} autocomplete="off" />
+                <span>그래프</span>
+              </label>
+              <label class="rt-preview__style rt-part">
+                <input type="checkbox" name="rt-promo-part" value="recent" checked={PROMO_PARTS_DEFAULT.recent} autocomplete="off" />
+                <span>최근 거래</span>
+              </label>
+            </div>
+            </details>
           </div>
         </div>
         <div class="rt-preview__body">
@@ -384,6 +424,7 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
     import {
       DEFAULT_REALPRICE_FILTERS,
       REALPRICE_PERIODS,
+      REALPRICE_SORT_DEFAULT,
       REALPRICE_VIEW_HIGH_PAGE_SIZE,
       REALPRICE_VIEW_MAJOR_DAYS,
       REALPRICE_VIEW_PAGE_SIZE,
@@ -395,11 +436,19 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
       emptyView,
       isDefaultFilters,
       kindLabel,
+      isRealpriceSort,
       kstLong,
+      listCaption,
+      majorGroupCount,
+      majorGroups,
+      majorQueries,
+      majorUnique,
       monthText,
       priceParts,
       parseUmdSelect,
       sizeText,
+      sortLabel,
+      sortNote,
       statusView,
       tradeRegionText,
       tradesQuery,
@@ -409,24 +458,30 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
     import { lawdOfAptSeq, regionName } from "../../../../lib/work/realprice-regions.mjs";
     import {
       PROMO_IDS_MAX,
+      PROMO_LAYOUT_DEFAULT,
       PROMO_PATH,
       PROMO_PLACES,
       PROMO_STYLE_DEFAULT,
+      isPromoLayout,
       isPromoSelectable,
       isPromoStyle,
       promoCards,
       promoFileName,
       promoHref,
+      promoLookSummary,
       promoSteps,
       promoTexts,
       promoUpText,
       selectionText,
       takeButtonView,
+      takeGroupNote,
+      takeGroupResultText,
+      takeGroupView,
       takeResultText,
       takeVisible,
       textCount,
     } from "../../../../lib/work/realprice-promo.mjs";
-    import { loadPromoTrades } from "../../../../lib/work/realprice-promo-load.mjs";
+    import { loadPromoRecent, loadPromoTrades } from "../../../../lib/work/realprice-promo-load.mjs";
     import { formatKoreanWon } from "../../../../lib/work/work-format.mjs";
     import { INSIGHT_BUDGET_NOTICE, INSIGHT_ERROR_NOTICE, insightBatches, insightView, isInsightCandidate, sparkGeometry } from "../../../../lib/work/realprice-insight-view.mjs";
     import { canOpenComplex } from "../../../../lib/work/realprice-complex-view.mjs";
@@ -483,6 +538,7 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
       highOnly: boolean;
     };
     type Mode = "new" | "major" | "watch";
+    type Group = ReturnType<typeof majorGroups>[number] & { items: Trade[] };
     type Status = Parameters<typeof statusView>[0];
 
     const root = document.querySelector<HTMLElement>("[data-rt-page]");
@@ -529,9 +585,18 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
       const zeroTitle = pick("[data-rt-zero-title]");
       const zeroBody = pick("[data-rt-zero-body]");
       const zeroActions = pick("[data-rt-zero-actions]");
+      const sortWrap = pick("[data-rt-sort-wrap]");
+      const sortSelect = pick<HTMLSelectElement>("[data-rt-sort]");
+      const sortText = pick("[data-rt-sort-text]");
+      const sortNoteLine = pick("[data-rt-sort-note]");
+      const caption = pick("[data-rt-caption]");
 
       let filters: Filters = { ...DEFAULT_REALPRICE_FILTERS };
       let mode: Mode = "new";
+      // 정렬(2026-11-30): 거르기가 아니라 '모두 끄기'·'거르기 초기화'로 바뀌지 않는다. 화면 메모리에만 둔다.
+      let sort = REALPRICE_SORT_DEFAULT;
+      // 주요 거래 묶음(신고가·금액·84㎡대·59㎡대 TOP 10). 같은 거래가 여러 묶음에 나올 수 있고, shown에는 한 번만 넣는다.
+      let groups: Group[] = [];
       // 지금 목록에 그린 거래('신고가만'이면 받은 거래 가운데 신고가만). '다 담기'는 이 순서로 담는다.
       let shown: Trade[] = [];
       let status: Status | null = null;
@@ -663,7 +728,24 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         const view = takeButtonView(shown, new Set(picked.keys()));
         takeButton.textContent = view.text;
         takeButton.disabled = view.disabled;
-        takeButton.hidden = shown.length === 0;
+        takeButton.hidden = shown.length === 0 || mode === "major";
+        syncGroupTakes();
+      }
+
+      // 주요 거래 묶음 머리 줄의 '다 담기'와 넘친 건수(realprice-promo.mjs takeGroupView).
+      function syncGroupTakes() {
+        for (const button of rows.querySelectorAll<HTMLButtonElement>("button[data-rt-group-take]")) {
+          const group = groups.find((entry) => entry.key === button.dataset.rtGroupTake);
+          if (!group) continue;
+          const view = takeGroupView(group.short, group.items, new Set(picked.keys()));
+          button.textContent = view.text;
+          button.disabled = view.disabled;
+          const note = button.parentElement?.querySelector<HTMLElement>("[data-rt-group-note]");
+          if (note) {
+            note.textContent = takeGroupNote(view.disabled ? 0 : view.over);
+            note.hidden = note.textContent === "";
+          }
+        }
       }
 
       function syncPicks() {
@@ -681,6 +763,18 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         schedulePreview();
         detail?.syncPick();
       }
+      rows.addEventListener("click", (event) => {
+        const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-rt-group-take]");
+        if (!button) return;
+        const group = groups.find((entry) => entry.key === button.dataset.rtGroupTake);
+        if (!group) return;
+        const before = new Set(picked.keys());
+        const view = takeGroupView(group.short, group.items, before);
+        const { add, skippedCancelled } = takeVisible(group.items, before);
+        for (const item of add) picked.set(item.tradeKey, item);
+        syncPicks();
+        live.textContent = takeGroupResultText(group.short, add.length, skippedCancelled, view.over, picked.size);
+      });
       rows.addEventListener("change", (event) => {
         const box = event.target as HTMLInputElement;
         if (box.dataset.rtPick !== "on") return;
@@ -735,6 +829,8 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
       const promoKindNames = Object.fromEntries(PROMO_PLACES) as Record<PromoKind, string>;
       let previewKey = "";
       let previewStyleKey = "";
+      // 최근 거래(넣을 것): 단지 상세 응답을 요청 글마다 이 화면 메모리에만 둔다(같은 단지·면적은 다시 묻지 않음).
+      const recentCache = new Map<string, unknown>();
       // 같은 거래를 모양만 바꿔 다시 그릴 때는 서버를 다시 부르지 않는다(받은 자료·흐름을 이 화면 메모리에만 둠).
       let previewLoaded: { input: { items: unknown; receivedAt: unknown; office: unknown; insights?: Record<string, unknown> }; flow: Record<string, unknown>; count: number } | null = null;
       let previewSeq = 0;
@@ -800,6 +896,16 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         const value = root.querySelector<HTMLInputElement>('input[name="rt-promo-style"]:checked')?.value;
         return (isPromoStyle(value) ? value : PROMO_STYLE_DEFAULT) as PromoStyle;
       };
+      const previewLayout = () => {
+        const value = root.querySelector<HTMLInputElement>('input[name="rt-promo-layout"]:checked')?.value;
+        return isPromoLayout(value) ? value : PROMO_LAYOUT_DEFAULT;
+      };
+      const previewParts = () => ({
+        chart: root.querySelector<HTMLInputElement>('input[name="rt-promo-part"][value="chart"]')?.checked !== false,
+        recent: root.querySelector<HTMLInputElement>('input[name="rt-promo-part"][value="recent"]')?.checked === true,
+      });
+      // 그림 모양을 정하는 고른 값 셋(카드 모양·담는 방식·넣을 것)을 한 글로 묶어, 같으면 다시 그리지 않는다.
+      const previewLook = () => JSON.stringify([previewStyle(), previewLayout(), previewParts()]);
       function resetPreviewCopied() {
         for (const button of previewCopyButtons) {
           button.classList.remove("is-done");
@@ -809,7 +915,12 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         previewStatus.textContent = "";
       }
       root.addEventListener("change", (event) => {
-        if ((event.target as HTMLInputElement).name === "rt-promo-style") void renderPreview();
+        const name = (event.target as HTMLInputElement).name;
+        if (name === "rt-promo-layout" || name === "rt-promo-part") {
+          const now = root.querySelector("[data-rt-preview-more-now]");
+          if (now) now.textContent = promoLookSummary(previewLayout(), previewParts());
+        }
+        if (["rt-promo-style", "rt-promo-layout", "rt-promo-part"].includes(name)) void renderPreview();
       });
 
       function showPreviewBlocked(text: string, canRetry: boolean) {
@@ -847,10 +958,11 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         const ids = [...picked.keys()];
         const key = ids.join(",");
         const style = previewStyle();
-        if (key === previewKey && style === previewStyleKey) return;
+        const look = previewLook();
+        if (key === previewKey && look === previewStyleKey) return;
         const reuse = key === previewKey && previewLoaded !== null;
         previewKey = key;
-        previewStyleKey = style;
+        previewStyleKey = look;
         const seq = ++previewSeq;
         previewCount.textContent = `담은 거래 ${ids.length}건`;
         previewLink.href = promoHref(ids) ?? PROMO_PATH;
@@ -901,7 +1013,18 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
           previewLoaded = { input, flow, count: selection.items.length };
         }
         const { input, flow, count } = previewLoaded as NonNullable<typeof previewLoaded>;
-        const cards = promoCards({ ...input, insights: flow, style }) as PromoCard[];
+        const parts = previewParts();
+        let recent: Record<string, unknown> = {};
+        if (parts.recent) {
+          const result = await loadPromoRecent(readWork, input.items as Trade[], recentCache);
+          if (seq !== previewSeq) return;
+          recent = result.recent;
+          if (result.failed > 0) {
+            pick("[data-rt-preview-notice-text]").textContent = `최근 거래를 불러오지 못한 거래 ${result.failed}건은 최근 거래 없이 그렸습니다.`;
+            previewNotice.hidden = false;
+          }
+        }
+        const cards = promoCards({ ...input, insights: flow, style, layout: previewLayout(), parts, recent }) as PromoCard[];
         const canvas = document.createElement("canvas");
         const today = todayInKorea();
         const figures: HTMLElement[] = [];
@@ -1096,6 +1219,41 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         return tr;
       }
 
+      // 주요 거래 묶음 머리 줄: 묶음 이름·건수(·면적) / 묶음 '다 담기'와 넘친 건수. 표·카드 모두 줄 하나를 다 쓴다.
+      function groupHead(group: Group) {
+        const tr = document.createElement("tr");
+        tr.className = "rt-group";
+        tr.dataset.rtGroup = group.key;
+        const th = document.createElement("th");
+        th.colSpan = 13;
+        const head = document.createElement("div");
+        head.className = "rt-group__head";
+        const title = document.createElement("b");
+        title.className = "rt-group__title";
+        title.textContent = group.label;
+        const sub = document.createElement("span");
+        sub.className = "rt-group__count";
+        sub.textContent = [group.range, majorGroupCount(group)].filter(Boolean).join(" · ");
+        head.append(title, sub);
+        th.append(head);
+        if (group.items.length > 0) {
+          const act = document.createElement("div");
+          act.className = "rt-group__act";
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "rt-take rt-group__take";
+          button.dataset.rtGroupTake = group.key;
+          const note = document.createElement("small");
+          note.className = "rt-group__note";
+          note.dataset.rtGroupNote = "";
+          note.hidden = true;
+          act.append(button, note);
+          th.append(act);
+        }
+        tr.append(th);
+        return tr;
+      }
+
       // ── 거래 흐름(보드 63번) ──
 
       const SVG_NS = "http://www.w3.org/2000/svg";
@@ -1229,9 +1387,9 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
               continue;
             }
             if (seq !== insightSeq) return;
+            // 주요 거래 묶음에서는 같은 거래가 여러 줄에 나올 수 있어 그 거래의 줄을 모두 고친다.
             for (const id of ids) {
-              const tr = rows.querySelector<HTMLTableRowElement>(`tr[data-rt-key="${CSS.escape(id)}"]`);
-              if (tr) {
+              for (const tr of rows.querySelectorAll<HTMLTableRowElement>(`tr[data-rt-key="${CSS.escape(id)}"]`)) {
                 tr.querySelector(".rt-flow")?.classList.remove("is-wait");
                 failNote(tr, "불러오지 못함");
               }
@@ -1315,9 +1473,17 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         // 고른 뒤 다시 받기로 해제된 거래는 고른 것에서 뺀다(홍보물 화면도 다시 읽을 때 한 번 더 뺀다).
         for (const item of data.items) if (picked.has(item.tradeKey) && !isPromoSelectable(item)) picked.delete(item.tradeKey);
         // '신고가만'은 받은 거래에서 화면이 거른다(서버는 그대로, 2026-11-20 결정). 신고가 판정을 못 하는 때는 0건과 그 까닭을 보인다.
-        shown = filters.highOnly ? (showHigh ? items.filter((item) => item.recordHigh === true) : []) : items;
         insightHigh = showHigh;
-        rows.replaceChildren(...shown.map((item) => rowOf(item, showHigh)));
+        if (mode === "major" && majorResponses) {
+          // 주요 거래: 묶음마다 금액 높은 순 10건(신고가만이면 묶음마다 신고가만). 같은 거래가 여러 묶음에 나오면 줄은 묶음마다, 세기·흐름 묻기는 한 번.
+          groups = majorGroups(majorResponses, { highOnly: filters.highOnly, showHigh }) as Group[];
+          shown = majorUnique(groups) as Trade[];
+          rows.replaceChildren(...(shown.length === 0 ? [] : groups.flatMap((group) => [groupHead(group), ...group.items.map((item) => rowOf(item, showHigh))])));
+        } else {
+          groups = [];
+          shown = filters.highOnly ? (showHigh ? items.filter((item) => item.recordHigh === true) : []) : items;
+          rows.replaceChildren(...shown.map((item) => rowOf(item, showHigh)));
+        }
         syncPicks();
         void loadInsights();
         count.textContent = `${shown.length.toLocaleString("ko-KR")}건`;
@@ -1332,6 +1498,10 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         moreButton.disabled = false;
         moreButton.textContent = moreText();
         const highNote = filters.highOnly ? ` 그 가운데 신고가 ${shown.length}건을 보여 줍니다.` : "";
+        if (mode === "major") {
+          live.textContent = `주요 거래 묶음 ${groups.length}개에 ${shown.length}건을 보여 줍니다.`;
+          return;
+        }
         live.textContent = appended > 0
           ? `${data.items.length}건을 더 불러왔습니다. 모두 ${items.length}건입니다.${highNote}`
           : filters.highOnly ? `${items.length}건을 불러왔습니다.${highNote}` : `${items.length}건을 보여 줍니다.`;
@@ -1348,6 +1518,21 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         tableWrap.hidden = items.length === 0;
       }
 
+      // 주요 거래는 '전체'와 고른 평형과 겹치는 면적 묶음(84㎡대·59㎡대)마다 view=major를 한 번씩 부른다(많아야 3번, 동시에).
+      let majorResponses: Record<string, Trade[]> | null = null;
+      async function loadMajor(request: number, signal: AbortSignal) {
+        const calls = majorQueries(filters, { watch: false, todayKst: todayInKorea() });
+        const answers = await Promise.all(calls.map((call) => readWork<TradesResponse>("/realprice/trades", call.query, signal)));
+        if (request !== requestSeq) return;
+        majorResponses = Object.fromEntries(calls.map((call, index) => [call.source, answers[index].items]));
+        const seen = new Map<string, Trade>();
+        for (const answer of answers) for (const item of answer.items) if (!seen.has(item.tradeKey)) seen.set(item.tradeKey, item);
+        items = [...seen.values()];
+        cursor = null;
+        // 신고가 준비·조회 한도 안내는 '전체' 응답을 따른다(면적 묶음 응답도 같은 판정을 쓴다).
+        renderList(answers[0], 0);
+      }
+
       async function loadList({ append = false } = {}) {
         const request = ++requestSeq;
         controller?.abort();
@@ -1361,7 +1546,12 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
           setListBusy(true);
         }
         try {
-          const query = tradesQuery(filters, { watch: mode === "watch", major: mode === "major", cursor: append ? cursor : null, todayKst: todayInKorea() });
+          if (mode === "major") {
+            await loadMajor(request, controller.signal);
+            return;
+          }
+          majorResponses = null;
+          const query = tradesQuery(filters, { watch: mode === "watch", cursor: append ? cursor : null, todayKst: todayInKorea(), sort });
           const data = await readWork<TradesResponse>("/realprice/trades", query, controller.signal);
           if (request !== requestSeq) return;
           items = append ? [...items, ...data.items] : data.items;
@@ -1494,7 +1684,20 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         moreToggle.classList.toggle("is-set", moreSet());
         majorNote.hidden = !major;
         resetButton.disabled = isDefaultFilters(filters);
+        // 정렬: 주요 거래는 묶음마다 금액 높은 순이라 숨긴다. 높은 가격순의 기준 한 줄은 종류에 따라 보인다.
+        sortWrap.hidden = major;
+        sortSelect.value = sort;
+        sortText.textContent = sortLabel(sort);
+        sortNoteLine.textContent = major ? "" : sortNote(sort, filters.kind);
+        sortNoteLine.hidden = sortNoteLine.textContent === "";
+        caption.textContent = listCaption({ sort, major });
       }
+      sortSelect.addEventListener("change", () => {
+        if (!isRealpriceSort(sortSelect.value) || sortSelect.value === sort) return;
+        sort = sortSelect.value;
+        syncFilterControls();
+        void loadList();
+      });
       for (const input of filterInputs) {
         input.addEventListener("change", () => {
           const key = input.dataset.rtFilter as keyof Filters;

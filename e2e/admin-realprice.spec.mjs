@@ -11,6 +11,8 @@ import {
   secondPage,
   cancelledTrade,
   envelope,
+  inArea,
+  majorCalls,
   insightOf,
   defaultInsights,
   failure,
@@ -46,7 +48,7 @@ test("실거래가 D안 390px: 상태 한 줄은 접힘, 찾기칸·거르기 �
   await expect(page.locator("[data-rt-clear-all]")).toBeHidden();
   await expect(page.locator("[data-rt-take]")).toHaveText("위에서 6건 담기");
   const sizes = await tapSizes(page);
-  expect(sizes.map((size) => size.name), "단추 10개(979px 이하는 구 고르기 단추 하나)").toEqual(["찾기", "전체 구", "최근 3개월", "평형", "금액", "신고가만", "분양권만", "더 보기", "위에서 6건 담기", "담기 칸"]);
+  expect(sizes.map((size) => size.name), "단추 10개(979px 이하는 구 고르기 단추 하나)").toEqual(["찾기", "전체 구", "최근 3개월", "평형", "금액", "신고가만", "분양권만", "더 보기", "계약일순", "위에서 6건 담기", "담기 칸"]);
   expect(sizes.filter((size) => size.width < 44 || size.height < 44), "44px보다 작은 단추").toEqual([]);
   const firstBox = await rows(page).first().boundingBox();
   expect(firstBox.y, "첫 거래는 시안 D-390 위치(631px)보다 내려가지 않음").toBeLessThanOrEqual(631);
@@ -115,12 +117,13 @@ test("실거래가 D안 390px: 상태 한 줄은 접힘, 찾기칸·거르기 �
   await page.getByRole("radio", { name: "새 거래" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("radio", { name: "주요 거래" })).toBeChecked();
-  await expect.poll(() => calls.trades.at(-1)).toBe("view=major");
+  await expect.poll(() => majorCalls(calls), "주요 거래는 '전체'·84㎡대·59㎡대를 한 번씩").toEqual(["view=major", "view=major&areaMin=55&areaMax=60", "view=major&areaMin=80&areaMax=85"]);
   await expect(page.locator('[data-rt-chip-text="period"]')).toHaveText("최근 30일");
   await expect(page.locator("#rt-period")).toBeDisabled();
   await expect(page.getByRole("button", { name: "분양권만" })).toBeDisabled();
-  await expect(page.locator("[data-rt-on-text]")).toHaveText("최근 30일 매매 신고가 + 금액 상위 10건");
-  await expect(page.locator("#rt-list-title")).toHaveText("주요 거래 30건 보는 중", { useInnerText: true });
+  await expect(page.locator("[data-rt-on-text]")).toHaveText("최근 30일 매매 신고가·금액·84㎡대·59㎡대 TOP 10");
+  await expect(page.locator("#rt-list-title"), "여러 묶음에 나온 거래는 한 번만 셈").toHaveText("주요 거래 11건 보는 중", { useInnerText: true });
+  await expect(page.locator("[data-rt-sort-wrap]"), "주요 거래에서는 정렬을 숨김").toBeHidden();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("radio", { name: "관심 단지" })).toBeChecked();
   await expect(page.locator("[data-rt-watch-names]")).toHaveText("관심 단지 2곳: 가상숲1단지 · 가상숲2단지");
@@ -225,13 +228,13 @@ test("실거래가 D안 PC: 1280px은 같은 순서에 찾기칸·단추가 한 
   assertNoErrors();
 });
 
-test("실거래가 D안 주요 거래·다 담기: view=major 한 번(30일 매매 신고가 + 상위 10건), 0건 안내, '위에서 6건 담기'는 해제를 건너뛰고 최대 6건", async ({ page }) => {
+test("실거래가 D안 주요 거래·다 담기: view=major 묶음 4개(신고가·금액·84㎡대·59㎡대, 요청 최대 3번)와 묶음 담기, 0건 안내, '위에서 6건 담기'는 해제를 건너뛰고 최대 6건", async ({ page }) => {
   const assertNoErrors = collectErrors(page);
   let majorItems = firstPage.slice(0, 11);
   const calls = await setup(page, {
     width: 390,
     trades: (params) => {
-      if (params.get("view") === "major") return envelope({ items: majorItems, nextCursor: null, recordHighReady: true, coverage: {}, warnings: [], major: { since: "2026-10-21", days: 30, top: 10 } });
+      if (params.get("view") === "major") return envelope({ items: majorItems.filter(inArea(params)), nextCursor: null, recordHighReady: true, coverage: {}, warnings: [], major: { since: "2026-10-21", days: 30, top: 10 } });
       return envelope({ items: params.get("cancelled") === "include" ? [cancelledTrade, ...firstPage] : firstPage, nextCursor: null, recordHighReady: true, coverage: {}, warnings: [] });
     },
   });
@@ -257,18 +260,40 @@ test("실거래가 D안 주요 거래·다 담기: view=major 한 번(30일 매�
   await page.getByRole("button", { name: "비우기" }).click();
   await expect(take).toHaveText("위에서 6건 담기");
 
-  // 주요 거래: 서버 view=major 한 번, 더 보기 없음
+  // 주요 거래(2026-11-30 묶음 4개): '전체'·84㎡대·59㎡대 요청을 한 번씩, 더 보기 없음. 묶음 머리 줄 4개 + 신고가 1 + 금액 10 + 84㎡대 10(59㎡대는 거래 없음)
   await page.getByRole("radio", { name: "주요 거래" }).check();
-  await expect.poll(() => calls.trades.at(-1)).toBe("view=major");
-  await expect(rows(page)).toHaveCount(11);
+  await expect.poll(() => majorCalls(calls)).toEqual(["view=major", "view=major&areaMin=55&areaMax=60", "view=major&areaMin=80&areaMax=85"]);
+  await expect(rows(page)).toHaveCount(25);
+  const heads = page.locator("[data-rt-rows] > tr.rt-group");
+  await expect(heads.locator(".rt-group__title")).toHaveText(["신고가 TOP 10", "금액 TOP 10", "84㎡대 TOP 10", "59㎡대 TOP 10"]);
+  await expect(heads.locator(".rt-group__count")).toHaveText(["1건", "10건", "전용 80 ~ 85㎡ · 10건", "전용 55 ~ 60㎡ · 거래 없음"]);
+  await expect(page.locator("#rt-list-title"), "신고가 1건은 금액 묶음에도 있어 한 번만 셈").toHaveText("주요 거래 10건 보는 중", { useInnerText: true });
   await expect(page.locator("[data-rt-more]")).toBeHidden();
   await expect(page.locator('[data-rt-filter="excludeCancelled"]')).toBeDisabled();
   await expect(page.locator("[data-rt-major-note]")).toBeVisible();
-  await expect(take).toHaveText("위에서 6건 담기");
+  await expect(take, "주요 거래에서는 위 '다 담기' 대신 묶음마다 '다 담기'").toBeHidden();
+  const groupTake = (key) => page.locator(`[data-rt-group-take="${key}"]`);
+  await expect(groupTake("m59"), "빈 묶음에는 '다 담기'가 없음").toHaveCount(0);
+  await expect(groupTake("m84")).toHaveText("84㎡대 위에서 6건 담기");
+  await expect(heads.nth(2).locator("[data-rt-group-note]")).toHaveText("4건은 자리가 없어 담지 못합니다(최대 6건).");
+  await groupTake("high").click();
+  await expect(page.locator("[data-rt-live]")).toHaveText("신고가 묶음에서 1건을 담았습니다. 담은 거래 1건.");
+  await expect(groupTake("high")).toHaveText("신고가 다 담음");
+  await expect(groupTake("high")).toBeDisabled();
+  await expect(groupTake("top"), "이미 담은 신고가 1건은 빼고 남은 자리 5건").toHaveText("금액 위에서 5건 담기");
+  await groupTake("top").click();
+  await expect(page.locator("[data-rt-live]")).toHaveText("금액 묶음에서 5건을 담았습니다. 4건은 자리가 없어 담지 못했습니다(최대 6건). 담은 거래 6건(최대 6건).");
+  await expect(groupTake("m84")).toHaveText("6건 담음");
+  await expect(heads.nth(2).locator("[data-rt-group-note]"), "다 차면 넘친 건수 줄은 숨김").toBeHidden();
+  await page.getByRole("button", { name: "비우기" }).click();
   majorItems = [];
   await page.locator("#rt-q").fill("가상숲");
   await page.locator("#rt-q").press("Enter");
-  await expect.poll(() => calls.trades.at(-1)).toBe(new URLSearchParams({ view: "major", q: "가상숲" }).toString());
+  await expect.poll(() => majorCalls(calls)).toEqual([
+    new URLSearchParams({ view: "major", q: "가상숲" }).toString(),
+    new URLSearchParams({ view: "major", q: "가상숲", areaMin: "55", areaMax: "60" }).toString(),
+    new URLSearchParams({ view: "major", q: "가상숲", areaMin: "80", areaMax: "85" }).toString(),
+  ].sort());
   await expect(page.locator("[data-rt-zero] h3")).toHaveText("'가상숲' 거래가 최근 30일 주요 거래에는 없습니다");
   await expect(page.locator("[data-rt-zero-action]"), "주요 거래는 기간을 바꾸지 않음").toHaveText(["찾는 말 지우기"]);
   for (const width of [360, 768, 1280]) {
@@ -1248,6 +1273,34 @@ test("D-3 미리보기 칸: 5건 이상은 카드 2장을 세로로, 다시 읽�
   assertNoErrors();
 });
 
+test("D-3 미리보기 칸 '담는 방식·넣을 것'(2026-11-30): 처음에는 접어 지금 고른 값 한 줄만(900px 높이에서도 카드 칸이 남음), 펼쳐 고르면 줄 글과 그림이 함께 바뀜", async ({ page }) => {
+  const assertNoErrors = collectErrors(page);
+  await setup(page, { width: 1280, trades: previewTrades((items) => ({ items })) });
+  await page.goto("/admin/work/realprice/");
+  await expect(rows(page)).toHaveCount(30);
+  await page.locator("[data-rt-take]").click();
+  const panel = page.locator("[data-rt-preview]");
+  const images = panel.locator("[data-rt-preview-cards] img");
+  await expect(images).toHaveCount(2);
+  const more = panel.locator("[data-rt-preview-more]");
+  await expect(more).not.toHaveAttribute("open", "");
+  await expect(more.locator("summary")).toHaveText("담는 방식·넣을 것 모아 보기 · 그래프");
+  await expect(panel.getByRole("radio", { name: "표 한 장", exact: true })).toBeHidden();
+  const bodyHeight = await panel.locator(".rt-preview__body").evaluate((element) => element.clientHeight);
+  expect(bodyHeight, "1280×900에서 카드 그림 칸 높이(접었을 때 141px, 펼쳐 두던 첫 구현은 20px쯤)").toBeGreaterThanOrEqual(130);
+  await more.locator("summary").click();
+  await expect(more).toHaveAttribute("open", "");
+  await panel.getByRole("radio", { name: "표 한 장", exact: true }).check();
+  await expect(images).toHaveCount(1);
+  await expect(more.locator("summary")).toHaveText("담는 방식·넣을 것 표 한 장 · 그래프");
+  await expect(panel.locator("[data-rt-preview-count]")).toHaveText("담은 거래 6건 · 그림 1장");
+  await panel.getByRole("radio", { name: "한 건씩", exact: true }).check();
+  await panel.getByRole("checkbox", { name: "그래프" }).uncheck();
+  await expect(images).toHaveCount(6);
+  await expect(more.locator("summary")).toHaveText("담는 방식·넣을 것 한 건씩");
+  assertNoErrors();
+});
+
 test("D-3 미리보기 칸: 받은 시각을 모르거나 불러오지 못하면 만들지 않고 까닭과 '미리보기 다시 그리기'", async ({ page }) => {
   const assertNoErrors = collectErrors(page);
   let mode = "no-time";
@@ -1403,5 +1456,86 @@ test("TK-149 실거래가 설정: 구마다 채우기 줄 5개(다 채움·몇 %
   expect(await overflowOf(page), "390px 가로 넘침 0").toBe(0);
   await page.setViewportSize({ width: 360, height: 800 });
   expect(await overflowOf(page), "360px 가로 넘침 0").toBe(0);
+  assertNoErrors();
+});
+
+// ── 중개날개 대조표 7.1절 3위(2026-11-30): 정렬·홍보물 '담는 방식'·'넣을 것' ──
+test("정렬: 계약일순(처음)은 요청에 싣지 않고, 높은 가격순·올라온 순은 sort를 실어 다시 부름. 높은 가격순은 기준 한 줄, 거르기 초기화로 바뀌지 않음", async ({ page }) => {
+  const assertNoErrors = collectErrors(page);
+  const calls = await setup(page, { width: 1280 });
+  await page.goto("/admin/work/realprice/");
+  await expect(rows(page)).toHaveCount(30);
+  expect(calls.trades.at(-1), "처음 요청은 정렬 전과 같음").toBe("");
+  const sort = page.getByRole("combobox", { name: "정렬" });
+  await expect(sort).toHaveValue("date");
+  await expect(page.locator("[data-rt-sort-note]")).toBeHidden();
+  await sort.selectOption("price");
+  await expect.poll(() => calls.trades.at(-1)).toBe("sort=price");
+  await expect(page.locator("[data-rt-sort-text]")).toHaveText("높은 가격순");
+  await expect(page.locator("[data-rt-sort-note]")).toHaveText("높은 가격순: 매매는 매매가(분양권은 거래 금액), 전월세는 보증금 기준입니다. 월세는 세지 않습니다.");
+  await page.getByRole("button", { name: "신고가만" }).click();
+  await expect.poll(() => calls.trades.at(-1)).toBe("limit=100&sort=price");
+  await page.getByRole("button", { name: "모두 끄기" }).first().click();
+  await expect.poll(() => calls.trades.at(-1), "정렬은 거르기가 아니라 그대로").toBe("sort=price");
+  await expect(sort).toHaveValue("price");
+  await sort.selectOption("received");
+  await expect.poll(() => calls.trades.at(-1)).toBe("sort=received");
+  await expect(page.locator("[data-rt-sort-note]")).toBeHidden();
+  await sort.selectOption("date");
+  await expect.poll(() => calls.trades.at(-1)).toBe("");
+  for (const width of [360, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await overflowOf(page), `${width}px 가로 넘침`).toBeLessThanOrEqual(0);
+  }
+  assertNoErrors();
+});
+
+test("홍보물 담는 방식·넣을 것: 표 한 장은 1장, 한 건씩은 거래마다 1장, 그래프 끄면 다시 그림, 최근 거래는 매매만 단지 상세를 한 번씩 부르고 다시 묻지 않음", async ({ page }) => {
+  const assertNoErrors = collectErrors(page);
+  const calls = await setup(page, {
+    width: 390,
+    trades: (params) => {
+      const ids = (params.get("ids") ?? "").split(",");
+      return envelope({ items: firstPage.filter((item) => ids.includes(item.tradeKey)), missing: [], receivedAt: "2026-11-19T03:10:00.000Z", recordHighReady: true, warnings: [] });
+    },
+  });
+  const picked = [firstPage[0], firstPage[1], firstPage[3], firstPage[4], firstPage[5]];
+  await page.goto(`/admin/work/realprice/promo/?ids=${picked.map((item) => item.tradeKey).join(",")}`);
+  const cards = page.locator(".rt-promo__card img");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toHaveAttribute("src", /^data:image\/png;base64,/u);
+  await expect(page.getByRole("radio", { name: "모아 보기", exact: true })).toBeChecked();
+  const groupSrc = await cards.first().getAttribute("src");
+  await page.getByRole("radio", { name: "표 한 장", exact: true }).check();
+  await expect(cards, "5건도 표 한 장").toHaveCount(1);
+  await page.getByRole("radio", { name: "한 건씩", exact: true }).check();
+  await expect(cards, "거래마다 한 장").toHaveCount(5);
+  await page.getByRole("radio", { name: "모아 보기", exact: true }).check();
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toHaveAttribute("src", groupSrc);
+  const chart = page.getByRole("checkbox", { name: /그래프/u });
+  const recent = page.getByRole("checkbox", { name: /최근 거래/u });
+  await expect(chart).toBeChecked();
+  await expect(recent).not.toBeChecked();
+  expect(calls.complex, "최근 거래를 켜기 전에는 단지 상세를 부르지 않음").toEqual([]);
+  await chart.uncheck();
+  await expect(cards.first()).not.toHaveAttribute("src", groupSrc);
+  await chart.check();
+  await expect(cards.first()).toHaveAttribute("src", groupSrc);
+  await recent.check();
+  await expect.poll(() => [...calls.complex].sort(), "매매 4건만(전월세 빼고), 단지·면적마다 한 번").toEqual(
+    [firstPage[0], firstPage[3], firstPage[4], firstPage[5]].map((item) => `apt=${item.aptSeq}&area=84.97`).sort(),
+  );
+  await expect(cards.first()).not.toHaveAttribute("src", groupSrc);
+  await recent.uncheck();
+  await recent.check();
+  await page.getByRole("radio", { name: "표 한 장", exact: true }).check();
+  await expect(cards).toHaveCount(1);
+  expect(calls.complex.length, "다시 켜도 받은 것은 다시 묻지 않음").toBe(4);
+  await expect(page.locator("[data-promo-notice]")).toBeHidden();
+  for (const width of [360, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await overflowOf(page), `${width}px 가로 넘침`).toBeLessThanOrEqual(0);
+  }
   assertNoErrors();
 });

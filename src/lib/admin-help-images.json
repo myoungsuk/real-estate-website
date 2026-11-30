@@ -750,23 +750,23 @@
     },
     "promo-pick": {
       "route": "/admin/work/realprice/",
-      "sources": "df2e0913db0fb52e12bfe747ded70e2cce1c69a9e2ff7f3ab0f612673121b982",
+      "sources": "b1849dd59909733c71aa2eb64740b3a3110e65b1ef0ace26c94373c1a29a488b",
       "shots": {
         "promo-phone-1-pick": {
           "width": 780,
           "height": 1800,
-          "bytes": 58618,
-          "sha256": "4b578911b9622468b38945f46d8673c73bef6e9c7266b9ceda2ba2819b1fd258",
+          "bytes": 59684,
+          "sha256": "898082467d850e03323c67a96ec9313db5cba8bd27046875018c0d4c3fcd44e2",
           "marks": [
             [
               0.8513,
-              0.2691,
+              0.2694,
               0.9641,
-              0.318
+              0.3183
             ],
             [
               0.4641,
-              0.9667,
+              0.9656,
               0.7637,
               1
             ]
@@ -774,27 +774,27 @@
         },
         "promo-wide-1-pick": {
           "width": 1520,
-          "height": 619,
-          "bytes": 48102,
-          "sha256": "a8f579761ac59521ab361af9f3272c0d8c6966f63fc2348efb9d3c00476543d9",
+          "height": 622,
+          "bytes": 46132,
+          "sha256": "5c3bb1098298fbd0d39cba6fafc9cc8a2a97d43020b29e2f94efc80c0aedc2b2",
           "marks": [
             [
               0.0234,
-              0.6674,
+              0.6695,
               0.0516,
-              0.7365
+              0.7381
             ],
             [
               0.7125,
-              0.2803,
+              0.3625,
               0.9469,
-              0.9988
+              1
             ],
             [
               0.6945,
-              0.6482,
+              0.6289,
               0.9648,
-              0.7474
+              0.7275
             ]
           ]
         }
@@ -802,33 +802,33 @@
     },
     "promo-make": {
       "route": "/admin/work/realprice/promo/",
-      "sources": "9c3496dbbc3da0c801852cf7e1853fbaa75df23cf081cb33c0d7c55f8035bc6e",
+      "sources": "f254ea8e58a030becb617668678469b78442d6dba6932f00d06a2449c4a5effa",
       "shots": {
         "promo-phone-2-card": {
           "width": 780,
-          "height": 1318,
-          "bytes": 51412,
-          "sha256": "a45cf6813667687b9c6cc216096d484b484300d72d20f4c0b1b75a14cb7f539a",
+          "height": 1858,
+          "bytes": 62056,
+          "sha256": "84bd903f858ecb9812ebe4300889e05d3470f44cfe8b2ee0311b75e11af154f7",
           "marks": [
             [
               0.0949,
-              0.0182,
+              0.0129,
               0.9051,
-              0.0971
+              0.0689
             ],
             [
               0.0949,
-              0.9029,
+              0.9311,
               0.9051,
-              0.9818
+              0.9871
             ]
           ]
         },
         "promo-phone-3-post": {
           "width": 780,
           "height": 590,
-          "bytes": 20734,
-          "sha256": "dc99b5a5fdaeba9fc7ff5e45e004d2c3c36b297550b57bc1ff01915422966fab",
+          "bytes": 20950,
+          "sha256": "9bce583567e02051cbb07e9770b1e54b84f67d85f747186b2fa179d73ee14379",
           "marks": [
             [
               0.0949,
@@ -840,29 +840,29 @@
         },
         "promo-wide-2-card": {
           "width": 1520,
-          "height": 1138,
-          "bytes": 52162,
-          "sha256": "f75ca9731edd0f40f0076cd2e1e39696acd8bbd113a10f9aa16fb3d376aff783",
+          "height": 1451,
+          "bytes": 61728,
+          "sha256": "5550ccb6ff37b2aa0f01b073d3ca670bc1d64f59d511346a2c839285ed5177a0",
           "marks": [
             [
               0.0101,
-              0.0135,
+              0.0106,
               0.9899,
-              0.0721
+              0.0565
             ],
             [
               0.0101,
-              0.9279,
+              0.9435,
               0.226,
-              0.9865
+              0.9894
             ]
           ]
         },
         "promo-wide-3-post": {
           "width": 1520,
           "height": 222,
-          "bytes": 15014,
-          "sha256": "ae60fa6a962566866213d8ec67792af6acd0521d3ab89fa252869ef1b0572f50",
+          "bytes": 15078,
+          "sha256": "5a1c8e9f6824638334e961ff4c4fd95b579d20f423770c835186571eff597a4b",
           "marks": [
             [
               0.0101,

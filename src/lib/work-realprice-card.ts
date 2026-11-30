@@ -2,6 +2,8 @@
 // canvas 1080×1350에 그리고 toDataURL('image/png')로 내려받는다(설계서 22.10절). 그림 자료는 src/lib/work/realprice-promo.mjs의
 // promoCards()가 만들고, 이 파일은 그리기만 한다(서버 요청·브라우저 저장 없음). 신고가는 색만이 아니라 "▲ 신고가" 글자로 알린다.
 // 모양: 기본(흰 바탕·남색 줄) · 깔끔 카드(회색 바탕에 흰 둥근 칸) · 잡지(위 띠가 로고 산호색) · 다크(남색 바탕·밝은 산호색 금액).
+// 담는 방식(2026-11-30): layout이 없으면 지금 그대로(1건은 한 건 모양, 여러 건은 줄 모양), "table"이면 표 한 장, "each"는 거래마다 한 건 모양.
+// 최근 거래(넣을 것에서 켰을 때만 recent가 옴): 한 건 모양은 칸 3개 아래 목록, 줄 모양은 설명 줄 아래 한 줄(2건까지), 표는 그 거래 줄 아래 한 줄.
 import { PROMO_BASIS_LABEL, PROMO_CARD_SIZE, priceSplit } from "./work/realprice-promo.mjs";
 import { sparkGeometry } from "./work/realprice-insight-view.mjs";
 // 줄 나누기·글·가로줄·로고 자르기는 업무 카드 공통 파일(보드 45번 C)에서 가져온다.
@@ -18,10 +20,12 @@ type Flow = {
   strip: string;
   sub: string[];
 };
-type CardItem = { name: string; dong: string; kind: string; high: boolean; presale: boolean; up: string; price: Price; priceText: string; area: string; floor: string; date: string; prev: string; flow?: Flow | null };
+type CardItem = { name: string; dong: string; kind: string; high: boolean; presale: boolean; up: string; price: Price; priceText: string; area: string; floor: string; date: string; prev: string; flow?: Flow | null; recent?: string[] };
 type Office = { name: string; representative: string; address: string; mobile: string; registrationNumber: string };
 export type PromoStyle = "basic" | "clean" | "magazine" | "dark";
+export type PromoLayout = "table" | "each";
 export type PromoCard = {
+  layout?: PromoLayout;
   title: string;
   allHigh: boolean;
   areaLabel: string;
@@ -44,6 +48,8 @@ const HIGH_LABEL = "▲ 신고가";
 const PRESALE_LABEL = "분양권";
 const NOTE_PX = 24; // 아래 칸 위 출처·흐름 기준 줄: 카드에서 가장 작은 글(소재지)과 같은 크기
 const NOTE_GAP = 16; // 출처·흐름 기준 줄과 아래 칸 회색 선 사이
+const RECENT_LABEL = "최근 거래";
+const RECENT_ROW_MAX = 2; // 줄 모양 한 줄에 넣는 최근 거래 수(한 건 모양·표는 받은 만큼, 3건까지)
 const BAND_YELLOW = "#FFEFB8"; // 잡지 머리 띠: 연한 노랑(2026-11-24 사용자 요청 "바탕색은 좀더 연하거나 노란색 계열", 그 전 산호 #F06951)
 
 type Theme = {
@@ -190,7 +196,7 @@ function head(pen: Pen, card: PromoCard, t: Theme, s: number) {
       line(pen, card.areaLabel, PAD, y + chipH / 2 + 1, chipPx, { weight: 800, color: t.chipInk });
     }
     y += chipH + Math.round(26 * s);
-    if (card.items.length === 1) y = text(pen, card.title, PAD, y, { px: Math.round(66 * s), weight: 800, color: t.ink, lh: 1.14 });
+    if (card.items.length === 1 && card.layout !== "table") y = text(pen, card.title, PAD, y, { px: Math.round(66 * s), weight: 800, color: t.ink, lh: 1.14 });
     else y -= Math.round(26 * s);
     return y;
   };
@@ -246,6 +252,11 @@ function rows(pen: Pen, card: PromoCard, t: Theme, s: number, y0: number) {
       line(pen, metaOf(item), x0, ly + metaPx * 0.6, metaPx, { color: t.soft, maxW: x1 - x0 - upW - (upW ? 16 : 0) });
       if (item.up) line(pen, item.up, x1, ly + metaPx * 0.6, metaPx, { weight: 800, color: t.up, align: "right", maxW: upW + 2 });
       ly += metaPx * 1.35;
+      if (item.recent?.length) {
+        const recentPx = Math.round(26 * Math.min(s, 1.2));
+        line(pen, `${RECENT_LABEL} ${item.recent.slice(0, RECENT_ROW_MAX).join(" / ")}`, x0, ly + recentPx * 0.55, recentPx, { color: t.soft, maxW: x1 - x0 });
+        ly += recentPx * 1.3;
+      }
       if (item.flow) {
         const h = Math.round(stripPx * 1.35 + 16 * s);
         ly += 10 * s;
@@ -289,7 +300,7 @@ function one(pen: Pen, card: PromoCard, t: Theme, s: number, y0: number, grow = 
   const flow = item.flow;
   if (!flow) {
     if (item.high) y = text(pen, `같은 단지·같은 전용면적 앞선 최고 ${item.prev}`, PAD, y + 8 * s, { px: Math.round(32 * s), color: t.soft });
-    return y;
+    return recentList(pen, item, t, s, y);
   }
   if (flow.prevLine) y = text(pen, `○ ${flow.prevLine}`, PAD, y + 4 * s, { px: Math.round(30 * s), color: t.soft });
   if (flow.chart) {
@@ -306,7 +317,92 @@ function one(pen: Pen, card: PromoCard, t: Theme, s: number, y0: number, grow = 
     line(pen, label, cx + 24, y + cellH * 0.32, Math.round(27 * s), { color: t.soft, maxW: cw - 40 });
     line(pen, value, cx + 24, y + cellH * 0.68, Math.round(40 * s), { weight: 800, color: t.ink, maxW: cw - 40 });
   });
-  return y + cellH;
+  return recentList(pen, item, t, s, y + cellH);
+}
+
+// 한 건 모양의 최근 거래 목록: 작은 머리말 아래 한 줄에 하나("11.2 5억 2,000 · 12층").
+function recentList(pen: Pen, item: CardItem, t: Theme, s: number, y0: number) {
+  if (!item.recent?.length) return y0;
+  let y = y0 + Math.round(26 * s);
+  y = text(pen, `${RECENT_LABEL}(같은 단지·같은 전용면적)`, PAD, y, { px: Math.round(27 * s), color: t.soft, lh: 1.3 });
+  for (const value of item.recent) {
+    y += Math.round(4 * s);
+    y = text(pen, value, PAD, y, { px: Math.round(34 * s), weight: 700, color: t.ink, lh: 1.32 });
+  }
+  return y;
+}
+
+// 표 한 장: 머리 줄(단지 · 전용·층 · 계약일 · [흐름] · 금액) 아래 거래마다 한 줄. 이름 아래에 딱지와 동·종류, 금액 아래 ▲ 오름 폭.
+// 흐름 칸은 흐름선을 그릴 거래가 하나라도 있을 때만 둔다(그래프를 끄면 없음). 최근 거래는 그 거래 줄 아래 한 줄로 이어 쓴다.
+// 칸이 많아 글자는 줄 모양보다 작게(배율 1.15까지) 쓰고, 계약일은 "26.11.27"처럼 줄여 쓴다(금액 칸 자리를 지킴).
+const tableDate = (date: string) => {
+  const match = /^\d{2}(\d{2})\. (\d{1,2})\. (\d{1,2})\.$/u.exec(date);
+  return match ? `${match[1]}.${match[2]}.${match[3]}` : date;
+};
+function table(pen: Pen, card: PromoCard, t: Theme, s: number, y0: number) {
+  const inset = t.panel ? 28 : 0;
+  const x0 = PAD + inset;
+  const x1 = W - PAD - inset;
+  const span = x1 - x0;
+  const withFlow = card.items.some((item) => item.flow?.chart);
+  const parts = withFlow ? [0.28, 0.16, 0.16, 0.12] : [0.32, 0.16, 0.16];
+  const st = Math.min(s, 1.15);
+  const xs = parts.reduce<number[]>((list, part) => [...list, list[list.length - 1] + Math.round(span * part)], [x0]);
+  const draw = () => {
+    let y = y0 + (t.panel ? 6 : 0);
+    if (t.rule) { hline(pen, y0, t.rule, 5); y += 3; }
+    const headPx = Math.round(25 * Math.min(st, 1.1));
+    const headH = Math.round(headPx * 2.1);
+    box(pen, x0, y + 10, span, headH, 10, t.strip);
+    const headMid = y + 10 + headH / 2 + 1;
+    const labels = ["단지", "전용 · 층", "계약일", ...(withFlow ? ["흐름"] : [])];
+    labels.forEach((label, index) => line(pen, label, xs[index] + 14, headMid, headPx, { weight: 700, color: t.soft, maxW: xs[index + 1] - xs[index] - 20 }));
+    line(pen, "금액", x1 - 14, headMid, headPx, { weight: 700, color: t.soft, align: "right", maxW: 200 });
+    y += 10 + headH;
+    const padY = Math.round((card.items.length >= 5 ? 14 : 20) * st);
+    const namePx = Math.round(32 * st), subPx = Math.round(24 * st), badgePx = Math.round(22 * st), cellPx = Math.round(30 * st), pricePx = Math.round(38 * st);
+    const priceLeft = withFlow ? xs[4] : xs[3];
+    // 금액이 길면(전세 보증금·10억 넘는 매매) 금액 칸 안에 들어오도록 그 줄만 글자를 줄인다(옆 칸을 덮지 않음).
+    const priceRoom = x1 - 14 - priceLeft - 10;
+    const pricePxOf = (item: CardItem) => {
+      const { num, unit } = priceSplit(item.price.main);
+      const w = width(pen, num, pricePx, 800) + (unit ? width(pen, unit, Math.round(pricePx * 0.54), 700) + 6 : 0);
+      return w > priceRoom ? Math.max(20, Math.floor((pricePx * priceRoom) / w)) : pricePx;
+    };
+    card.items.forEach((item) => {
+      const top = y + padY;
+      const mid = top + namePx * 0.6;
+      const subY = top + namePx * 1.2 + subPx * 0.7;
+      line(pen, item.name, xs[0] + 14, mid, namePx, { weight: 800, color: t.ink, maxW: xs[1] - xs[0] - 26 });
+      let bx = xs[0] + 14;
+      for (const b of badgesOf(item, t)) bx += badge(pen, b.label, bx, subY, badgePx, b.fill, b.ink) + 10;
+      const sub = [item.dong, item.presale ? null : item.kind].filter(Boolean).join(" · ");
+      if (sub) line(pen, sub, bx, subY, subPx, { color: t.soft, maxW: Math.max(40, xs[1] - bx - 12) });
+      line(pen, item.area, xs[1] + 14, mid, cellPx, { weight: 700, color: t.ink, maxW: xs[2] - xs[1] - 22 });
+      if (item.floor) line(pen, item.floor, xs[1] + 14, subY, subPx, { color: t.soft, maxW: xs[2] - xs[1] - 22 });
+      line(pen, tableDate(item.date), xs[2] + 14, mid, cellPx, { weight: 700, color: t.ink, maxW: xs[3] - xs[2] - 22 });
+      if (withFlow && item.flow?.chart) spark(pen, t, item.flow, xs[3] + 10, top, xs[4] - xs[3] - 20, Math.round(subY + subPx * 0.6 - top), { lw: 3, r: 4 });
+      const p = price(pen, item, t, x1 - 14, mid, pricePxOf(item));
+      let bottom = Math.max(subY + subPx * 0.6, p.bottom);
+      if (item.up) {
+        const upY = Math.max(subY, p.bottom + subPx * 0.5);
+        line(pen, item.up, x1 - 14, upY, subPx, { weight: 800, color: t.up, align: "right", maxW: x1 - priceLeft - 20 });
+        bottom = Math.max(bottom, upY + subPx * 0.6);
+      }
+      if (item.recent?.length) {
+        const ry = bottom + subPx * 0.9;
+        line(pen, `${RECENT_LABEL} ${item.recent.join(" / ")}`, xs[0] + 14, ry, subPx, { color: t.soft, maxW: span - 28 });
+        bottom = ry + subPx * 0.6;
+      }
+      y = bottom + padY;
+      if (pen.draw) { pen.ctx.fillStyle = t.edge; pen.ctx.fillRect(x0, y - 1, span, 2); }
+    });
+    return y + (t.panel ? 6 : 0);
+  };
+  if (!t.panel) return draw();
+  const bottom = measure(pen, draw);
+  box(pen, PAD, y0, MAXW, bottom - y0, 34, t.panel);
+  return draw();
 }
 
 // 사무소 집 모양만 쓴다: 로고에서 글자(아래 42%) 위쪽의 그림 부분 경계를 찾아 자른다. 로고 파일이 바뀌어도 위치를 다시 찾는다.
@@ -389,6 +485,7 @@ export async function renderPromoCard(canvas: HTMLCanvasElement, card: PromoCard
   const layout = (pen: Pen, s: number, grow = 0) => {
     const hs = Math.min(1, s);
     const y = head(pen, card, t, hs) + Math.round(26 * hs);
+    if (card.layout === "table") return table(pen, card, t, s, y);
     return card.items.length === 1 ? one(pen, card, t, s, y, grow) : rows(pen, card, t, s, y);
   };
   const probe: Pen = { ctx, draw: false, minPx: 999, dy: 0, pad: PAD, maxW: MAXW };
@@ -396,7 +493,7 @@ export async function renderPromoCard(canvas: HTMLCanvasElement, card: PromoCard
   let scale = 1;
   let bottom = 0;
   // 여러 건은 아래 칸 위에 자리가 남으면 1.45배까지 키운다(3 + 2장처럼 줄이 적은 장의 빈 곳을 줄임). 넘치면 0.8배까지 줄인다.
-  const scales = card.items.length > 1 ? [1.45, 1.35, 1.25, 1.15, 1.05, 1, 0.95, 0.9, 0.85, 0.8] : [1, 0.95, 0.9, 0.85, 0.8];
+  const scales = card.items.length > 1 || card.layout === "table" ? [1.45, 1.35, 1.25, 1.15, 1.05, 1, 0.95, 0.9, 0.85, 0.8] : [1, 0.95, 0.9, 0.85, 0.8];
   // 키운 배율은 1배보다 글을 더 자르면(말줄임이 늘면) 쓰지 않는다(금액 옆 설명 줄의 계약일이 잘리지 않게).
   cuts = 0;
   layout(probe, 1);
@@ -410,7 +507,7 @@ export async function renderPromoCard(canvas: HTMLCanvasElement, card: PromoCard
     if (bottom <= footTop - 20) break;
   }
   // 한 건 카드가 1배로 들어가고 자리가 남으면 흐름선을 최대 240px 키운다(아래 칸과 60px 띄움).
-  const grow = card.items.length === 1 && scale === 1 ? Math.min(240, Math.max(0, footTop - 60 - bottom)) : 0;
+  const grow = card.items.length === 1 && card.layout !== "table" && scale === 1 ? Math.min(240, Math.max(0, footTop - 60 - bottom)) : 0;
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = t.bg;
   ctx.fillRect(0, 0, W, H);

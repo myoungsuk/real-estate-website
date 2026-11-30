@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleAdminApi } from "../worker/admin-api.mjs";
 import { createCsrfToken } from "../worker/admin-security.mjs";
-import { REALPRICE_COMPLEXES_SQL, REALPRICE_PRIOR_SQL, REALPRICE_TRADES_BY_IDS_SQL, REALPRICE_TRADES_SQL, decodeTradeCursor, encodeTradeCursor, nextReadBudgetReset, suggestComplexSlug, tradeMonthWindows } from "../worker/realprice-query.mjs";
+import { REALPRICE_COMPLEXES_SQL, REALPRICE_PRIOR_SQL, REALPRICE_SORTED_TRADES_SQL, REALPRICE_TRADES_BY_IDS_SQL, REALPRICE_TRADES_SQL, decodeTradeCursor, encodeTradeCursor, nextReadBudgetReset, suggestComplexSlug, tradeMonthWindows } from "../worker/realprice-query.mjs";
 import { REALPRICE_KINDS, REALPRICE_LAWDS, expectedMonths, kstMonth } from "../worker/realprice-store.mjs";
 import { createWorkCsrfToken } from "../worker/work-security.mjs";
 import { FAKE_SERVICE_KEY } from "./realprice-fixtures.mjs";
@@ -780,4 +780,139 @@ test("P1-f view=major: 신고가 판정 준비 전·첫 상한을 넘은 날은 
   const pending = await trades(env, "?view=major");
   assert.deepEqual([pending.json.data.recordHighReady, pending.json.data.items.map((item) => item.tradeKey).sort()], [false, top10]);
   assert.equal(auditRows(database).length, auditBefore, "보기 요청은 감사 0");
+});
+
+// ── 3위 일(2026-11-30): 정렬 sort=date|received|price ──
+
+test("정렬: sort를 빼거나 sort=date·빈 값이면 목록 응답 13가지가 정렬을 더하기 전과 글자 하나까지 같다", async () => {
+  const { db } = p1fFixture();
+  const env = stagePEnv(db);
+  for (const extra of ["sort=date", "sort="]) {
+    const bodies = {};
+    for (const query of P1F_BASELINE_QUERIES) bodies[query] = (await rawGet(env, `/realprice/trades${query ? `${query}&${extra}` : `?${extra}`}`)).text;
+    const cursor = JSON.parse(bodies["?limit=3"]).data.nextCursor;
+    assert.notEqual(cursor, null);
+    bodies["?limit=3&cursor"] = (await rawGet(env, `/realprice/trades?limit=3&cursor=${cursor}&${extra}`)).text;
+    const hashes = Object.fromEntries(Object.entries(bodies).map(([query, text]) => [query, sha256(asBefore0008(text))]));
+    assert.deepEqual(hashes, P1F_BASELINE_SHA256, extra);
+  }
+});
+
+// 정렬값이 같은 거래가 여러 건인 가상 자료: 금액(전월세는 보증금) 3억이 매매·분양권·전세 5건, 처음 받은 시각이 같은 거래 6건.
+function sortFixture() {
+  const { database, db } = freshDb({ d1Meta: true });
+  markAllMonthsOk(database);
+  keyCounter = 2000;
+  const sameSeen = iso(NOW - 2 * DAY);
+  const list = [
+    { date: "2026-09-02", price: 300_000_000, firstSeenAt: sameSeen },
+    { date: "2026-09-20", price: 300_000_000, firstSeenAt: sameSeen },
+    { date: "2026-10-03", price: 450_000_000, firstSeenAt: iso(NOW - 5 * DAY) },
+    { date: "2026-10-03", price: 300_000_000, firstSeenAt: sameSeen },
+    { date: "2026-11-01", price: 120_000_000, firstSeenAt: iso(NOW - 1 * DAY) },
+    { kind: "presale", date: "2026-10-11", price: 300_000_000, firstSeenAt: sameSeen, aptSeq: "C3" },
+    { kind: "presale", date: "2026-11-09", price: 610_000_000, firstSeenAt: iso(NOW - 3 * DAY), aptSeq: "C3" },
+    { kind: "rent", date: "2026-09-15", deposit: 300_000_000, rent: 0, firstSeenAt: sameSeen, aptSeq: "B2" },
+    { kind: "rent", date: "2026-11-02", deposit: 50_000_000, rent: 900_000, firstSeenAt: sameSeen, aptSeq: "B2" },
+    { kind: "rent", date: "2026-10-30", deposit: 200_000_000, rent: 0, firstSeenAt: iso(NOW - 9 * DAY), aptSeq: "B2" },
+    { date: "2026-08-30", price: 990_000_000, firstSeenAt: iso(NOW) },
+    { date: "2026-11-05", price: 800_000_000, cancelled: 1, firstSeenAt: iso(NOW) },
+  ];
+  for (const row of list) insertTrade(database, { aptNm: "가상정렬마을", ...row });
+  return { database, db };
+}
+
+test("정렬: 올라온 순·높은 가격순은 고른 기간·종류·해제 거르기 안에서 정렬값 내림차순(같으면 거래 ID 내림차순), 전월세는 보증금으로 세고 월세는 쓰지 않음", async () => {
+  const { database, db } = sortFixture();
+  const env = stagePEnv(db);
+  const inRange = "deal_date >= '2026-09-01' AND cancelled = 0";
+  const cases = {
+    received: `SELECT trade_key FROM rt_trades WHERE ${inRange} ORDER BY first_seen_at DESC, trade_key DESC`,
+    price: `SELECT trade_key FROM rt_trades WHERE ${inRange} ORDER BY COALESCE(price_won, deposit_won) DESC, trade_key DESC`,
+  };
+  for (const [sort, sql] of Object.entries(cases)) {
+    const expected = rows(database, sql).map((row) => row.trade_key);
+    assert.equal(expected.length, 10);
+    const all = await trades(env, `?sort=${sort}`);
+    assert.equal(all.status, 200);
+    assert.deepEqual(all.json.data.items.map((item) => item.tradeKey), expected, sort);
+    assert.equal(all.json.data.nextCursor, null);
+  }
+  const price = (await trades(env, "?sort=price")).json.data.items;
+  const tied = price.filter((item) => (item.priceWon ?? item.depositWon) === 300_000_000);
+  assert.equal(tied.length, 5, "3억 5건(매매 3, 분양권 1, 전세 1)");
+  assert.deepEqual(tied.map((item) => item.tradeKey), [...tied.map((item) => item.tradeKey)].sort().reverse(), "같은 금액은 거래 ID 내림차순");
+  const monthly = price.find((item) => item.monthlyRentWon === 900_000);
+  assert.equal(price.at(-1).tradeKey, monthly.tradeKey, "월세 90만 원 거래는 보증금 5천만 원으로 맨 뒤");
+  const saleOnly = (await trades(env, "?sort=price&kind=sale")).json.data.items;
+  assert.deepEqual(new Set(saleOnly.map((item) => item.kind)), new Set(["sale"]));
+  assert.equal(saleOnly[0].priceWon, 450_000_000, "기간 밖(8월) 9억 9천은 빠짐, 해제 8억은 빠짐");
+});
+
+test("정렬: 올라온 순·높은 가격순 커서로 1·2·3건씩 끝까지 받으면 같은 정렬값 경계에서도 겹침·빠짐 0", async () => {
+  const { database, db } = sortFixture();
+  const env = stagePEnv(db);
+  for (const sort of ["received", "price"]) {
+    for (const cancelled of ["exclude", "include"]) {
+      const full = (await trades(env, `?sort=${sort}&from=2026-08&cancelled=${cancelled}&limit=100`)).json.data.items.map((item) => item.tradeKey);
+      assert.equal(full.length, cancelled === "include" ? 12 : 11);
+      for (const limit of [1, 2, 3]) {
+        const paged = [];
+        let cursor = null;
+        for (let page = 0; page < 30; page += 1) {
+          const result = await trades(env, `?sort=${sort}&from=2026-08&cancelled=${cancelled}&limit=${limit}${cursor ? `&cursor=${cursor}` : ""}`);
+          assert.equal(result.status, 200);
+          assert.ok(result.json.data.items.length <= limit);
+          paged.push(...result.json.data.items.map((item) => item.tradeKey));
+          cursor = result.json.data.nextCursor;
+          if (!cursor) break;
+        }
+        assert.deepEqual(paged, full, `${sort} ${cancelled} limit=${limit}`);
+        assert.equal(new Set(paged).size, full.length);
+      }
+    }
+  }
+  assert.equal(auditRows(database).length, 0, "보기 요청은 감사 0");
+});
+
+test("정렬 검사: 모르는 sort·sort 두 번·다른 정렬의 커서·주요 거래·ids와 함께면 400 VALIDATION_FAILED(칸 이름만)", async () => {
+  const { db } = sortFixture();
+  const env = stagePEnv(db);
+  const dateCursor = (await trades(env, "?limit=1")).json.data.nextCursor;
+  const priceCursor = (await trades(env, "?sort=price&limit=1")).json.data.nextCursor;
+  const receivedCursor = (await trades(env, "?sort=received&limit=1")).json.data.nextCursor;
+  assert.ok(dateCursor && priceCursor && receivedCursor);
+  const forged = (value) => btoa(JSON.stringify(value)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
+  const key = "sale:202611:00000000000000000001:1";
+  const cases = [
+    ["?sort=area", ["sort"]],
+    ["?sort=price&sort=date", ["sort"]],
+    ["?sort=PRICE", ["sort"]],
+    [`?sort=price&cursor=${dateCursor}`, ["cursor"]],
+    [`?cursor=${priceCursor}`, ["cursor"]],
+    [`?sort=received&cursor=${priceCursor}`, ["cursor"]],
+    [`?sort=price&cursor=${receivedCursor}`, ["cursor"]],
+    [`?sort=price&cursor=${forged({ s: "price", v: 1.5, k: key })}`, ["cursor"]],
+    [`?sort=price&cursor=${forged({ s: "price", v: -2, k: key })}`, ["cursor"]],
+    [`?sort=received&cursor=${forged({ s: "received", v: "2026-11-30", k: key })}`, ["cursor"]],
+    [`?sort=received&cursor=${forged({ s: "received", v: "2026-11-30T00:00:00.000Z", k: key, x: 1 })}`, ["cursor"]],
+    ["?view=major&sort=date", ["view", "sort"]],
+    [`?ids=${key}&sort=price`, ["ids", "sort"]],
+  ];
+  for (const [query, fields] of cases) {
+    const result = await trades(env, query);
+    assert.equal(result.status, 400, query);
+    assert.equal(result.json.error.code, "VALIDATION_FAILED", query);
+    assert.deepEqual(result.json.error.details, fields, query);
+  }
+});
+
+test("정렬(실행 계획) 올라온 순·높은 가격순도 종류별 기본 키 범위 3개로 읽고 표 전체를 훑지 않음(정렬은 임시 정렬)", async () => {
+  const { database } = freshDb();
+  const params = ["presale:202609:", "presale:202611;", "rent:202609:", "rent:202611;", "sale:202609:", "sale:202611;", 0, 0, null, null, null, null, null, null, 0, null, null, 31, null, null, null, 300_000_000, "sale:202611:00000000000000000001:1"];
+  for (const [sort, sql] of Object.entries(REALPRICE_SORTED_TRADES_SQL)) {
+    const plan = rows(database, `EXPLAIN QUERY PLAN ${sql}`, ...params).map((row) => row.detail);
+    assert.equal(plan.filter((detail) => detail === "SEARCH rt_trades USING PRIMARY KEY (trade_key>? AND trade_key<?)").length, 3, `${sort}\n${plan.join("\n")}`);
+    assert.equal(plan.some((detail) => /^SCAN rt_trades\b/u.test(detail)), false, sort);
+  }
 });

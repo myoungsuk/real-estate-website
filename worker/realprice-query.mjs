@@ -55,9 +55,12 @@ export const REALPRICE_MAJOR_DAYS = 30; // 주요 거래: 오늘(한국 날짜)�
 export const REALPRICE_MAJOR_TOP = 10; // 주요 거래: 금액 상위 10건(신고가는 모두 더함)
 export const REALPRICE_MAJOR_SCAN_MAX = 6000; // 주요 거래가 읽는 최근 30일 매매 행의 상한(동구만 평소 약 250건, 5개 구는 약 2,000건 추정, 0008에서 2,000 → 6,000). 넘으면 warnings RT_MAJOR_PARTIAL
 // ids와 함께 보내면 400인 목록 매개변수. 조용히 무시하면 어느 쪽이 적용됐는지 헷갈리므로 거절한다(날개대장 조건, P1-e).
-const TRADES_LIST_PARAMS = Object.freeze(["kind", "from", "to", "watch", "apt", "umd", "lawd", "areaMin", "areaMax", "priceMin", "priceMax", "cancelled", "direct", "cursor", "limit", "q", "view"]);
+const TRADES_LIST_PARAMS = Object.freeze(["kind", "from", "to", "watch", "apt", "umd", "lawd", "areaMin", "areaMax", "priceMin", "priceMax", "cancelled", "direct", "cursor", "limit", "q", "view", "sort"]);
 // view=major와 함께 보내면 400인 매개변수(주요 거래가 정해 둔 조건).
-const MAJOR_FIXED_PARAMS = Object.freeze(["kind", "from", "to", "cancelled", "direct", "cursor", "limit"]);
+const MAJOR_FIXED_PARAMS = Object.freeze(["kind", "from", "to", "cancelled", "direct", "cursor", "limit", "sort"]);
+// 목록 정렬(3위 일, 2026-11-30): date 계약일(기본·없을 때), received 올라온 순(처음 받은 시각 first_seen_at), price 높은 가격순(매매·분양권은 거래 금액, 전월세는 보증금. 월세는 쓰지 않음).
+export const REALPRICE_TRADE_SORTS = Object.freeze(["date", "received", "price"]);
+const ISO_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u;
 const COVERAGE_PENDING_MAX = 12;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/u;
@@ -106,6 +109,27 @@ FROM (
 )
 ORDER BY deal_date DESC, trade_key DESC
 LIMIT ?18`;
+
+// 올라온 순·높은 가격순(3위 일): 계약일 창 없이 고른 기간 전체를 한 번 읽는다(달 창은 계약일 정렬에만 맞음).
+// ?16·?17(계약일 커서)은 늘 NULL이고, 커서는 ?22·?23(정렬값, 거래 ID)이다. 정렬값이 같으면 거래 ID 내림차순.
+// 정렬용 색인은 없다(기본 키 범위로 읽은 뒤 임시 정렬). 금액이 없는 행은 -1로 맨 뒤.
+export const REALPRICE_SORT_EXPR = Object.freeze({ received: "first_seen_at", price: "COALESCE(price_won, deposit_won, -1)" });
+const SORTED_BRANCH = (from, to, expr) => `SELECT * FROM (SELECT * FROM rt_trades WHERE trade_key >= ${from} AND trade_key < ${to}
+    AND ${TRADE_FILTER}
+    AND (?22 IS NULL OR ${expr} < ?22 OR (${expr} = ?22 AND trade_key < ?23))
+    ORDER BY ${expr} DESC, trade_key DESC LIMIT ?18)`;
+const sortedTradesSql = (expr) => `SELECT trade_key, kind, deal_date, umd_nm, jibun, apt_seq, apt_nm, area_x100, floor, build_year, price_won, deposit_won,
+  monthly_rent_won, dealing_gbn, cancelled, cancelled_on, registered_on, apt_dong, extra_json, is_backfill, first_seen_at, cmp_seq, lawd_cd
+FROM (
+  ${SORTED_BRANCH("?1", "?2", expr)}
+  UNION ALL
+  ${SORTED_BRANCH("?3", "?4", expr)}
+  UNION ALL
+  ${SORTED_BRANCH("?5", "?6", expr)}
+)
+ORDER BY ${expr} DESC, trade_key DESC
+LIMIT ?18`;
+export const REALPRICE_SORTED_TRADES_SQL = Object.freeze(Object.fromEntries(Object.entries(REALPRICE_SORT_EXPR).map(([sort, expr]) => [sort, sortedTradesSql(expr)])));
 
 // 고른 거래 다시 읽기(홍보물 화면, P1-e): ?1 = 거래 ID JSON 배열(1 ~ 6개). 기본 키로만 찾는다(표를 훑지 않음).
 export const REALPRICE_TRADES_BY_IDS_SQL = `SELECT trade_key, kind, deal_date, umd_nm, jibun, apt_seq, apt_nm, area_x100, floor, build_year, price_won, deposit_won,
@@ -204,6 +228,34 @@ export function decodeTradeCursor(value) {
   return { dealDate: parsed.d, tradeKey: parsed.k };
 }
 
+// 올라온 순·높은 가격순 커서: { s: 정렬, v: 정렬값(올라온 순은 ISO 시각, 높은 가격순은 원 단위 정수, 금액 없음 -1), k: 거래 ID }.
+// 계약일 커서({ d, k })와 섞이지 않게 정렬 이름을 함께 싣고, 다른 정렬의 커서는 400.
+export function sortValueOf(sort, row) {
+  return sort === "received" ? row.first_seen_at : Number(row.price_won ?? row.deposit_won ?? -1);
+}
+
+export function encodeSortCursor(sort, value, tradeKey) {
+  return btoa(JSON.stringify({ s: sort, v: value, k: tradeKey })).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
+}
+
+export function decodeSortCursor(value, sort) {
+  if (value === null || value === undefined || value === "") return null;
+  if (value.length > MAX_CURSOR_LENGTH || !/^[A-Za-z0-9_-]+$/u.test(value)) throw invalid(["cursor"]);
+  let parsed;
+  try {
+    const padded = value.replaceAll("-", "+").replaceAll("_", "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
+    parsed = JSON.parse(atob(padded));
+  } catch {
+    throw invalid(["cursor"]);
+  }
+  if (!isPlainObject(parsed) || Object.keys(parsed).length !== 3 || parsed.s !== sort || !TRADE_KEY_PATTERN.test(parsed.k ?? "")) throw invalid(["cursor"]);
+  const ok = sort === "received"
+    ? typeof parsed.v === "string" && ISO_PATTERN.test(parsed.v)
+    : Number.isSafeInteger(parsed.v) && parsed.v >= -1;
+  if (!ok) throw invalid(["cursor"]);
+  return { value: parsed.v, tradeKey: parsed.k };
+}
+
 export function parseArea(value, field) {
   if (value === null || value === "") return null;
   if (!AREA_PATTERN.test(value)) throw invalid([field]);
@@ -261,6 +313,9 @@ export function parseTradesQuery(params, nowMs) {
     limit = Number(limitText);
     if (limit < 1 || limit > REALPRICE_TRADES_LIMIT_MAX) throw invalid(["limit"]);
   }
+  const sortText = params.get("sort");
+  const sort = sortText === null || sortText === "" ? "date" : sortText;
+  if (!REALPRICE_TRADE_SORTS.includes(sort) || params.getAll("sort").length > 1) throw invalid(["sort"]);
   const qText = params.get("q");
   const lawd = params.get("lawd");
   if (lawd !== null && lawd !== "" && !isRealpriceLawd(lawd)) throw invalid(["lawd"]);
@@ -280,7 +335,9 @@ export function parseTradesQuery(params, nowMs) {
     priceMax,
     includeCancelled: cancelled === "include",
     excludeDirect: direct === "exclude",
-    cursor: decodeTradeCursor(params.get("cursor")),
+    sort,
+    cursor: sort === "date" ? decodeTradeCursor(params.get("cursor")) : null,
+    sortCursor: sort === "date" ? null : decodeSortCursor(params.get("cursor"), sort),
     limit,
   };
 }
@@ -556,11 +613,14 @@ export async function listRealpriceTrades(db, params, { nowMs }) {
   // 고른 구(또는 5개 구 모두)가 모두 신고가 판정 준비를 마쳤는지. 거래마다의 판정은 그 거래의 구로 정한다.
   const recordHighReady = queryLawds(query).every((lawd) => context.recordHighLawds.includes(lawd));
 
-  // 최근 달 창부터 읽어 돌려줄 수 + 1건이 차면 멈춘다(36개월이면 창 6개, 문장 최대 6번).
+  // 계약일 순: 최근 달 창부터 읽어 돌려줄 수 + 1건이 차면 멈춘다(36개월이면 창 6개, 문장 최대 6번).
+  // 올라온 순·높은 가격순: 고른 기간 전체를 한 번 읽는다.
   const rowsAll = [];
   let rowsRead = 0;
-  for (const [fromYmd, toYmd] of tradeMonthWindows(query)) {
-    const result = await db.prepare(REALPRICE_TRADES_SQL).bind(
+  const sorted = query.sort !== "date";
+  const windows = sorted ? [[query.fromYmd, query.toYmd]] : tradeMonthWindows(query);
+  for (const [fromYmd, toYmd] of windows) {
+    const result = await db.prepare(sorted ? REALPRICE_SORTED_TRADES_SQL[query.sort] : REALPRICE_TRADES_SQL).bind(
       ...tradeKeyRanges(query, fromYmd, toYmd),
       query.includeCancelled ? 1 : 0,
       query.excludeDirect ? 1 : 0,
@@ -577,6 +637,7 @@ export async function listRealpriceTrades(db, params, { nowMs }) {
       query.q,
       query.dealDateFrom,
       query.lawd,
+      ...(sorted ? [query.sortCursor?.value ?? null, query.sortCursor?.tradeKey ?? null] : []),
     ).all();
     rowsRead += rowsReadOf(result);
     rowsAll.push(...(result.results ?? []));
@@ -601,7 +662,9 @@ export async function listRealpriceTrades(db, params, { nowMs }) {
   if (major && rowsAll.length > query.limit) warnings.push({ code: "RT_MAJOR_PARTIAL" });
   const result = {
     items: page.map((row) => tradeView(row, { recordHighEnabled: context.enabledFor(row.lawd_cd), nowMs })),
-    nextCursor: !major && rowsAll.length > query.limit && last ? encodeTradeCursor(last.deal_date, last.trade_key) : null,
+    nextCursor: !major && rowsAll.length > query.limit && last
+      ? (sorted ? encodeSortCursor(query.sort, sortValueOf(query.sort, last), last.trade_key) : encodeTradeCursor(last.deal_date, last.trade_key))
+      : null,
     recordHighReady,
     recordHighLawds: context.recordHighLawds,
     coverage: tradesCoverage(monthRows, query, currentYmd),

@@ -1273,6 +1273,33 @@
 .rt-strip__clear { display: inline-flex; align-items: center; min-height: 44px; margin: -10px 0 -10px 8px; padding: 0 4px; border: 0; color: var(--ds-navy); background: transparent; font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .rt-take { flex: 0 0 auto; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--ds-navy); border-radius: var(--ad-radius); color: var(--ds-navy); background: var(--ds-paper); font: inherit; font-size: 1rem; font-weight: 800; cursor: pointer; }
 .rt-take:disabled { border-color: var(--ds-edge); color: var(--ds-ink-soft); cursor: not-allowed; }
+/* 정렬(2026-11-30): 'n건 보는 중' 제목 옆 글자 단추(누르면 기본 고르기 목록). 거르기 줄을 늘리지 않아 390px 첫 거래 위치가 그대로다.
+   누르는 곳은 '모두 끄기'처럼 44px(위아래 음수 여백으로 줄 높이는 그대로). 높은 가격순의 기준 한 줄은 이 줄 아래. */
+.rt-strip__head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+.rt-strip__sort { position: relative; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: -10px 0; padding: 0 4px; color: var(--ds-navy); font-size: 1rem; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; cursor: pointer; }
+.rt-strip__sort::after { content: "▾"; font-size: 0.8em; text-decoration: none; }
+.rt-strip__sort select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; font-size: 1rem; cursor: pointer; }
+.rt-strip__sort:focus-within { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.rt-strip__sort[hidden] { display: none; }
+.rt-sort-note { margin: 0 0 10px; color: var(--ds-ink-soft); font-size: 1rem; }
+/* 주요 거래 묶음 머리 줄(신고가·금액·84㎡대·59㎡대 TOP 10): 묶음 이름·건수 / 묶음 '다 담기'와 넘친 건수. 표·카드 모두 줄 하나를 다 쓴다. */
+.rt-table tr.rt-group > th { padding: 18px 8px 10px; border-top: 0; border-bottom: 1px solid var(--ds-edge); color: var(--ds-ink); background: transparent; font-size: 1rem; font-weight: 400; text-align: left; white-space: normal; }
+.rt-table tr.rt-group:first-child > th { padding-top: 8px; }
+.rt-group__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.rt-group__title { color: var(--ds-navy); font-size: 1.0625rem; font-weight: 800; }
+.rt-group__count { color: var(--ds-ink-soft); font-size: 0.875rem; }
+.rt-group__act { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; }
+.rt-group__note { color: var(--ds-ink-soft); font-size: 0.875rem; }
+.rt-group__note[hidden] { display: none; }
+@media (min-width: 1221px) {
+  .rt-table tr.rt-group > th { display: table-cell; }
+  .rt-table tr.rt-group > th > * { display: inline-flex; vertical-align: middle; }
+  .rt-group__act { margin: 0 0 0 16px; }
+}
+@media (max-width: 1220px) {
+  .rt-table tr.rt-group { padding: 16px 0 4px; }
+  .rt-table tr.rt-group > th { display: block; padding: 0 0 10px; }
+}
 .rt-strip__clear:focus-visible,
 .rt-take:focus-visible,
 .rt-find__go:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
@@ -1373,6 +1400,15 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
   .rt-preview__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 1.0625rem; font-weight: 800; }
   .rt-preview__title small { color: var(--ds-ink-soft); font-size: 1rem; font-weight: 700; }
   .rt-preview__where { margin: 10px 0 6px; color: var(--ds-ink-soft); font-size: 1rem; font-weight: 700; }
+  /* 담는 방식·넣을 것(2026-11-30): 처음에는 접어 한 줄(지금 고른 값)만 둔다. 펼쳐 두면 900px 높이 창에서 카드 그림 칸이 거의 사라지기 때문. */
+  .rt-preview__more { margin-top: 8px; }
+  .rt-preview__more > summary { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; min-height: 44px; color: var(--ds-ink-soft); font-size: 1rem; font-weight: 700; list-style: none; cursor: pointer; }
+  .rt-preview__more > summary::-webkit-details-marker { display: none; }
+  .rt-preview__more > summary::before { content: "▸"; color: var(--ds-ink); }
+  .rt-preview__more[open] > summary::before { content: "▾"; }
+  .rt-preview__more > summary small { color: var(--ds-ink); font-size: 1rem; font-weight: 800; }
+  .rt-preview__more > summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+  .rt-preview__more > .rt-preview__where:first-of-type { margin-top: 4px; }
   .rt-preview__body { flex: 1 1 auto; min-height: 0; padding: 14px 16px; overflow: auto; background: var(--ds-paper-2); }
   .rt-preview__cards { display: grid; gap: 12px; }
   .rt-preview__cards img { display: block; width: 100%; max-width: 300px; height: auto; margin: 0 auto; border: 1px solid var(--ds-edge); background: var(--ds-paper); }
@@ -1548,6 +1584,14 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
 .rt-style:has(input:focus-visible),
 .rt-preview__style:has(input:focus-visible) { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .rt-where .rt-styles { margin-bottom: 14px; }
+/* 담는 방식 3칸·넣을 것 2칸(2026-11-30). 넣을 것은 켜고 끄는 칸이라 켜진 칸에 ✓를 붙인다(색만으로 알리지 않음). */
+.rt-styles--3,
+.rt-preview__styles--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rt-styles--2,
+.rt-preview__styles--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rt-part:has(input:checked) span::before { content: "✓ "; }
+.rt-where__sub { margin: 0 0 8px; color: var(--ds-ink); font-size: 1rem; font-weight: 800; }
+.rt-where .rt-styles + .work-help { margin: -6px 0 14px; }
 .rt-step__downloads { display: grid; gap: 8px; margin-top: 12px; }
 .rt-step__download small { display: block; margin-top: 4px; color: var(--ds-ink-soft); font-size: 1rem; }
 .rt-step__downloads .rt-promo__download { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; font-size: 1.0625rem; text-decoration: none; }
@@ -1613,9 +1657,12 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
   .admin-body:has(.rt-print-sheet) :is(.admin-shell, .admin-shell__body, .admin-main) { display: block; min-height: 0; margin: 0; padding: 0; border: 0; box-shadow: none; }
   .rt-promo > :not(.rt-print-sheet) { display: none !important; }
   .work-doc:has(> .rt-print-sheet img) > :not(.rt-print-sheet) { display: none !important; }
-  .rt-print-sheet { display: flex; justify-content: center; align-items: flex-start; gap: 6mm; break-inside: avoid; }
+  .rt-print-sheet { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 6mm; break-inside: avoid; }
   .rt-print-sheet img { display: block; flex: 0 0 auto; width: 150mm; max-width: 100%; height: auto; border: 0.3mm solid var(--ds-edge); }
   .rt-print-sheet[data-count="2"] img { width: 88mm; }
+  /* 한 건씩(거래마다 한 장, 2026-11-30): 3 ~ 6장도 A4 한 장에 둔다(4장은 2 × 2, 3·5·6장은 한 줄에 3장). */
+  .rt-print-sheet[data-count="4"] img { width: 88mm; }
+  .rt-print-sheet:is([data-count="3"], [data-count="5"], [data-count="6"]) img { width: 58mm; }
 }
 
 /* 홍보 종이(보드 45번 C): 거래 완료 알림 그림·명함 A안 흰 종이.
@@ -2952,6 +2999,7 @@ nav.tr-homelinks { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 0 0 14px
 /* 실거래가 오른쪽 미리보기 칸(D-3) — 마우스를 쓰는 1221px 이상 PC(사용자 승인 2026-11-23 11:34:13): 카드 모양 띠는 누르는 곳 36px, 올릴 곳 단추는 48px, 층·동 줄은 표 안 보조 글 12px. */
 @media (min-width: 1221px) and (hover: hover) and (pointer: fine) {
   .rt-preview__style { min-height: 36px; font-size: 0.875rem; }
+  .rt-preview__more > summary { min-height: 36px; }
   .rt-preview .rt-place { min-height: 48px; }
   .rt-table td.rt-size .rt-size__rest { font-size: 0.75rem; }
 }
