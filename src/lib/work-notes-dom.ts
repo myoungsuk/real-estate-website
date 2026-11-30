@@ -2,6 +2,7 @@
 // 제목·글·폴더 이름·태그는 textContent로만 넣고(HTML로 넣지 않음), 주소·브라우저 저장소에 넣지 않는다.
 import type { Note } from "./work-customers-client";
 import { element } from "./work-customers-dom";
+import { fileThumbUrl } from "./work-files-client";
 import { noteClamps, noteFlagsOf, noteWhenText } from "./work/notes-view.mjs";
 
 let bodySeq = 0;
@@ -43,7 +44,8 @@ export function setStar(button: HTMLButtonElement, starred: boolean) {
 }
 
 /**
- * 메모 카드: 제목(있으면)·글(길면 두 줄 + '전체 보기')·☆/★·사진 수·태그·시각. 미리보기 사진은 메모 사진이 켜지기 전이라 그리지 않는다.
+ * 메모 카드: 미리보기 사진(블록에서 처음 나오는 사진이 있으면)·제목(있으면)·글(길면 두 줄 + '전체 보기')·☆/★·사진 수·태그·시각.
+ * 미리보기 사진은 미리보기 사본(/thumb, 감사 없음)만 쓰고, 없거나 읽지 못하면 그림 자리를 지운다(카드마다 원본을 받으면 감사가 카드 수만큼 쌓임).
  * 단추 칸(.cu-actions)은 화면이 붙인다.
  */
 export function noteCard(note: Note, today: string, sort: string) {
@@ -73,6 +75,21 @@ export function noteCard(note: Note, today: string, sort: string) {
   star.type = "button";
   star.dataset.ntStar = "";
   setStar(star, flags.starred);
+  if (note.coverFileId) {
+    head.classList.add("nt-card__head--photo");
+    const cover = element("img", "nt-card__cover");
+    cover.alt = "";
+    cover.width = 64;
+    cover.height = 64;
+    cover.loading = "lazy";
+    cover.decoding = "async";
+    cover.addEventListener("error", () => {
+      cover.remove();
+      head.classList.remove("nt-card__head--photo");
+    }, { once: true });
+    cover.src = fileThumbUrl(note.coverFileId);
+    head.append(cover);
+  }
   head.append(text, star);
 
   const meta = element("p", "nt-card__meta");

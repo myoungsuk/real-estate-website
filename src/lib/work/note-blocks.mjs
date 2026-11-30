@@ -3,6 +3,7 @@
 // 블록 글·제목은 화면 메모리와 업무 API 요청 본문에만 쓰고, 화면 주소·브라우저 저장소·탭 제목에는 넣지 않는다.
 import { cleanSingleLine } from "./work-format.mjs";
 import { NOTE_BODY_MAX, customerHref } from "./customers-view.mjs";
+import { photoBlocksProblem } from "./note-photos.mjs";
 
 export const NOTE_BLOCKS_MAX = 200;
 export const NOTE_BLOCKS_JSON_MAX = 100000;
@@ -20,7 +21,7 @@ export const NOTE_BLOCK_LIMITS = Object.freeze({
 export const NOTE_CALLOUT_TONES = Object.freeze(["note", "ok", "bad"]);
 // 강조 상자: 색만으로 알리지 않고 앞에 기호를 붙인다.
 export const NOTE_CALLOUT_LABELS = Object.freeze({ note: "! 알림", ok: "✓ 확인", bad: "※ 주의" });
-// 도구 줄 순서(사진은 다음 PR).
+// 도구 줄 순서. '사진'은 메모 사진이 켜졌을 때만 이 뒤에 붙인다(edit.astro, PR 5).
 export const NOTE_BLOCK_TOOLS = Object.freeze(["text", "heading", "check", "table", "callout", "divider"]);
 export const NOTE_BLOCK_NAMES = Object.freeze({ text: "글", heading: "소제목", check: "체크", table: "표", callout: "강조 상자", divider: "구분선", photo: "사진" });
 
@@ -36,6 +37,7 @@ export function newNoteBlock(type) {
     case "table": return { type: "table", header: true, rows: [["", ""], ["", ""]] };
     case "callout": return { type: "callout", tone: "note", text: "" };
     case "divider": return { type: "divider" };
+    case "photo": return { type: "photo", fileIds: [], caption: "" };
     default: throw new Error("모르는 블록 종류");
   }
 }
@@ -154,7 +156,8 @@ export function noteBlocksText(blocks) {
 
 /**
  * 저장해도 되는지(서버가 400을 낼 일을 먼저 막음). 돌려주는 값: { ok, code, blocks, body, dropped }.
- * code: empty(남는 글 없음) · too_many(블록 200개 넘음) · too_long(읽기 글 20,000자 또는 블록 자료 100,000자 넘음) · block_too_long(한 칸이 한도를 넘음) · table_size.
+ * code: empty(남는 글 없음) · too_many(블록 200개 넘음) · too_long(읽기 글 20,000자 또는 블록 자료 100,000자 넘음) · block_too_long(한 칸이 한도를 넘음) · table_size
+ *   · photo_too_many(블록 전체 사진 30장 넘음) · photo_duplicate(같은 사진이 두 번) · photo_block_full(사진 블록 하나에 6장 넘음).
  * @param {any[]} blocks
  */
 export function checkNoteBlocks(blocks) {
@@ -177,6 +180,8 @@ export function checkNoteBlocks(blocks) {
     }
     if (block.type === "photo" && block.caption.length > L.caption) return result("block_too_long");
   }
+  const photoProblem = photoBlocksProblem(clean);
+  if (photoProblem) return result(photoProblem);
   if (body.length > NOTE_BODY_MAX || JSON.stringify(clean).length > NOTE_BLOCKS_JSON_MAX) return result("too_long");
   return result(null);
 }
@@ -189,6 +194,9 @@ export function noteBlocksProblemText(code, length = 0) {
     case "too_long": return `글이 ${NOTE_BODY_MAX.toLocaleString("ko-KR")}자를 넘어 저장할 수 없습니다(지금 ${Number(length).toLocaleString("ko-KR")}자). 블록을 나눠 다른 메모로 옮겨 주세요.`;
     case "block_too_long": return "한 칸에 넣을 수 있는 글자 수를 넘은 블록이 있습니다. 줄여 주세요.";
     case "table_size": return "표는 2 ~ 20줄, 2 ~ 6칸이어야 합니다.";
+    case "photo_too_many": return "사진 블록에 넣은 사진이 모두 30장을 넘었습니다. 사진 블록에서 몇 장을 빼 주세요.";
+    case "photo_duplicate": return "같은 사진이 두 블록에 들어 있습니다. 한 곳에서 빼 주세요.";
+    case "photo_block_full": return "사진 블록 하나에는 6장까지 넣습니다. 사진 블록을 나눠 주세요.";
     default: return "저장할 수 없는 블록이 있습니다.";
   }
 }

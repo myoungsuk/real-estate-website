@@ -29,6 +29,8 @@ export interface NoteEditorOptions {
   onRemoved: (name: string, undo: () => void) => void;
   // 한도에 닿아 하지 못했을 때.
   onLimit: (text: string) => void;
+  // 사진 블록 칸 안을 그린다(메모 사진 PR 5, work-note-photos.ts). 없으면 '사진 n장'과 설명만.
+  photo?: (block: Block, index: number, box: HTMLElement) => void;
 }
 
 const TABLE_LIMIT_TEXT = `표는 ${NOTE_BLOCK_LIMITS.tableRows[0]} ~ ${NOTE_BLOCK_LIMITS.tableRows[1]}줄, ${NOTE_BLOCK_LIMITS.tableColumns[0]} ~ ${NOTE_BLOCK_LIMITS.tableColumns[1]}칸까지입니다.`;
@@ -253,11 +255,14 @@ export function createNoteEditor(list: HTMLElement, options: NoteEditorOptions) 
     return box;
   }
 
-  function photoView(block: Block) {
+  function photoView(block: Block, index: number) {
     const box = element("div", "ne-photo");
+    if (options.photo) {
+      options.photo(block, index, box);
+      return box;
+    }
     box.append(element("p", "ne-photo__n", `사진 ${(block.fileIds ?? []).length}장`));
     if (block.caption) box.append(element("p", "ne-photo__cap", block.caption));
-    box.append(element("p", "ne-hint", "사진 넣기·고치기는 다음 판에서 합니다. 지금은 옮기기·빼기만 됩니다."));
     return box;
   }
 
@@ -313,7 +318,7 @@ export function createNoteEditor(list: HTMLElement, options: NoteEditorOptions) 
         break;
       }
       case "photo":
-        wrap.append(photoView(block));
+        wrap.append(photoView(block, index));
         break;
       default:
         wrap.append(element("p", "ne-hint", "이 화면에서 고칠 수 없는 블록입니다. 옮기기·빼기만 됩니다."));
@@ -378,6 +383,13 @@ export function createNoteEditor(list: HTMLElement, options: NoteEditorOptions) 
       render();
     },
     blocks: () => blocks,
+    selectedIndex: () => selected,
+    // 블록을 바깥(사진 칸)에서 바꾼 뒤: 새 배열로 바꾸고(같은 배열이면 그대로) 다시 그린다. focus를 주면 그 블록 칸으로.
+    set(next: Block[], focus?: { index: number; field?: string }) {
+      blocks = next;
+      changed();
+      render(focus);
+    },
     // 도구 줄: 고른 블록 바로 아래(없으면 맨 끝)에 넣고 그 블록으로 커서를 옮긴다.
     insert(type: string) {
       if (blocks.length >= NOTE_BLOCKS_MAX) {

@@ -12,8 +12,10 @@ import { TRASH_MOVE_NOTICE } from "../../../../lib/work/trash-view.mjs";
 // - 서버 요청은 work-customers-client.ts 한 곳. 업무 세션이 꺼져 있으면 메모를 부르지 않는다. 서버를 부르므로 prerender 목록에 넣지 않는다.
 // - 주소에는 메모 UUID(id)·돌아갈 손님 UUID(from)·새 메모의 폴더 UUID(folder)만 싣는다. 제목·글·태그·폴더 이름은 주소·브라우저 저장소·탭 제목에 넣지 않는다.
 // - 저장은 '메모 저장'으로만 하고(자동 저장 없음), 고친 것이 있으면 떠날 때 묻는다. 저장한 뒤 메모를 다시 읽어(감사 note.view) 서버가 가린 글로 바꿔 보인다.
-// - 글 하나로 쓴 메모는 '글' 블록으로 열고, 저장하면 블록 메모가 된다(되돌리는 길 없음). 사진 블록은 다음 PR(옮기기·빼기만).
-const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check: "☑", table: "▦", callout: "!", divider: "—" };
+// - 글 하나로 쓴 메모는 '글' 블록으로 열고, 저장하면 블록 메모가 된다(되돌리는 길 없음).
+// - 사진 블록(PR 5, 사용자 답 2026-11-30 "저장 규칙 그대로 (추천)"): '사진' 도구는 업무 세션의 메모 사진·파일 저장소가 모두 켜졌을 때만 보인다.
+//   사진은 올리면 바로 서버에 들어가지만 블록에 적는 것은 '메모 저장' 때다. 블록에 없는 사진은 '이 메모' 칸에 n장으로 보인다(work-note-photos.ts).
+const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check: "☑", table: "▦", callout: "!", divider: "—", photo: "▣" };
 ---
 
 <AdminLayout
@@ -68,6 +70,7 @@ const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check:
             {NOTE_BLOCK_TOOLS.map((type) => (
               <button class="ne-tool" type="button" data-ne-tool={type}><b aria-hidden="true">{TOOL_MARKS[type]}</b>{NOTE_BLOCK_NAMES[type as keyof typeof NOTE_BLOCK_NAMES]}</button>
             ))}
+            <button class="ne-tool" type="button" data-ne-tool="photo" data-ne-photo-tool hidden><b aria-hidden="true">{TOOL_MARKS.photo}</b>{NOTE_BLOCK_NAMES.photo}</button>
           </div>
 
           <div class="ne-blocks" data-ne-blocks></div>
@@ -86,6 +89,7 @@ const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check:
               <dt>블록</dt><dd data-ne-count></dd>
               <dt>고친 때</dt><dd data-ne-updated></dd>
             </dl>
+            <div class="ne-side__photos" data-ne-photo-side hidden></div>
           </section>
           <section class="cu-block" aria-labelledby="ne-do-title">
             <h2 id="ne-do-title" class="cu-block__title">이 메모로</h2>
@@ -135,6 +139,7 @@ const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check:
     } from "../../../../lib/work-customers-client";
     import { element, setStatus } from "../../../../lib/work-customers-dom";
     import { createNoteEditor } from "../../../../lib/work-note-editor";
+    import { createNotePhotos } from "../../../../lib/work-note-photos";
     import { wireNoteMove } from "../../../../lib/work-note-move";
     import { showMovedToTrash } from "../../../../lib/work-trash-dom";
     import { todayInKorea } from "../../../../lib/work/legal-dates.mjs";
@@ -152,6 +157,7 @@ const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check:
       noteSizeText,
     } from "../../../../lib/work/note-blocks.mjs";
     import { checkNoteTitle, noteFlagsOf, parseTagInput, tagInputText } from "../../../../lib/work/notes-view.mjs";
+    import { PENDING_BLOCKS_SAVE_TEXT, dropMissingPhotoIds, missingPhotosText } from "../../../../lib/work/note-photos.mjs";
 
     const root = document.querySelector<HTMLElement>("[data-ne-page]");
     if (root) {
@@ -183,6 +189,7 @@ const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check:
       const deletePanel = pick("[data-ne-delete]");
       const deleteGo = pick<HTMLButtonElement>("[data-ne-delete-go]");
       const deleteStatus = pick("[data-ne-delete-status]");
+      const photoTool = pick<HTMLButtonElement>("[data-ne-photo-tool]");
 
       type Sheet = NoteSheet["note"];
       let note: Sheet | null = null;
@@ -194,6 +201,8 @@ const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check:
       let removedNote = false;
       let moveSeq = 0;
       let today = todayInKorea();
+      // 메모 사진을 올릴 수 있는지(업무 세션의 notePhotosEnabled·filesEnabled). 꺼져 있어도 올려 둔 사진은 보기·빼기·지우기가 된다.
+      let photosOn = false;
       const errorCode = (error: unknown) => (error instanceof WorkApiError ? error.code : null);
 
       const editor = createNoteEditor(pick("[data-ne-blocks]"), {
@@ -209,10 +218,20 @@ const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check:
           saveStatus.append(again);
         },
         onLimit: (text) => setStatus(saveStatus, text, "error"),
+        photo: (block, index, box) => photos.renderBlock(block, index, box),
+      });
+      const photos = createNotePhotos({
+        host: main,
+        side: pick("[data-ne-photo-side]"),
+        blocks: () => editor.blocks(),
+        selected: () => editor.selectedIndex(),
+        setBlocks: (next, focus) => editor.set(next, focus),
+        onChange: () => refresh(),
       });
 
       const snapshot = () => JSON.stringify([title.value, folderSelect.value, tags.value, editor.blocks()]);
-      const dirty = () => !removedNote && main.hidden === false && snapshot() !== saved;
+      // 아직 올리지 않은 사진(화면 메모리에만 있음)도 떠날 때 묻는다.
+      const dirty = () => !removedNote && main.hidden === false && (snapshot() !== saved || photos.hasPending());
 
       // 글·구조가 바뀔 때마다: '이 메모' 칸과 저장 줄의 '고친 내용이 있습니다'.
       function refresh() {
@@ -298,7 +317,10 @@ const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check:
         fillFolders(note ? flags.folderId : params.folder);
         setStar(flags.starred);
         const opened = sheet ? editorBlocksFrom(sheet.note, sheet.photos) : { blocks: [newNoteBlock("text")], converted: false };
+        photos.setNote(note ? note.id : null, sheet ? sheet.photos : [], photosOn);
         editor.load(opened.blocks as never);
+        // setNote는 편집기에 새 블록을 넣기 전이라, 넣은 뒤 '블록에 넣지 않은 사진'을 다시 센다.
+        photos.renderSide();
         converted.hidden = !(sheet && opened.converted);
         setBack(note?.customerId ?? null);
         const inbox = Boolean(note) && !note!.customerId && !note!.dealId;
@@ -331,6 +353,10 @@ const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check:
         if (!tagChecked.ok) {
           setStatus(saveStatus, tagChecked.error, "error");
           tags.focus();
+          return;
+        }
+        if (photos.hasPending() || photos.isBusy()) {
+          setStatus(saveStatus, photos.isBusy() ? "사진을 올리는 중입니다. 끝난 뒤 저장해 주세요." : PENDING_BLOCKS_SAVE_TEXT, "error");
           return;
         }
         const checked = checkNoteBlocks(editor.blocks());
@@ -374,6 +400,15 @@ const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check:
             showNotice(`저장하지 않았습니다. ${noteEditErrorText(code)} `, "error", buttons);
             setStatus(saveStatus, "저장하지 않았습니다. 위 알림을 보세요.", "error");
             notice.focus();
+          } else if (note && code === "VALIDATION_FAILED" && error instanceof WorkApiError && error.details.includes("blocks") && editor.blocks().some((block) => block.type === "photo")) {
+            // 다른 화면에서 지운 사진이 블록에 남아 있을 수 있다: 메모 사진 목록을 다시 읽어 없는 사진만 빼고 다시 저장하게 한다(블록 글은 그대로).
+            const removed = await getNote(note.id).then((sheet) => {
+              photos.replacePhotos(sheet.photos);
+              const count = dropMissingPhotoIds(editor.blocks(), sheet.photos);
+              editor.set(editor.blocks());
+              return count;
+            }).catch(() => 0);
+            setStatus(saveStatus, removed > 0 ? missingPhotosText(removed) : `저장하지 못했습니다. ${customerSaveErrorText(code, error)}`, "error");
           } else {
             setStatus(saveStatus, `저장하지 못했습니다. ${noteEditErrorText(code) || customerSaveErrorText(code, error)}`, "error");
           }
@@ -578,6 +613,8 @@ const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check:
             showState("손님 자료 저장이 아직 켜지지 않았습니다", "메모를 서버에 저장하는 기능은 운영자가 켜야 쓸 수 있습니다. 켜기 전에는 아무것도 저장하지 않습니다.", { symbol: "–", home: true });
             return;
           }
+          photosOn = session.notePhotosEnabled === true && session.filesEnabled === true;
+          photoTool.hidden = !photosOn;
           let sheet: NoteSheet | null = null;
           if (params.id) sheet = await loadNote(params.id);
           else folders = await listNoteFolders().then((list) => list.items).catch(() => null);

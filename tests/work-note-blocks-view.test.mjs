@@ -125,7 +125,9 @@ test("T2-223 저장 막기(빈 글·200개·한 칸 한도·표 크기·20,000�
   assert.equal(moveNoteBlock(three, 0, -1), null, "맨 위에서 위로는 없음");
   assert.equal(moveNoteBlock(three, 2, 1), null);
   for (const type of NOTE_BLOCK_TOOLS) assert.equal(newNoteBlock(type).type, type);
-  assert.throws(() => newNoteBlock("photo"), "사진 블록은 이 판에서 새로 만들지 않음");
+  // 메모 사진 PR 5(2026-11-30): 사진 블록도 빈 칸으로 만든다('사진' 도구는 메모 사진이 켜졌을 때만 화면에 보임).
+  assert.deepEqual(newNoteBlock("photo"), { type: "photo", fileIds: [], caption: "" });
+  assert.ok(!NOTE_BLOCK_TOOLS.includes("photo"), "도구 줄 기본 목록에는 넣지 않음");
   assert.deepEqual(Object.keys(NOTE_CALLOUT_LABELS), ["note", "ok", "bad"]);
   assert.ok(Object.values(NOTE_CALLOUT_LABELS).every((label) => /^[!✓※] /u.test(label)), "색만으로 알리지 않고 앞 기호");
   assert.equal(NOTE_BLOCK_NAMES.callout, "강조 상자");
