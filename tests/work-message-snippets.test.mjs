@@ -221,6 +221,7 @@ test("T2-208 저장한 문구 칸은 서버를 직접 부르지 않고(work-mess
   const formEnd = page.indexOf("</section>", memoAt);
   assert.ok(memoAt > 0 && boxAt > memoAt && boxAt < formEnd, "특약 메모 바로 아래, 입력 칸(form 쪽) 안");
   assert.match(page, /data-ms-panel hidden/u, "처음에는 접힘");
+  assert.match(page, /<span class="admin-stage-badge">입력값은 저장 안 함<\/span>/u, "머리 딱지: 문구는 저장되므로 '입력값은 저장 안 함'(사용자 답 2026-11-30 13:49:39)");
   assert.match(page, /<textarea id="ms-body" rows="6" maxlength="2000" autocomplete="off"/u);
   assert.match(page, /<input id="ms-title" type="text" maxlength="40" autocomplete="off"/u);
   assert.match(page, /if \(event\.persisted\) snippets\.reset\(\);/u, "뒤로 가기 캐시 복원 때 접고 받은 목록을 버림");
