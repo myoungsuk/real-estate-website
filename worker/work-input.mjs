@@ -209,6 +209,16 @@ export function parseSearchQuery(value, { required }) {
   return { text, digits: digits.length >= PHONE_QUERY_MIN_DIGITS ? digits : "" };
 }
 
+// 한 칸 찾기(GET /search)의 types: 쉼표로 이은 종류(손님·메모·거래 일정·거래 없는 일정). 비우면 넷 다. 모르는 값·겹침·빈 칸은 400.
+export const SEARCH_TYPES = Object.freeze(["customers", "notes", "events", "appointments"]);
+export function parseSearchTypes(value) {
+  if (value === null || value === undefined) return new Set(SEARCH_TYPES);
+  const parts = value.split(",");
+  if (parts.length === 0 || parts.length > SEARCH_TYPES.length || new Set(parts).size !== parts.length) throw invalid(["types"]);
+  if (!parts.every((part) => SEARCH_TYPES.includes(part))) throw invalid(["types"]);
+  return new Set(parts);
+}
+
 export function parseLimit(value) {
   if (value === null || value === undefined || value === "") return LIST_LIMIT_DEFAULT;
   if (!/^\d{1,3}$/u.test(value)) throw invalid(["limit"]);

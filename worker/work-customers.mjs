@@ -5,6 +5,7 @@
 import { WorkApiError, hasR2 } from "./work-security.mjs";
 import { auditIfUpdatedStatement, auditStatement, changesOf, loadThenAudit, runBatch, writeBatchWithAudit } from "./work-audit.mjs";
 import { namedStatements, trashBatchFor, trashLinksSql, trashRowsSql } from "./work-trash.mjs";
+import { INITIALS_SCAN_LIMIT, initialsQuery, matchesInitials } from "../src/lib/work/hangul-initials.mjs";
 import {
   CUSTOMER_STATUSES,
   addOneYear,
@@ -22,7 +23,8 @@ import {
   parseSearchQuery,
 } from "./work-input.mjs";
 
-const SEARCH_RESULT_LIMIT = 20;
+// 초성 찾기(2026-11-30) 읽기 상한(hangul-initials.mjs, 화면 안내 글과 같은 값).
+export { INITIALS_SCAN_LIMIT };
 const DETAIL_NOTE_LIMIT = 50;
 
 // 손님 X의 단독 거래(그 순간 기준): X가 참여자이고 다른 손님 참여자가 없는 거래. 값 없이 ? 두 개(X, X)만 받는 고정 SQL 조각이다.
@@ -63,6 +65,10 @@ const SQL = Object.freeze({
     + " AND (? IS NULL OR instr(lower(display_name), ?) > 0 OR instr(lower(needs), ?) > 0 OR (? <> '' AND instr(coalesce(phone_digits, ''), ?) > 0))"
     + " AND (? IS NULL OR updated_at < ? OR (updated_at = ? AND id < ?))"
     + " ORDER BY updated_at DESC, id DESC LIMIT ?",
+  // 초성 찾기용: 상태만 거르고 최근 고친 순으로 읽는다(이름 비교는 Worker의 matchesInitials).
+  customerScan:
+    "SELECT id, display_name, phone_digits, needs, status, last_contact_on, retention_until, version, created_at, updated_at FROM customers"
+    + " WHERE (? IS NULL OR status = ?) ORDER BY updated_at DESC, id DESC LIMIT ?",
   customerById:
     "SELECT id, display_name, phone_digits, needs, status, last_contact_on, retention_until, version, created_at, updated_at FROM customers WHERE id = ?",
   customerInsert:
@@ -166,12 +172,6 @@ const SQL = Object.freeze({
   // 메모 삭제 guard: 미리 확인한 뒤 다른 화면이 먼저 지웠으면 batch 전체를 되돌린다(빈 휴지통 묶음이 생기지 않게, T2-92e).
   noteExistsGuard: "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM notes WHERE id = ?) THEN json('guard') ELSE 1 END AS ok",
   trashNote: trashRowsSql("notes", "id = ?"),
-  searchCustomers:
-    "SELECT id, display_name, phone_digits, needs, status, last_contact_on, retention_until, version, created_at, updated_at FROM customers"
-    + " WHERE instr(lower(display_name), ?) > 0 OR instr(lower(needs), ?) > 0 OR (? <> '' AND instr(coalesce(phone_digits, ''), ?) > 0)"
-    + " ORDER BY updated_at DESC, id DESC LIMIT ?",
-  searchNotes:
-    "SELECT id, customer_id, deal_id, body, source, file_id, version, created_at, updated_at FROM notes WHERE instr(lower(body), ?) > 0 ORDER BY created_at DESC, id DESC LIMIT ?",
 });
 
 export function methodNotAllowed(allow) {
@@ -184,7 +184,7 @@ export function notFound() {
   return new WorkApiError("NOT_FOUND", "요청한 업무 자료를 찾지 못했습니다.", 404);
 }
 
-function customerView(row) {
+export function customerView(row) {
   return {
     id: row.id,
     displayName: row.display_name,
@@ -239,8 +239,17 @@ export function auditBase(ctx, action, extra = {}) {
   return { at: new Date(ctx.now).toISOString(), actorEmail: ctx.actor.email, action, requestId: ctx.requestId, ...extra };
 }
 
-const countReason = (count) => `result_count=${count}`;
+export const countReason = (count) => `result_count=${count}`;
 export const maskReason = (count) => (count > 0 ? `rrn_masked=${count}` : null);
+
+// 초성 찾기: 상태가 맞는 손님을 최근 고친 순으로 INITIALS_SCAN_LIMIT명까지 읽고, 이름 초성이 맞는 줄만 커서 뒤에서 limit + 1개 고른다.
+// 더 오래된 손님이 남아 있으면 scanLimited가 참이다(화면이 '최근 고친 n명 안에서만 찾음'을 알림). 찾기 말은 감사·로그에 넣지 않는다.
+export async function customersByInitials(db, { initials, status = null, cursor = null, limit }) {
+  const scanned = await all(db.prepare(SQL.customerScan).bind(status, status, INITIALS_SCAN_LIMIT + 1));
+  const after = (row) => !cursor || row.updated_at < cursor.time || (row.updated_at === cursor.time && row.id < cursor.id);
+  const rows = scanned.slice(0, INITIALS_SCAN_LIMIT).filter((row) => after(row) && matchesInitials(row.display_name, initials)).slice(0, limit + 1);
+  return { rows, scanLimited: scanned.length > INITIALS_SCAN_LIMIT };
+}
 
 async function listCustomers(ctx) {
   const params = ctx.url.searchParams;
@@ -249,6 +258,15 @@ async function listCustomers(ctx) {
   if (status !== null && !CUSTOMER_STATUSES.includes(status)) throw invalid(["status"]);
   const cursor = decodeCursor(params.get("cursor"));
   const limit = parseLimit(params.get("limit"));
+  const initials = query ? initialsQuery(query.text) : null;
+  if (initials) {
+    return loadThenAudit(ctx.db, async () => {
+      const { rows, scanLimited } = await customersByInitials(ctx.db, { initials, status, cursor, limit });
+      const page = rows.slice(0, limit);
+      const last = page.at(-1);
+      return { items: page.map(customerView), nextCursor: rows.length > limit && last ? encodeCursor(last.updated_at, last.id) : null, scanLimited };
+    }, (data) => auditBase(ctx, "customer.list", { reason: countReason(data.items.length) }));
+  }
   return loadThenAudit(ctx.db, async () => {
     const rows = await all(ctx.db.prepare(SQL.customerList).bind(
       status, status,
@@ -544,16 +562,7 @@ async function deleteNote(ctx, id) {
   return { data: { deleted: true, trash: trash.trash } };
 }
 
-async function search(ctx) {
-  const query = parseSearchQuery(ctx.url.searchParams.get("q"), { required: true });
-  return loadThenAudit(ctx.db, async () => {
-    const customers = await all(ctx.db.prepare(SQL.searchCustomers).bind(query.text, query.text, query.digits, query.digits, SEARCH_RESULT_LIMIT));
-    const notes = await all(ctx.db.prepare(SQL.searchNotes).bind(query.text, SEARCH_RESULT_LIMIT));
-    return { customers: customers.map(customerView), notes: notes.map(noteView), files: [] };
-  }, (data) => auditBase(ctx, "search.run", { reason: countReason(data.customers.length + data.notes.length) }));
-}
-
-// 경로가 손님·메모·검색이면 { status?, data }를, 아니면 null을 돌려준다.
+// 경로가 손님·메모면 { status?, data }를, 아니면 null을 돌려준다(한 칸 찾기 /search는 work-search.mjs).
 export async function routeWorkData(ctx) {
   const segments = ctx.route.split("/").filter(Boolean);
   const [collection, id, extra] = segments;
@@ -580,10 +589,6 @@ export async function routeWorkData(ctx) {
     if (ctx.method === "PATCH") return updateNote(ctx, id);
     if (ctx.method === "DELETE") return deleteNote(ctx, id);
     throw methodNotAllowed("PATCH, DELETE");
-  }
-  if (collection === "search" && id === undefined) {
-    if (ctx.method === "GET") return { data: await search(ctx) };
-    throw methodNotAllowed("GET");
   }
   return null;
 }

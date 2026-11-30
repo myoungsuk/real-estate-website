@@ -10,7 +10,7 @@ const PAGES = [
   "src/pages/admin/work/customers/detail.astro",
   "src/pages/admin/work/notes.astro",
 ];
-const SCREEN_PARTS = ["src/lib/work-customers-dom.ts", "src/lib/work/customers-view.mjs", "src/components/admin/WorkCustomerFields.astro"];
+const SCREEN_PARTS = ["src/lib/work-customers-dom.ts", "src/lib/work/customers-view.mjs", "src/lib/work/search-view.mjs", "src/lib/work/hangul-initials.mjs", "src/components/admin/WorkCustomerFields.astro"];
 
 test("손님 화면·부품은 서버를 직접 부르지 않고(work-customers-client.ts 한 곳), 브라우저 저장소·주소 바꾸기·기록 남기기를 쓰지 않는다", async () => {
   const forbidden = [
@@ -74,6 +74,23 @@ test("관리자 메뉴에는 업무 도구 처음·달력(2026-11-26)·할 일(�
   const prerender = /const prerenderPages = \[([^\]]*)\];/u.exec(layout)?.[1] ?? "";
   assert.doesNotMatch(prerender, /customers|notes|ledger/u, "서버를 부르는 화면은 미리 그리지 않음");
   assert.match(list, /<a class="admin-text-link" href="\/admin\/work\/notes\/">메모 창고/u);
+});
+
+test("한 칸 찾기(2026-11-30): 찾기 칸 하나로 손님 목록과 메모·일정을 함께 찾고, 초성이면 메모·일정을 묻지 않으며, 결과 고리는 UUID·날짜만 싣는다", async () => {
+  const [list, dom, view, client] = await Promise.all([
+    readSource(PAGES[0]), readSource("src/lib/work-customers-dom.ts"), readSource("src/lib/work/search-view.mjs"), readSource("src/lib/work-customers-client.ts"),
+  ]);
+  assert.equal((list.match(/<input\b[^>]*type="search"/gu) ?? []).length, 1, "찾기 칸은 하나");
+  assert.match(list, /role="search" aria-label="손님·메모·일정 찾기"/u);
+  assert.match(list, /void loadList\(\);\r?\n\s*void loadFound\(applied\.q\);/u, "찾기를 누르면 손님 목록과 메모·일정을 함께 부름");
+  assert.match(list, /if \(isInitialsSearch\(q\)\) \{[\s\S]*?return;\r?\n\s*\}[\s\S]*?searchWork\(otherSearchQuery\(q\)\)/u, "초성이면 메모·일정 API를 부르기 전에 끝냄");
+  assert.match(list, /if \(mine !== foundToken\) return;/u, "늦게 온 옛 찾기 응답은 버림");
+  assert.match(list, /searchHit\(noteTarget\(note\)\.href, /u);
+  assert.match(list, /searchHit\(calendarDayHref\(on\), /u);
+  assert.match(dom, /link\.href = href;/u);
+  assert.match(view, /`\/admin\/work\/calendar\/\?on=\$\{on\}`/u, "달력 고리에는 날짜만");
+  assert.match(view, /href: customerHref\(note\.customer\.id\)/u, "메모 고리는 손님 UUID만");
+  assert.match(client, /export const searchWork = \(query: URLSearchParams\) => read<SearchResult>\("\/search", query\);/u, "찾기 말은 업무 API 요청 주소에만");
 });
 
 test("손님 카드의 지우기는 이름을 똑같이 다시 넣어야 단추가 눌리고, 고치기는 version과 바뀐 칸만 보내며 409면 '다시 불러오기'를 보인다", async () => {

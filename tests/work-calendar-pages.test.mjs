@@ -46,6 +46,12 @@ test("달력 읽기 요청 값은 날짜 둘(from·to)뿐이고, 일정 제목·
   for (const path of client.match(/`\/appointments\/[^`]*`/gu) ?? []) assert.equal(path, "`/appointments/${idPath(id)}`", path);
 });
 
+test("손님 화면 한 칸 찾기의 일정 고리(?on=날짜)로 들어오면 그날을 고르고, 주소는 읽기만 한다", async () => {
+  const page = await readSource(PAGE);
+  assert.match(page, /selected = calendarDayFromSearch\(location\.search\) \?\? today;\r?\n\s*month = monthOf\(selected\);/u);
+  assert.equal((page.match(/location\./gu) ?? []).length, 1, "주소를 보는 곳은 한 곳뿐");
+});
+
 test("달력 화면은 form 제출이 없고 입력칸 자동 완성을 끄며, 열 때와 뒤로 가기 캐시 복원 때 창을 닫고 다시 부른다", async () => {
   const page = await readSource(PAGE);
   assert.doesNotMatch(page, /<form\b/u);

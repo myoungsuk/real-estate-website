@@ -93,6 +93,10 @@ async function setup(page, { width = 390, enabled = true, filesEnabled = false, 
       const items = found.slice(start, start + limit);
       return route.fulfill(envelope({ items, nextCursor: start + limit < found.length ? String(start + limit) : null }));
     }
+    // 한 칸 찾기의 메모·일정(이 시험 묶음은 손님 목록만 보므로 빈 결과. 실제 업무 API로 도는 시험은 admin-search.spec.mjs)
+    if (path === "/search" && method === "GET") {
+      return route.fulfill(envelope({ mode: "text", customers: [], notes: [], events: [], appointments: [], files: [], more: { customers: false, notes: false, events: false, appointments: false }, scanLimited: false }));
+    }
     if (path === "/customers" && method === "POST") {
       const created = customer(nextId++, { ...body, phoneDigits: body.phoneDigits ?? null, lastContactOn: TODAY, retentionUntil: "2027-11-21", updatedAt: "2026-11-21T03:00:00.000Z" });
       created.displayName = body.displayName;
@@ -245,8 +249,13 @@ for (const width of [360, 390, 1280]) {
     await page.locator("#cu-q").fill(" 0000-0003 ");
     await page.locator("#cu-q").press("Enter");
     await expect(cards).toHaveCount(0);
-    expect(decodeURIComponent(calls.all.at(-1))).toBe("GET /customers?q=0000-0003&limit=20");
+    // 찾기 한 번에 손님 목록과 메모·일정 찾기를 함께 부른다(두 요청의 순서는 정하지 않음).
+    await expect.poll(() => calls.all.map((call) => decodeURIComponent(call)).slice(-2).sort()).toEqual([
+      "GET /customers?q=0000-0003&limit=20",
+      "GET /search?q=0000-0003&types=notes,events,appointments",
+    ]);
     await expect(page.getByRole("heading", { name: "찾는 손님이 없습니다" })).toBeVisible();
+    await expect(page.locator("[data-cu-found-text]")).toHaveText("메모·일정에서는 찾은 것이 없습니다.");
     await page.locator("[data-cu-empty-clear]").click();
     await expect(cards).toHaveCount(4);
     await expect(page.locator("#cu-q")).toHaveValue("");

@@ -26,7 +26,7 @@ const FAR_DATE = "9999-12-31";
 
 const COLUMNS = "id, tag, title, starts_on, start_time, end_time, repeat_rule, repeat_until, skip_dates, alarms, series_id, series_on, version, created_at, updated_at";
 // 거래의 손님 한 명: 대시보드(work-dashboard.mjs events)와 같은 차례(매수인 → 임차인 → 매도인 → 임대인 → 그 밖, 같은 역할이면 손님 id 차례).
-const DEAL_CUSTOMER = (dealColumn) => "(SELECT p.customer_id FROM deal_parties p WHERE p.deal_id = " + dealColumn
+export const DEAL_CUSTOMER = (dealColumn) => "(SELECT p.customer_id FROM deal_parties p WHERE p.deal_id = " + dealColumn
   + " ORDER BY CASE p.role WHEN 'buyer' THEN 0 WHEN 'tenant' THEN 1 WHEN 'seller' THEN 2 WHEN 'landlord' THEN 3 ELSE 4 END, p.customer_id LIMIT 1)";
 
 const SQL = Object.freeze({
@@ -82,7 +82,7 @@ function parseList(text) {
   }
 }
 
-function appointmentView(row) {
+export function appointmentView(row) {
   return {
     id: row.id,
     tag: row.tag,
@@ -103,7 +103,7 @@ function appointmentView(row) {
 }
 
 // 저장된 줄 → 반복을 펼칠 때 쓰는 모양(appointmentOccurrences 입력)
-const repeatOf = (view) => ({ startsOn: view.startsOn, repeatRule: view.repeatRule, repeatUntil: view.repeatUntil, skipDates: view.skipDates });
+export const repeatOf = (view) => ({ startsOn: view.startsOn, repeatRule: view.repeatRule, repeatUntil: view.repeatUntil, skipDates: view.skipDates });
 
 async function loadAppointment(db, id) {
   const row = await db.prepare(SQL.byId).bind(id).first();

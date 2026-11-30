@@ -53,6 +53,16 @@ export function customerCard(customer: Customer, today: string) {
   return item;
 }
 
+// 한 칸 찾기 결과 한 줄(메모·일정): 줄 전체가 고리(손님 카드·메모 창고·달력의 그날). 글은 글자로만 그린다.
+export function searchHit(href: string, head: string, sub: string) {
+  const item = element("li", "cu-hit");
+  const link = element("a", "cu-hit__link");
+  link.href = href;
+  link.append(element("span", "cu-hit__head", head), element("span", "cu-hit__sub", sub));
+  item.append(link);
+  return item;
+}
+
 // 메모 한 개(시각·글). 단추는 화면마다 붙인다.
 export function noteItem(note: Note, today: string, className = "cu-memo") {
   const item = element("li", className);

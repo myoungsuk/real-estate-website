@@ -72,6 +72,22 @@ export interface Note {
 export interface CustomerFile { id: string; kind: string; mimeType: string; byteSize: number; caption: string; dealId: string | null; createdAt: string }
 export interface CustomerDetail { customer: Customer; deals: CustomerDeal[]; notes: Note[]; files: CustomerFile[] }
 export interface Page<T> { items: T[]; nextCursor: string | null }
+// 손님 목록을 초성(예 'ㅇㅎㅈ')으로 찾으면 서버가 최근 고친 손님만 읽었는지(scanLimited)를 함께 준다.
+export interface CustomerPage extends Page<Customer> { scanLimited?: boolean }
+// 한 칸 찾기(GET /search). 손님 화면은 메모·일정(types=notes,events,appointments)만 묻는다.
+export interface SearchPerson { id: string; displayName: string }
+export interface SearchNote extends Note { customer: SearchPerson | null }
+export interface SearchEvent { id: string; dealId: string; kind: string; dueOn: string; title: string; done: boolean; deal: { id: string; title: string; status: string }; customer: SearchPerson | null }
+export interface SearchAppointment { id: string; tag: string; title: string; startsOn: string; startTime: string | null; endTime: string | null; repeatRule: string; on: string }
+export interface SearchResult {
+  mode: "text" | "initials";
+  customers: Customer[];
+  notes: SearchNote[];
+  events: SearchEvent[];
+  appointments: SearchAppointment[];
+  more: { customers: boolean; notes: boolean; events: boolean; appointments: boolean };
+  scanLimited: boolean;
+}
 export interface CustomerInput { displayName?: string; phoneDigits?: string | null; needs?: string; status?: CustomerStatus }
 // 손님 카드 '새 거래'(POST /work/deals). 참여자는 이 손님 한 명이고, 금액·날짜·규제 칸은 보내지 않아 서버 기본값이 들어간다.
 export interface DealCreateInput { title: string; dealType: string; propertyKind: string; scheduleTarget?: string; parties: { customerId: string; role: string }[] }
@@ -123,7 +139,9 @@ const idPath = (id: string) => encodeURIComponent(id);
 // 매출장부 화면(work-ledger-client.ts)도 같은 세션·보안 토큰·봉투 해석을 쓴다.
 export { read as readWorkData, write as writeWorkData };
 
-export const listCustomers = (query: URLSearchParams) => read<Page<Customer>>("/customers", query);
+export const listCustomers = (query: URLSearchParams) => read<CustomerPage>("/customers", query);
+// 찾기 말은 이 요청 주소에만 싣는다(화면 주소·브라우저 저장소에 넣지 않음).
+export const searchWork = (query: URLSearchParams) => read<SearchResult>("/search", query);
 export const readCustomer = (id: string) => read<CustomerDetail>(`/customers/${idPath(id)}`);
 export const createCustomer = (body: CustomerInput) => write<{ customer: Customer }>("/customers", "POST", body);
 export const updateCustomer = (id: string, body: CustomerInput & { version: number }) => write<{ customer: Customer }>(`/customers/${idPath(id)}`, "PATCH", body);
