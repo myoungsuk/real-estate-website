@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { allMigrationSql, createD1, expectedTrash, freshDb, migrationFiles, nextUuid, rows, work, workEnv, NOW, OWNER } from "./work-test-kit.mjs";
+import { allMigrationSql, applyMigrationsAfter, createD1, expectedTrash, freshDb, migrationFiles, nextUuid, rows, work, workEnv, NOW, OWNER } from "./work-test-kit.mjs";
 import { expireTrash, trashBatchFor } from "../worker/work-trash.mjs";
 
 const STAMP = new Date(NOW).toISOString();
@@ -31,7 +31,6 @@ async function makeTask(env, body) {
 
 test("T2-174 0010은 0009 위에 tasks.customer_id 칸과 색인 하나만 더하고 구조 번호·휴지통 묶음 번호를 10으로 옮기며, 적용 전에 지운 할 일 묶음은 손님 칸 없이 되살아난다", async () => {
   assert.equal(migrationFiles[9], "0010_task_customer.sql");
-  assert.equal(migrationFiles.length, 10);
   const database = new DatabaseSync(":memory:");
   database.exec("PRAGMA foreign_keys = ON;");
   for (const sql of allMigrationSql.slice(0, 9)) database.exec(sql);
@@ -64,6 +63,8 @@ test("T2-174 0010은 0009 위에 tasks.customer_id 칸과 색인 하나만 더�
   // 외래 키: 없는 손님은 넣을 수 없다.
   assert.throws(() => database.prepare("INSERT INTO tasks (id, title, customer_id, created_at, updated_at) VALUES ('t-x', '가상', 'no-such', ?, ?)").run(STAMP, STAMP), /FOREIGN KEY/u);
 
+  // 지금 코드의 구조 번호까지 올린 뒤(0011이 묶음 번호를 11로 옮김) 되살린다.
+  applyMigrationsAfter(database, "0010_task_customer.sql");
   const restored = await restore(workEnv(db), trash.batchId);
   assert.equal(restored.status, 200, JSON.stringify(restored.json));
   assert.equal(restored.json.data.restored.tasks, 1);

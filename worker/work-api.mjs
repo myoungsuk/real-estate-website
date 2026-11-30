@@ -3,7 +3,7 @@
 // 이번 단계의 경로는 GET /work/session 하나다. 손님 자료 경로는 다음 PR에서 withViewAudit·writeBatchWithAudit 위에 올린다.
 import { getAuditActorId, maskEmail } from "./admin-audit.mjs";
 import { errorResponse, jsonResponse } from "./http.mjs";
-import { WorkApiError, createWorkCsrfToken, getWorkConfigState, isWorkFilesEnabled, validateWorkJsonWrite, validateWorkUploadWrite } from "./work-security.mjs";
+import { WorkApiError, createWorkCsrfToken, getWorkConfigState, isWorkFilesEnabled, isWorkNotePhotosEnabled, validateWorkJsonWrite, validateWorkUploadWrite } from "./work-security.mjs";
 import { auditStatement, withViewAudit, writeBatchWithAudit } from "./work-audit.mjs";
 import { routeWorkData } from "./work-customers.mjs";
 import { routeWorkDeals } from "./work-deals.mjs";
@@ -25,7 +25,7 @@ import { handleWorkDashboard } from "./work-dashboard.mjs";
 export { withViewAudit, writeBatchWithAudit };
 
 export const WORK_API_ROOT = "/api/admin/v1/work";
-export const WORK_SCHEMA_VERSION = 10; // migrations/work 0010(할 일 손님 연결)까지. 단계 2와 단계 P가 같은 번호를 쓴다
+export const WORK_SCHEMA_VERSION = 11; // migrations/work 0011(메모 블록·폴더·메모 사진)까지(0010은 할 일 손님 칸). 단계 2와 단계 P가 같은 번호를 쓴다
 export const MAX_WORK_JSON_BYTES = 256 * 1024;
 const WRITE_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 const RAY_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/u;
@@ -189,6 +189,7 @@ export async function handleWorkApi(request, env, options = {}) {
       return workSuccess({
         enabled: false,
         filesEnabled: false,
+        notePhotosEnabled: false,
         aiEnabled: false,
         administrator: maskEmail(actor.email),
         csrfToken: null,
@@ -221,6 +222,8 @@ export async function handleWorkApi(request, env, options = {}) {
   // options.files: 시험이 가짜 R2를 넣는 자리(10.5절).
   const files = options.files ?? env?.WORK_FILES;
   const filesEnabled = isWorkFilesEnabled(env, files);
+  // 메모 사진(0011): 파일 기능에 더해 WORK_NOTE_PHOTOS_ENABLED(처리방침 공개 뒤 등록)가 있어야 note:{uuid} 올리기를 받는다(work-files.mjs가 503).
+  const notePhotosEnabled = isWorkNotePhotosEnabled(env, files);
   if (isWorkFilesRoute(route) && !filesEnabled) {
     await recordDenied(db, actor, env, request, requestId, now, "FILES_DISABLED", auditLog, { storeInD1: false });
     return workError(requestId, new WorkApiError("FILES_DISABLED", "파일 저장소가 아직 켜지지 않았습니다.", 503));
@@ -279,6 +282,7 @@ export async function handleWorkApi(request, env, options = {}) {
     return workSuccess({
       enabled: true,
       filesEnabled,
+      notePhotosEnabled,
       aiEnabled: aiState === "enabled",
       administrator: maskEmail(actor.email),
       csrfToken: await createWorkCsrfToken(actor.email, env.ADMIN_CSRF_SECRET, now),
@@ -293,7 +297,7 @@ export async function handleWorkApi(request, env, options = {}) {
     // request·files·filesEnabled·log: 사진 API(올리기 본문·R2)와 손님 삭제·휴지통 영구 삭제의 파일 몫이 쓴다.
     const dataContext = {
       db, actor, requestId, now, method, route, url, body, randomUUID: options.randomUUID ?? (() => crypto.randomUUID()), legalRules: options.legalRules,
-      request, files, filesEnabled, log: auditLog,
+      request, files, filesEnabled, notePhotosEnabled, log: auditLog,
       // 캘린더 구독 주소(단계 3): 토큰 해시 키와 무작위 바이트(시험만 고정값을 넣음)
       feedPepper: env?.WORK_FEED_TOKEN_PEPPER, randomBytes: options.randomBytes,
       // AI 작업(단계 4): OpenAI 설정을 읽을 env와 OpenAI 요청에 쓸 fetch(시험은 가짜를 넣어 실제 OpenAI를 부르지 않음)

@@ -19,7 +19,7 @@ const iso = (ms) => new Date(ms).toISOString();
 
 // 표별 칸 목록(PRAGMA table_info 순서). 복사(json_object)와 되살리기(json_extract)가 같이 쓴다.
 // 새 마이그레이션이 칸을 보태면 tests/work-trash.test.mjs T2-92c가 깨져 이 목록을 함께 고치게 한다.
-// 파일(files)은 사진 서버 PR(F-a)에서 넣었다(0007 CHECK에는 미리 있음).
+// 파일(files)은 사진 서버 PR(F-a)에서 넣었다(0007 CHECK에는 미리 있음). 0011은 notes에 5칸, files에 note_id를 보탰다.
 export const TRASH_COLUMNS = Object.freeze({
   customers: Object.freeze(["id", "display_name", "phone_digits", "needs", "status", "last_contact_on", "retention_until", "version", "created_at", "updated_at"]),
   deals: Object.freeze([
@@ -30,11 +30,11 @@ export const TRASH_COLUMNS = Object.freeze({
   ]),
   files: Object.freeze([
     "id", "r2_key", "kind", "mime_type", "byte_size", "sha256_hex", "customer_id", "deal_id", "rrn_masked", "caption", "extracted_text", "recording_group_id",
-    "recording_index", "retention_until", "created_at",
+    "recording_index", "retention_until", "created_at", "note_id",
   ]),
   deal_parties: Object.freeze(["deal_id", "customer_id", "role"]),
   deal_events: Object.freeze(["id", "deal_id", "kind", "due_on", "title", "alarm_offsets", "source", "done_at", "version", "created_at", "updated_at"]),
-  notes: Object.freeze(["id", "customer_id", "deal_id", "body", "source", "file_id", "version", "created_at", "updated_at"]),
+  notes: Object.freeze(["id", "customer_id", "deal_id", "body", "source", "file_id", "version", "created_at", "updated_at", "title", "blocks_json", "folder_id", "starred", "tags"]),
   // customer_id는 0010. 그 전에 지운 묶음의 row_json에는 없어 되살리면 NULL이다.
   tasks: Object.freeze(["id", "title", "deal_id", "due_on", "repeat_rule", "repeat_day", "done_at", "next_task_id", "version", "created_at", "updated_at", "customer_id"]),
   ledger_entries: Object.freeze([
@@ -108,7 +108,8 @@ export function trashLinksSql(op, whereSql) {
 const BATCH_SOURCES = Object.freeze({
   customer: ["customers", "substr(display_name, 1, 80)"],
   deal: ["deals", "substr(title, 1, 80)"],
-  note: ["notes", "coalesce(nullif(substr(trim(replace(replace(replace(body, char(13), ' '), char(10), ' '), char(9), ' ')), 1, 40), ''), '메모')"],
+  // 메모: 제목(0011)이 있으면 제목 앞 40자, 없으면 본문 앞 40자, 둘 다 비면 '메모'.
+  note: ["notes", "coalesce(nullif(substr(trim(title), 1, 40), ''), nullif(substr(trim(replace(replace(replace(body, char(13), ' '), char(10), ' '), char(9), ' ')), 1, 40), ''), '메모')"],
   event: ["deal_events", "substr(title, 1, 80)"],
   ledger: ["ledger_entries", "substr(CASE WHEN label <> '' THEN label ELSE '장부 줄 ' || amount_won || '원' END, 1, 80)"],
   task: ["tasks", "substr(title, 1, 80)"],
@@ -225,6 +226,7 @@ const NOTE_LINKS_OK = "(" + J("customer_id") + " IS NULL OR " + existsIn("custom
   + " AND (" + J("deal_id") + " IS NULL OR " + existsIn("deals", "deal_id") + ")"
   + " AND (" + J("customer_id") + " IS NULL OR " + J("deal_id") + " IS NULL OR " + PARTY_OF_NOTE + ")"
   + " AND (" + J("file_id") + " IS NULL OR " + existsIn("files", "file_id") + ")";
+const NOTE_FOLDER_OR_NULL = "CASE WHEN " + existsIn("note_folders", "folder_id") + " THEN " + J("folder_id") + " END";
 const LEDGER_DEAL_GONE = J("deal_id") + " IS NOT NULL AND NOT " + existsIn("deals", "deal_id");
 const linkSub = (table, op, column) => "(SELECT " + J(column) + " FROM trash_rows r WHERE r.batch_id = ? AND r.table_name = '" + table + "' AND r.op = '" + op
   + "' AND r.row_id = " + table + ".id)";
@@ -247,6 +249,8 @@ const SKIP_BEFORE = Object.freeze([
 ]);
 // 뒤(넣은 뒤)에 보는 것: 넣지 못한 행. 앞 줄이 먼저 표시하므로 둘 다 없으면 앞 까닭(거래 없음·메모 없음)이 된다.
 const SKIP_AFTER = Object.freeze([
+  // 메모 사진(0011): 그 메모가 없으면 note_missing으로 휴지통에 남긴다(주인 없는 사진을 만들지 않음).
+  { table: "files", reason: "note_missing", sql: markSql("files", "row", "NOT " + presentSql("files") + " AND " + T("note_id") + " IS NOT NULL AND NOT EXISTS (SELECT 1 FROM notes x WHERE x.id = " + T("note_id") + ")") },
   { table: "files", reason: "deal_missing", sql: markSql("files", "row", "NOT " + presentSql("files") + " AND " + T("deal_id") + " IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deals x WHERE x.id = " + T("deal_id") + ")") },
   { table: "files", reason: "customer_missing", sql: markSql("files", "row", "NOT " + presentSql("files")) },
   { table: "events", reason: "deal_missing", sql: markSql("deal_events", "row", "NOT " + presentSql("deal_events")) },
@@ -275,18 +279,23 @@ const SQL = Object.freeze({
   restoreCustomers: restoreInsertSql("customers"),
   restoreDeals: restoreInsertSql("deals"),
   // 파일: 주인(손님·거래)이 있을 때만. 주인이 없으면 넣지 않고 customer_missing(·deal_missing)으로 휴지통에 남긴다(F-6, 주인 없는 사진을 만들지 않음).
+  // 메모 사진(0011, customer_id·deal_id가 NULL)은 여기서 넣지 않고 메모를 넣은 뒤 restoreNoteFiles가 넣는다.
   restoreFiles: restoreInsertSql("files", {}, " AND (" + J("customer_id") + " IS NOT NULL OR " + J("deal_id") + " IS NOT NULL)"
     + " AND (" + J("customer_id") + " IS NULL OR " + existsIn("customers", "customer_id") + ")"
     + " AND (" + J("deal_id") + " IS NULL OR " + existsIn("deals", "deal_id") + ")"),
   restoreParties: restoreInsertSql("deal_parties", {}, " AND " + existsIn("deals", "deal_id") + " AND " + existsIn("customers", "customer_id")),
   restoreEvents: restoreInsertSql("deal_events", {}, " AND " + existsIn("deals", "deal_id")),
   // 메모 ①: 연결이 그대로 맞는 메모. ②: 나머지는 맞지 않는 칸만 비우고 넣는다(메모를 잃지 않음). ②의 수가 notesUnlinked.
-  restoreNotes: restoreInsertSql("notes", {}, " AND " + NOTE_LINKS_OK),
+  // 폴더(0011)는 그사이 지워졌으면 '미분류'(NULL)로 넣는다(폴더는 휴지통에 넣지 않음, 결정 8).
+  restoreNotes: restoreInsertSql("notes", { folder_id: NOTE_FOLDER_OR_NULL }, " AND " + NOTE_LINKS_OK),
   restoreNotesUnlinked: restoreInsertSql("notes", {
+    folder_id: NOTE_FOLDER_OR_NULL,
     customer_id: "CASE WHEN " + existsIn("customers", "customer_id") + " THEN " + J("customer_id") + " END",
     deal_id: "CASE WHEN " + existsIn("deals", "deal_id") + " AND (NOT " + existsIn("customers", "customer_id") + " OR " + PARTY_OF_NOTE + ") THEN " + J("deal_id") + " END",
     file_id: "CASE WHEN " + existsIn("files", "file_id") + " THEN " + J("file_id") + " END",
   }, " AND NOT EXISTS (SELECT 1 FROM notes x WHERE x.id = " + J("id") + ")"),
+  // 메모 사진(0011): 메모를 넣은 뒤, 그 메모가 있을 때만 넣는다. 없으면 note_missing으로 휴지통에 남긴다.
+  restoreNoteFiles: restoreInsertSql("files", {}, " AND " + J("note_id") + " IS NOT NULL AND " + existsIn("notes", "note_id")),
   // 할 일: 거래·손님이 없으면 그 칸만 NULL(next_task_id는 REFERENCES가 없어 그대로). 손님 칸은 0010.
   restoreTasks: restoreInsertSql("tasks", {
     deal_id: "CASE WHEN " + existsIn("deals", "deal_id") + " THEN " + J("deal_id") + " END",
@@ -408,7 +417,7 @@ async function restoreBatch(ctx, batchId) {
   const at = iso(ctx.now);
   const restores = [
     ["customers", SQL.restoreCustomers], ["deals", SQL.restoreDeals], ["files", SQL.restoreFiles], ["parties", SQL.restoreParties], ["events", SQL.restoreEvents],
-    ["notes", SQL.restoreNotes], ["notesUnlinked", SQL.restoreNotesUnlinked], ["tasks", SQL.restoreTasks], ["ledger", SQL.restoreLedger],
+    ["notes", SQL.restoreNotes], ["notesUnlinked", SQL.restoreNotesUnlinked], ["noteFiles", SQL.restoreNoteFiles], ["tasks", SQL.restoreTasks], ["ledger", SQL.restoreLedger],
     ["appointments", SQL.restoreAppointments],
   ];
   const entries = [
@@ -444,7 +453,7 @@ async function restoreBatch(ctx, batchId) {
       restored: {
         customers: n("restore:customers"),
         deals: n("restore:deals"),
-        files: n("restore:files"),
+        files: n("restore:files") + n("restore:noteFiles"),
         parties: n("restore:parties"),
         events: n("restore:events") + n("restore:appointments") + n("link:appointmentSeries"),
         notes: n("restore:notes") + n("restore:notesUnlinked"),

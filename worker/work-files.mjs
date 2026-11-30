@@ -2,6 +2,8 @@
 // - 손님 사진(property_photo·other)은 손님에게만 붙인다(X-Work-Owner customer:{uuid}, files.deal_id는 NULL).
 // - 계약서 사본(contract_copy, 단계 4 K-a)은 거래에만 붙인다(X-Work-Owner deal:{uuid}, files.customer_id는 NULL, rrn_masked 1). 한 거래에 10장까지,
 //   미리보기 사본은 만들지 않는다(사용자 2026-11-23 09:37:40 "거래에 붙임"·"만들지 않음"). 그래서 한 파일 행에 손님·거래가 함께 있는 일은 없다.
+// - 메모 사진(0011, 대조표 11위): 손님 사진 종류를 메모에 붙인다(X-Work-Owner note:{uuid}, customer_id·deal_id는 NULL, files.note_id). 한 메모에 30장까지.
+//   켜기 값 WORK_NOTE_PHOTOS_ENABLED(처리방침 공개 뒤 등록)가 없으면 503 NOTE_PHOTOS_DISABLED이고 본문을 읽지 않으며 R2를 부르지 않는다.
 // - 올리기: Content-Length를 먼저 보고(없거나 한도를 넘으면 본문을 읽지 않고 413) → 본문을 다 받아 길이 대조(다르면 400) →
 //   매직 넘버·메타데이터 검사(JPEG APP 조각·끝 EOI, WebP RIFF 조각 끝까지) → 통과한 뒤에만 R2 put(sha256은 R2가 대조, Worker는 다시 계산하지 않음)
 //   → D1 행(실패하면 R2 보상 삭제). 검사에 걸리면 R2를 부르지 않으므로 남는 객체가 없다(대장 2026-11-22: 흘려 보내기 대신 다 받아 검사).
@@ -18,14 +20,21 @@ import {
   invalid,
   isUuid,
   koreaDate,
+  NOTE_PHOTOS_MAX,
   parseFilePatch,
   parseFileUploadHeaders,
   parseThumbUploadHeaders,
 } from "./work-input.mjs";
 
-const FILE_COLUMNS = "id, r2_key, kind, mime_type, byte_size, sha256_hex, customer_id, deal_id, caption, created_at";
+const FILE_COLUMNS = "id, r2_key, kind, mime_type, byte_size, sha256_hex, customer_id, deal_id, caption, created_at, note_id";
 const SQL = Object.freeze({
   customerExists: "SELECT id FROM customers WHERE id = ?",
+  noteExists: "SELECT id FROM notes WHERE id = ?",
+  notePhotoCount: "SELECT count(*) AS n FROM files WHERE note_id = ?",
+  // 메모 사진: 메모가 있고 그 메모의 사진이 상한(? 셋째) 아래일 때만 넣는다(같은 때 두 번 올려도 넘지 않게 batch 안에서 다시 셈).
+  notePhotoGuard:
+    "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM notes WHERE id = ?)"
+    + " OR (SELECT count(*) FROM files WHERE note_id = ?) >= ? THEN json('guard') ELSE 1 END AS ok",
   dealExists: "SELECT id FROM deals WHERE id = ?",
   contractCopyCount: "SELECT count(*) AS n FROM files WHERE deal_id = ? AND kind = 'contract_copy'",
   fileById: "SELECT " + FILE_COLUMNS + " FROM files WHERE id = ?",
@@ -38,8 +47,8 @@ const SQL = Object.freeze({
     + " OR (SELECT count(*) FROM files WHERE deal_id = ? AND kind = 'contract_copy') >= ? THEN json('guard') ELSE 1 END AS ok",
   // retention_until은 비워 둔다: 사진 보관은 손님 기록을 따른다(Q-4, 손님이 지워질 때 함께 휴지통으로). 계약서 사본은 거래를 따른다.
   fileInsert:
-    "INSERT INTO files (id, r2_key, kind, mime_type, byte_size, sha256_hex, customer_id, deal_id, rrn_masked, caption, retention_until, created_at)"
-    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', NULL, ?)",
+    "INSERT INTO files (id, r2_key, kind, mime_type, byte_size, sha256_hex, customer_id, deal_id, rrn_masked, caption, retention_until, created_at, note_id)"
+    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', NULL, ?, ?)",
   // 설명 고치기: files에 version 칸이 없어 마지막 쓰기가 이긴다(동시 수정을 막지 않음, 3.1절 주의, T2-137h).
   captionUpdate: "UPDATE files SET caption = ? WHERE id = ?",
   fileDelete: "DELETE FROM files WHERE id = ?",
@@ -72,6 +81,15 @@ function checksumMismatch() {
 
 function fileLimitReached() {
   return new WorkApiError("FILE_LIMIT_REACHED", `이 거래에는 계약서 사본을 ${FILE_CONTRACT_COPY_MAX_PER_DEAL}장까지 올릴 수 있습니다.`, 409);
+}
+
+function notePhotoLimitReached() {
+  return new WorkApiError("FILE_LIMIT_REACHED", `메모 하나에는 사진을 ${NOTE_PHOTOS_MAX}장까지 붙일 수 있습니다.`, 409);
+}
+
+// 메모 사진 켜기 값이 없을 때(처리방침 공개 전). 본문을 읽기 전에 막는다.
+function notePhotosDisabled() {
+  return new WorkApiError("NOTE_PHOTOS_DISABLED", "메모 사진은 아직 켜지지 않았습니다.", 503);
 }
 
 function thumbNotAllowed() {
@@ -231,6 +249,7 @@ function fileView(row) {
     caption: row.caption,
     customerId: row.customer_id,
     dealId: row.deal_id,
+    noteId: row.note_id,
     createdAt: row.created_at,
   };
 }
@@ -258,9 +277,15 @@ function fileContentResponse(object, contentType, requestId) {
 
 // ── 경로 ─────────────────────────────────────────────────────────────────
 
-// 주인 확인: 손님 사진은 손님이, 계약서 사본은 거래가 있어야 한다(없으면 404). 계약서 사본은 그 거래의 장수 상한도 본다(409).
+// 주인 확인: 손님 사진은 손님이, 계약서 사본은 거래가, 메모 사진은 메모가 있어야 한다(없으면 404). 계약서 사본·메모 사진은 장수 상한도 본다(409).
 // 올리기 전(본문을 읽기 전)과 batch가 guard로 되돌려진 뒤(그사이 바뀐 상황 판정)에 같은 순서로 본다.
 async function assertOwnerReady(db, input) {
+  if (input.noteId !== null) {
+    if (!(await db.prepare(SQL.noteExists).bind(input.noteId).first())) throw notFound();
+    const row = await db.prepare(SQL.notePhotoCount).bind(input.noteId).first();
+    if (Number(row?.n ?? 0) >= NOTE_PHOTOS_MAX) throw notePhotoLimitReached();
+    return;
+  }
   if (input.dealId === null) {
     if (!(await db.prepare(SQL.customerExists).bind(input.customerId).first())) throw notFound();
     return;
@@ -273,6 +298,9 @@ async function assertOwnerReady(db, input) {
 async function uploadFile(ctx) {
   const input = parseFileUploadHeaders(ctx.request.headers);
   const dealOwned = input.dealId !== null;
+  const noteOwned = input.noteId !== null;
+  // 메모 사진은 켜기 값(처리방침 공개 뒤 등록)이 있어야 받는다. 없으면 본문을 읽지 않고 R2·D1 쓰기 없이 503.
+  if (noteOwned && !ctx.notePhotosEnabled) throw notePhotosDisabled();
   // 주인이 없거나 상한에 닿았으면 본문을 읽지 않고 끝낸다(R2 부르지 않음).
   await assertOwnerReady(ctx.db, input);
   const bytes = await readBodyExactly(ctx.request, input.length);
@@ -285,10 +313,12 @@ async function uploadFile(ctx) {
     await runBatch(ctx.db, [
       dealOwned
         ? ctx.db.prepare(SQL.contractCopyGuard).bind(input.dealId, input.dealId, FILE_CONTRACT_COPY_MAX_PER_DEAL)
-        : ctx.db.prepare(SQL.customerGuard).bind(input.customerId),
-      ctx.db.prepare(SQL.fileInsert).bind(id, key, input.kind, input.mimeType, input.length, input.sha256, input.customerId, input.dealId, input.rrnMasked, at),
-      // 계약서 사본은 종류를 reason에 남긴다(거래 번호·이름·내용은 남기지 않음). 손님 사진은 이전과 같이 비운다.
-      auditStatement(ctx.db, { ...auditBase(ctx, "file.upload", id), outcome: "ok", reason: dealOwned ? "kind=" + input.kind : null }),
+        : noteOwned
+          ? ctx.db.prepare(SQL.notePhotoGuard).bind(input.noteId, input.noteId, NOTE_PHOTOS_MAX)
+          : ctx.db.prepare(SQL.customerGuard).bind(input.customerId),
+      ctx.db.prepare(SQL.fileInsert).bind(id, key, input.kind, input.mimeType, input.length, input.sha256, input.customerId, input.dealId, input.rrnMasked, at, input.noteId),
+      // 계약서 사본은 종류를, 메모 사진은 owner=note를 reason에 남긴다(번호·이름·내용은 남기지 않음). 손님 사진은 이전과 같이 비운다.
+      auditStatement(ctx.db, { ...auditBase(ctx, "file.upload", id), outcome: "ok", reason: dealOwned ? "kind=" + input.kind : noteOwned ? "owner=note" : null }),
     ]);
   } catch (error) {
     // D1 저장 실패: 방금 만든 R2 객체를 지운다(보상, 9.3절). 그사이 주인이 지워졌으면 404, 계약서 사본이 상한에 닿았으면 409.

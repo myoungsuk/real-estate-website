@@ -11,6 +11,13 @@ export const migrationSql = await readFile(new URL("../migrations/work/0001_init
 const migrationDir = new URL("../migrations/work/", import.meta.url);
 export const migrationFiles = (await readdir(migrationDir)).filter((name) => /^\d{4}_.+\.sql$/u.test(name)).sort();
 export const allMigrationSql = await Promise.all(migrationFiles.map((name) => readFile(new URL(name, migrationDir), "utf8")));
+// lastApplied(파일 이름) 뒤의 마이그레이션을 이름 순서대로 적용해 지금 코드의 구조 번호까지 올린다(옛 휴지통 묶음 되살리기 시험용).
+export function applyMigrationsAfter(database, lastApplied) {
+  for (const [index, name] of migrationFiles.entries()) {
+    if (name <= lastApplied) continue;
+    database.exec(allMigrationSql[index]);
+  }
+}
 export const ORIGIN = "https://leaderscityhappy.com";
 export const TEAM = "https://leaderscityhappy.cloudflareaccess.com";
 export const AUD = "test-audience";

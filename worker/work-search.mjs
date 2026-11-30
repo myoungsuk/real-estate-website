@@ -30,12 +30,14 @@ const SQL = Object.freeze({
     "SELECT id, display_name, phone_digits, needs, status, last_contact_on, retention_until, version, created_at, updated_at FROM customers"
     + " WHERE instr(lower(display_name), ?) > 0 OR instr(lower(needs), ?) > 0 OR (? <> '' AND instr(coalesce(phone_digits, ''), ?) > 0)"
     + " ORDER BY updated_at DESC, id DESC LIMIT ?",
-  // 메모: 손님에 붙은 메모는 그 손님, 거래에만 붙은 메모는 그 거래의 손님 한 명(달력과 같은 차례), 메모 창고 메모는 손님 없음.
+  // 메모: 제목과 본문에서 찾는다(0011 제목 칸, 블록 메모는 서버가 블록에서 만든 읽기 글이 body에 있음). 칸은 공용 noteView가 읽는 0011 칸까지 고른다(blocks_json은 있는지만).
+  // 손님에 붙은 메모는 그 손님, 거래에만 붙은 메모는 그 거래의 손님 한 명(달력과 같은 차례), 메모 창고 메모는 손님 없음.
   notes:
     "SELECT x.*, c.display_name AS customer_name FROM ("
     + "SELECT n.id, n.customer_id, n.deal_id, n.body, n.source, n.file_id, n.version, n.created_at, n.updated_at,"
+    + " n.title, n.folder_id, n.starred, n.tags, n.blocks_json IS NOT NULL AS has_blocks,"
     + " coalesce(n.customer_id, CASE WHEN n.deal_id IS NULL THEN NULL ELSE " + DEAL_CUSTOMER("n.deal_id") + " END) AS link_customer_id"
-    + " FROM notes n WHERE instr(lower(n.body), ?) > 0 ORDER BY n.created_at DESC, n.id DESC LIMIT ?"
+    + " FROM notes n WHERE instr(lower(n.title || ' ' || n.body), ?) > 0 ORDER BY n.created_at DESC, n.id DESC LIMIT ?"
     + ") x LEFT JOIN customers c ON c.id = x.link_customer_id ORDER BY x.created_at DESC, x.id DESC",
   events:
     "SELECT x.*, c.display_name AS customer_name FROM ("
