@@ -1,7 +1,7 @@
 // 거래 완료 새 모양 5가지·도장 꼴 고르기(대조표 13위 PR 6, 2026-11-30 사용자 지시 "11위랑 13위도 진행해"). 테스트 체크리스트 TK-335 ~ TK-338.
 // ① 새 모양 5가지는 짧은 이름·가격·긴 이름 모두 그림을 만들고 끌어 옮기는 부품 이름이 맞다. ② '도장 꼴'은 모양마다 처음 꼴로 돌아가고 '도장' 모양에서는 숨는다.
 // 꼴을 바꾸면 그림이 바뀌고 처음 꼴로 돌리면 바이트까지 같다. ③ '사진 배경'은 사진이 없으면 글 그림자를 칠하지 않고(그림 바이트가 시안 그대로),
-// 사진을 넣으면 사진 위 글에만 그림자를 칠한다. 첫 사진은 종이 폭 가득·아래 띠 위, 둘째는 지금처럼 긴 변 360px. 사진을 다 빼면 넣기 전과 바이트까지 같다.
+// 사진을 넣으면 사진 위 글에만 그림자를 칠한다. 첫 사진은 가운데를 잘라 아래 띠 위 칸을 꼭 채우고(종이 폭 가득·띠 바로 위까지), 둘째는 지금처럼 긴 변 360px. 사진을 다 빼면 넣기 전과 바이트까지 같다.
 // 서버 요청·콘솔 오류·360px 가로 넘침 0. 단지 이름은 지어낸 값, 시험 사진은 화면 안 canvas로 만든 색 칸이다.
 import { expect, test } from "@playwright/test";
 
@@ -80,6 +80,20 @@ const box = (locator) => locator.evaluate((el) => {
   return { x: Math.round((own.left - paper.left) * r), y: Math.round((own.top - paper.top) * r), w: Math.round(own.width * r), h: Math.round(own.height * r) };
 });
 
+// 만든 PNG의 한 점 색(#rrggbb).
+const pixelAt = (page, png, x, y) => page.evaluate(async ([src, px, py]) => {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(image, 0, 0);
+  const [r, g, b] = ctx.getImageData(px, py, 1, 1).data;
+  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}, [png, x, y]);
+
 async function make(page) {
   await page.getByRole("button", { name: "알림 그림 만들기" }).click();
   await expect(page.locator("[data-done-status]")).toHaveText(/^✓ 그림을 만들었습니다/u);
@@ -148,7 +162,7 @@ test("TK-336 도장 꼴 1280px: 모양마다 처음 꼴, '도장' 모양은 칸�
   assertNoErrors();
 });
 
-test("TK-337 '사진 배경' 1280px: 사진이 없으면 그림자 0, 넣으면 첫 사진 폭 가득·띠 위·사진 위 글에 그림자, 둘째는 긴 변 360px, 다 빼면 넣기 전과 바이트까지 같다", async ({ page }) => {
+test("TK-337 '사진 배경' 1280px: 사진이 없으면 그림자 0, 넣으면 첫 사진이 띠 위 칸을 꼭 채움(가로·세로 사진)·사진 위 글에 그림자, 둘째는 긴 변 360px, 다 빼면 넣기 전과 바이트까지 같다", async ({ page }) => {
   test.setTimeout(120_000);
   const assertNoErrors = collectErrors(page);
   const { apiCalls } = await setup(page, 1280);
@@ -167,15 +181,21 @@ test("TK-337 '사진 배경' 1280px: 사진이 없으면 그림자 0, 넣으면 
   await expect(pic1).toHaveCount(1);
   const first = await box(pic1);
   const call = await box(tool(page).locator('[data-edit-part="call"]'));
-  expect(first.w, "종이 폭 가득").toBeGreaterThanOrEqual(1000);
-  expect(first.y).toBeLessThanOrEqual(40);
+  // 칸(왼쪽·오른쪽·위 24px, 띠 16px 위)을 꼭 채운다: 폭 1,032px, 위 끝 24px, 아래 끝은 띠 바로 위.
+  expect(Math.abs(first.x - 24)).toBeLessThanOrEqual(1);
+  expect(Math.abs(first.w - 1032), "종이 폭 가득").toBeLessThanOrEqual(2);
+  expect(Math.abs(first.y - 24)).toBeLessThanOrEqual(1);
   expect(first.y + first.h, "아래 띠(전화) 위").toBeLessThan(call.y);
+  expect(call.y - (first.y + first.h), "띠 바로 위까지").toBeLessThanOrEqual(100);
 
   await page.evaluate(() => { window.__shadows = []; });
   const withPhoto = await make(page);
   expect(withPhoto).not.toBe(plain);
   const shadows = await page.evaluate(() => window.__shadows);
   expect(shadows.some((blur) => blur === 14), "사진 위 글에 그림자").toBe(true);
+  // 사진의 네 귀퉁이 안쪽이 모두 사진 색이다(띠 위 칸 가득, 4:3 가로 사진도 아래가 비지 않음).
+  const bottom = first.y + first.h;
+  for (const [x, y] of [[30, 30], [1050, 30], [30, bottom - 6], [1050, bottom - 6]]) expect(await pixelAt(page, withPhoto, x, y), `${x},${y}`).toBe("#1d6f42");
 
   await input.setInputFiles(await photoFile(page, { name: "b.png", color: "#203a8f" }));
   const second = await box(tool(page).locator('[data-edit-part="pic2"]'));
@@ -192,6 +212,13 @@ test("TK-337 '사진 배경' 1280px: 사진이 없으면 그림자 0, 넣으면 
   await page.evaluate(() => { window.__shadows = []; });
   expect(await make(page), "사진을 다 빼면 넣기 전 그림").toBe(plain);
   expect(await page.evaluate(() => window.__shadows.every((blur) => blur === 0))).toBe(true);
+
+  // 세로 사진(2:3)도 위아래를 잘라 같은 칸을 꼭 채운다.
+  await input.setInputFiles(await photoFile(page, { name: "tall.png", width: 1200, height: 1800, color: "#8f2030" }));
+  const tall = await box(tool(page).locator('[data-edit-part="pic3"]'));
+  expect(Math.abs(tall.w - first.w) + Math.abs(tall.h - first.h) + Math.abs(tall.x - first.x) + Math.abs(tall.y - first.y), "같은 칸").toBeLessThanOrEqual(4);
+  const tallPng = await make(page);
+  for (const [x, y] of [[30, 30], [1050, bottom - 6]]) expect(await pixelAt(page, tallPng, x, y), `세로 ${x},${y}`).toBe("#8f2030");
   expect(apiCalls).toEqual([]);
   assertNoErrors();
 });

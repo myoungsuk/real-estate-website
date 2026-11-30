@@ -50,6 +50,18 @@ export function imageFiles(data: DataTransfer | null): File[] {
   return [...data.items].filter((item) => item.kind === "file" && item.type.startsWith("image/")).map((item) => item.getAsFile()).filter((file): file is File => Boolean(file));
 }
 
+// '사진 배경' 첫 사진(13위 PR 6): 다시 그린 canvas에서 crop 자리만 새 canvas에 옮긴다(photoCoverCrop()). 옮기면 원래 canvas는 풀고, 못 옮기면 null(원래 canvas는 그대로).
+export function cropPhoto(canvas: HTMLCanvasElement, crop: { sx: number; sy: number; sw: number; sh: number }): HTMLCanvasElement | null {
+  const cut = document.createElement("canvas");
+  cut.width = crop.sw;
+  cut.height = crop.sh;
+  const ctx = cut.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(canvas, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.sw, crop.sh);
+  releasePhoto(canvas);
+  return cut;
+}
+
 // 다 쓴 사진 canvas의 메모리를 바로 돌려준다(뺀 사진이 되돌리기 기록에도 없을 때).
 export function releasePhoto(canvas: CanvasImageSource) {
   if (canvas instanceof HTMLCanvasElement) {

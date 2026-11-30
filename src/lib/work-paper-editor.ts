@@ -26,11 +26,11 @@ import {
   undoStep,
   zoneArea,
 } from "./work/paper-layout.mjs";
-import { PAPER_PHOTO_RULES, isPhotoId, nextPhotoId, photoCountText, photoIds, photoFillPlace, photoLabel, photoStartPlace, referencedPhotoIds, resetWithPhotos, sameLayout } from "./work/paper-photo.mjs";
+import { PAPER_PHOTO_RULES, isPhotoId, nextPhotoId, photoCountText, photoIds, photoCoverCrop, photoLabel, photoStartPlace, referencedPhotoIds, resetWithPhotos, sameLayout } from "./work/paper-photo.mjs";
 import { maskCountText } from "./work/mosaic.mjs";
 import { openMaskEditor, type MaskEditor, type MaskState } from "./work-mask-canvas";
 import type { EditPaper, PaperPartBox, PaperPhoto, PaperPlace, PaperPlaces } from "./work-paper-compose";
-import { imageFiles, loadPaperPhoto, releasePhoto } from "./work-paper-photo";
+import { cropPhoto, imageFiles, loadPaperPhoto, releasePhoto } from "./work-paper-photo";
 
 // 배치가 바뀌었을 때 화면에 알리는 것: 칸 안으로 당긴 부품 이름과, 끝에 닿아 못 바꾼 까닭(없으면 null).
 export type PaperEditChange = { pulled: string[]; note: string | null };
@@ -341,11 +341,21 @@ export function createPaperEditor(host: HTMLElement, onChange: (change: PaperEdi
         const id = nextPhotoId(nextPhoto);
         nextPhoto += 1;
         const area = freeArea(paper.lockTop);
-        // '사진 배경'(13위 PR 6)은 첫 사진을 종이 폭 가득·아래 띠 위에 둔다. 다른 모양·둘째부터는 가운데 긴 변 360px.
-        const first = count === 0 && paper.photoFillBottom !== undefined
-          ? photoFillPlace({ w: loaded.w, h: loaded.h }, { ...area, bottom: Math.min(area.bottom, paper.photoFillBottom - PAPER_EDIT_RULES.lockGap) }, { min: PAPER_EDIT_RULES.photoMinRatio, max: PAPER_EDIT_RULES.photoMaxRatio })
-          : photoStartPlace({ w: loaded.w, h: loaded.h }, area, count);
-        store.set(id, { image: loaded.canvas, w: loaded.w, h: loaded.h, first });
+        // '사진 배경'(13위 PR 6)은 첫 사진의 가운데를 잘라 아래 띠 위 칸을 꼭 채운다(그 크기가 배율 1). 다른 모양·둘째부터는 가운데 긴 변 360px.
+        let image = loaded.canvas;
+        let size = { w: loaded.w, h: loaded.h };
+        let first: PaperPlace | null = null;
+        if (count === 0 && paper.photoFillBottom !== undefined) {
+          const crop = photoCoverCrop({ width: loaded.canvas.width, height: loaded.canvas.height }, { ...area, bottom: Math.min(area.bottom, paper.photoFillBottom - PAPER_EDIT_RULES.lockGap) });
+          const cut = crop ? cropPhoto(loaded.canvas, crop) : null;
+          if (crop && cut) {
+            image = cut;
+            size = { w: crop.w, h: crop.h };
+            first = crop.place;
+          }
+        }
+        first ??= photoStartPlace(size, area, count);
+        store.set(id, { image, w: size.w, h: size.h, first });
         const before = copyOverrides(overrides);
         overrides = { ...overrides, [id]: first };
         selected = id;

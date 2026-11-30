@@ -6,7 +6,7 @@ import test from "node:test";
 import { DONE_COPY, DONE_SHAPES, DONE_STAMP_DEFAULTS, DONE_STAMP_FORMS, doneStampForm } from "../src/lib/work/promo-paper.mjs";
 import { checkPaperCopy, defaultPaperCopy, paperCopyFields, stampLines, stampWords } from "../src/lib/work/paper-copy.mjs";
 import { SHAPE_PARTS, shapeParts } from "../src/lib/work/paper-layout.mjs";
-import { photoFillPlace, photoStartPlace } from "../src/lib/work/paper-photo.mjs";
+import { photoCoverCrop, photoStartPlace } from "../src/lib/work/paper-photo.mjs";
 import { findDateText } from "../src/lib/work/paper-parts.mjs";
 
 const office = JSON.parse(await readFile(new URL("../src/data/office.json", import.meta.url), "utf8"));
@@ -61,22 +61,37 @@ test("TK-332 새 모양 문구: 처음 문구는 검사를 통과하고 날짜 �
   assert.deepEqual(stampWords({ stamp1: "계약", stamp2: "" }), stampLines({ stamp1: "계약", stamp2: "" }));
 });
 
-test("TK-333 '사진 배경' 첫 사진 자리: 칸 폭 가득(배율 2.8까지)·가로 가운데·칸 맨 위, 칸이 낮으면 높이에 맞춤, 배율은 칸을 넘지 않게 내림", () => {
-  const area = { left: 24, top: 24, right: 1056, bottom: 960 };
-  assert.deepEqual(photoFillPlace({ w: 360, h: 270 }, area), { x: 36, y: 24, k: 2.8 }, "가로 사진은 상한 2.8(1,008px)");
-  const tall = photoFillPlace({ w: 240, h: 360 }, area);
-  assert.equal(tall.k, 2.6, "세로 사진은 칸 높이(936 ÷ 360 = 2.6)");
-  assert.ok(tall.y + 360 * tall.k <= area.bottom);
-  assert.equal(tall.x, Math.round((1080 - 240 * 2.6) / 2));
-  const odd = photoFillPlace({ w: 360, h: 337 }, area);
-  assert.ok(odd.y + 337 * odd.k <= area.bottom, "내림으로 칸 안");
-  assert.equal(photoFillPlace({ w: 360, h: 270 }, { left: 24, top: 24, right: 100, bottom: 60 }).k, 0.4, "하한 0.4");
-  assert.deepEqual(photoFillPlace({ w: 360, h: 270 }, area, { min: 0.5, max: 2 }), { x: 180, y: 24, k: 2 });
+test("TK-333 '사진 배경' 첫 사진 자리: 사진 가운데를 칸 비율로 잘라 칸을 꼭 채우고(cover) 그 크기가 배율 1, 칸 왼쪽 위", () => {
+  const area = { left: 24, top: 24, right: 1056, bottom: 966 };
+  // 가로 사진(4:3, 2000×1500): 높이를 다 쓰고 양옆을 같게 잘라 낸다.
+  const wide = photoCoverCrop({ width: 2000, height: 1500 }, area);
+  assert.deepEqual({ w: wide.w, h: wide.h, place: wide.place }, { w: 1032, h: 942, place: { x: 24, y: 24, k: 1 } });
+  assert.equal(wide.sh, 1500);
+  assert.equal(wide.sy, 0);
+  assert.equal(wide.sw, Math.round(1032 * (1500 / 942)));
+  assert.equal(wide.sx, Math.floor((2000 - wide.sw) / 2), "양옆을 같게");
+  // 세로 사진(2:3, 1334×2000): 폭을 다 쓰고 위아래를 같게 잘라 낸다.
+  const tall = photoCoverCrop({ width: 1334, height: 2000 }, area);
+  assert.equal(tall.sw, 1334);
+  assert.equal(tall.sx, 0);
+  assert.equal(tall.sh, Math.round(942 * (1334 / 1032)));
+  assert.equal(tall.sy, Math.floor((2000 - tall.sh) / 2));
+  // 잘라 낼 곳은 늘 사진 안, 비율은 칸과 같다(반올림 1px 안).
+  for (const crop of [wide, tall, photoCoverCrop({ width: 1999, height: 7 }, area), photoCoverCrop({ width: 5, height: 1999 }, area)]) {
+    assert.ok(crop.sx >= 0 && crop.sy >= 0 && crop.sw >= 1 && crop.sh >= 1);
+    assert.ok(Math.abs(crop.sw / crop.sh - 1032 / 942) < 0.2 || crop.sw === 1 || crop.sh === 1);
+  }
+  // 칸 끝이 소수면 칸 안으로(왼쪽 위는 올림, 크기는 내림).
+  const odd = photoCoverCrop({ width: 800, height: 600 }, { left: 24.5, top: 24.2, right: 1056.4, bottom: 900.9 });
+  assert.deepEqual(odd.place, { x: 25, y: 25, k: 1 });
+  assert.ok(odd.place.x + odd.w <= 1056.4 && odd.place.y + odd.h <= 900.9);
+  assert.equal(photoCoverCrop({ width: 0, height: 600 }, area), null);
+  assert.equal(photoCoverCrop({ width: 800, height: 600 }, { left: 24, top: 24, right: 24, bottom: 900 }), null);
   // 둘째부터·다른 모양은 지금처럼 가운데 배율 1.
   assert.equal(photoStartPlace({ w: 360, h: 270 }, area, 1).k, 1);
 });
 
-test("TK-334 원본: 그림자는 사진 위 차례에서만, 편집기는 '사진 배경'의 첫 사진만 폭 가득, 화면은 모양을 바꾸면 처음 꼴로 돌리고 '도장' 모양에서 칸을 숨김", async () => {
+test("TK-334 원본: 그림자는 사진 위 차례에서만, 편집기는 '사진 배경'의 첫 사진만 잘라서 칸 가득, 화면은 모양을 바꾸면 처음 꼴로 돌리고 '도장' 모양에서 칸을 숨김", async () => {
   const [shapes, compose, editor, page] = await Promise.all([
     readSource("src/lib/work-done-shapes.ts"),
     readSource("src/lib/work-paper-compose.ts"),
@@ -89,6 +104,8 @@ test("TK-334 원본: 그림자는 사진 위 차례에서만, 편집기는 '사�
   assert.equal(shapes.match(/fillBottom:/gu)?.length, 1);
   assert.match(compose, /layout\.fillBottom === undefined \? \{\} : \{ photoFillBottom: layout\.fillBottom \}/u);
   assert.match(editor, /count === 0 && paper\.photoFillBottom !== undefined/u);
+  assert.match(editor, /const cut = crop \? cropPhoto\(loaded\.canvas, crop\) : null;/u, "잘라 낸 canvas를 넣음");
+  assert.match(editor, /store\.set\(id, \{ image, w: size\.w, h: size\.h, first \}\);/u);
   assert.match(page, /const first = doneStampForm\(shape\(\), null\);\s*if \(stampField\) stampField\.hidden = first === null;/u);
   assert.match(page, /const notice = \{ \.\.\.built\.notice, stampForm: stampForm\(\) \?\? undefined \};/u);
   assert.match(page, /syncStampForms\(\);\s*doneCopy\?\.resetAll\(\);/u, "처음으로 되돌리기에도");

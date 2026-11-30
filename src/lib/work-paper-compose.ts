@@ -26,14 +26,14 @@ export type EditPaper = {
   // 잠금 칸 이름(편집기 알림 글). 없으면 '사무소 명시사항 띠'(거래 완료·대표 소개). 매물 안내지는 '명시사항 표'(13위 PR 5).
   lockName?: string;
   overflow: boolean;
-  // 첫 사진을 종이 폭 가득(아래 끝 이 값까지) 놓는 모양만 있음(13위 PR 6). 없으면 지금처럼 가운데 긴 변 360px.
+  // 첫 사진을 띠 위 칸 가득(아래 끝 이 값 − 16px까지, 가운데를 잘라) 놓는 모양만 있음(13위 PR 6). 없으면 지금처럼 가운데 긴 변 360px.
   photoFillBottom?: number;
   // photos: 넣은 사진(자리가 places에 있는 것만 그림). 겉 네모 목록은 사진이 먼저(그리는 차례 = 손잡이 차례, 사진이 글 아래).
   measure: (places: PaperPlaces, photos?: readonly PaperPhoto[]) => PaperPartBox[];
   draw: (places: PaperPlaces, photos?: readonly PaperPhoto[]) => { parts: PaperPartBox[]; minPx: number };
 };
 // 모양 그리기 한 번의 결과: bottom·limit은 넘침 검사(원래 그대로), lockTop은 잠금 칸(사무소 명시사항, 매물 안내지는 명시사항 표) 위 끝.
-// fillBottom: 첫 사진을 종이 폭 가득 놓는 모양(거래 완료 '사진 배경', 13위 PR 6)만 그 사진의 아래 끝을 준다.
+// fillBottom: 첫 사진을 띠 위 칸 가득 놓는 모양(거래 완료 '사진 배경', 13위 PR 6)만 그 사진의 아래 끝을 준다.
 export type PaperLayout = { bottom: number; limit: number; lockTop: number; fillBottom?: number };
 // zones: 그 모양이 그리는 중에 정한 색 칸(경계가 글 길이에 따라 바뀌므로 그리는 차례마다 다시 적음). 부품 목록(paper-layout.mjs SHAPE_PARTS)은 칸 열쇠만 들고 있다.
 export type Composer = { places: PaperPlaces; records: Map<string, PaperBox & { minPx: number | null }>; zones: Record<string, PaperZone> };

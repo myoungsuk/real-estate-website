@@ -576,7 +576,7 @@ const nameRows = (notice: DoneNotice, s: number, look: NameLook): Row[] => fille
 
 // ── 사진 배경 ──
 // 바탕: 하늘색 그라데이션 + 아파트 실루엣(사진을 넣지 않아도 그림이 됨) + 아래로 갈수록 어두운 덧칠. 아래 진한 띠에 전화·도장.
-// 첫 사진은 처음에 종이 폭 가득·띠 위에 놓인다(fillBottom). 사진은 글 아래에 오므로 흰 글은 사진이 있을 때만 그림자를 준다.
+// 첫 사진은 처음에 가운데를 잘라 띠 위 칸을 꼭 채운다(fillBottom). 사진은 글 아래에 오므로 흰 글은 사진이 있을 때만 그림자를 준다.
 // 부품: 도장(띠 오른쪽) · 단지 이름·면적(·가격) · 안내 글(한 줄 + 보호 문장) · 상담 전화(띠 왼쪽).
 const PHOTO = { sky1: "#A7C4D6", sky2: "#4F7690", sky3: "#2F4A5E", city: "#22384A", lit: "rgba(244, 213, 141, 0.85)", band: "#17222D", gold: "#F2C14E", light: "#DCE6EE", rule: "#3A4A58" };
 function skyline(pen: Pen, bottom: number) {

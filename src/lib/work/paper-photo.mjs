@@ -126,13 +126,20 @@ export function photoStartPlace(size, area, index = 0, rules = PAPER_PHOTO_RULES
   return { x, y, k: 1 };
 }
 
-// 종이 폭 가득 처음 자리(거래 완료 '사진 배경'의 첫 사진, 13위 PR 6): 칸 폭·높이와 배율 상한 안에서 가장 크게, 가로 가운데·칸 맨 위.
-// 배율은 소수 둘째 자리에서 내린다(칸을 넘지 않게). 배율 하한·상한은 끌어 늘이기와 같다(paper-layout.mjs PAPER_EDIT_RULES).
-/** @param {{ w: number; h: number }} size @param {{ left: number; top: number; right: number; bottom: number }} area */
-export function photoFillPlace(size, area, { min = 0.4, max = 2.8 } = {}) {
-  const fit = Math.min(max, (area.right - area.left) / size.w, (area.bottom - area.top) / size.h);
-  const k = Math.max(min, Math.floor(fit * 100) / 100);
-  return { x: Math.round((area.left + area.right - size.w * k) / 2), y: area.top, k };
+// 띠 위 칸 가득 처음 자리(거래 완료 '사진 배경'의 첫 사진, 13위 PR 6, 2026-11-30 19:25:13 사용자 결정 "띠 위까지 가득"):
+// 다시 그린 사진(source = canvas 가로·세로)의 가운데를 칸 비율로 잘라 칸을 꼭 채운다(cover). 잘린 바깥은 버린다(종이 밖으로 나가 그림 만들기가 막히지 않게).
+// 돌려주는 sx·sy·sw·sh는 canvas에서 잘라 낼 곳, w·h는 종이 위 크기(배율 1), place는 칸 왼쪽 위·배율 1이다. 40% ~ 280%는 이 크기 기준이다.
+/** @param {{ width: number; height: number }} source @param {{ left: number; top: number; right: number; bottom: number }} area */
+export function photoCoverCrop(source, area) {
+  const x = Math.ceil(area.left);
+  const y = Math.ceil(area.top);
+  const w = Math.floor(area.right - x);
+  const h = Math.floor(area.bottom - y);
+  if (!(source.width > 0) || !(source.height > 0) || !(w > 0) || !(h > 0)) return null;
+  const s = Math.min(source.width / w, source.height / h);
+  const sw = Math.max(1, Math.min(source.width, Math.round(w * s)));
+  const sh = Math.max(1, Math.min(source.height, Math.round(h * s)));
+  return { sx: Math.floor((source.width - sw) / 2), sy: Math.floor((source.height - sh) / 2), sw, sh, w, h, place: { x, y, k: 1 } };
 }
 
 // 다음 사진 열쇠. next는 그 모양에서 늘기만 하는 번호라 뺀 사진·되돌리기 기록이 가리키는 열쇠와 겹치지 않는다.
