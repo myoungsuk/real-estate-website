@@ -1643,6 +1643,37 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
 .lp-item__reason { display: block; margin: 4px 2px 0; color: var(--ds-ink-soft); font-size: 0.875rem; }
 .lp-form { padding: 16px 0 4px; border-top: 1px solid var(--ds-edge); }
 .lp-form__title { margin: 0 0 8px; color: var(--ds-ink); font-size: 1.0625rem; font-weight: 800; overflow-wrap: anywhere; }
+/* 매물 접수지(대조표 13위 PR 1): A4 빈 양식. 크기는 모두 --mm의 배수다. 화면 견본은 칸 폭에 맞춰(최대 1mm = 3.2px) 줄이고, 인쇄는 1mm로 그린다. 가장 작은 글자 3mm(약 8.5pt). */
+.intake-stage { container-type: inline-size; margin: 12px 0 0; padding: 12px; border-radius: 8px; background: var(--ds-paper-2); }
+.intake-stage figcaption { margin-top: 8px; color: var(--ds-ink-soft); font-size: 1rem; }
+.intake-stage .intake { --mm: min(3.2px, calc(100cqw / 210)); margin-inline: auto; box-shadow: 0 1px 6px rgb(0 0 0 / 18%); }
+.intake { --mm: 1mm; box-sizing: border-box; display: flex; flex-direction: column; width: calc(var(--mm) * 210); height: calc(var(--mm) * 297); padding: calc(var(--mm) * 12) calc(var(--mm) * 13); overflow: hidden; color: var(--ds-ink); background: var(--ds-paper); font-family: Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; font-size: calc(var(--mm) * 3.3); line-height: 1.35; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.intake[hidden] { display: none; }
+.intake p { margin: 0; }
+.intake__head { display: flex; align-items: flex-end; justify-content: space-between; gap: calc(var(--mm) * 4); padding-bottom: calc(var(--mm) * 2.4); border-bottom: calc(var(--mm) * 0.6) solid var(--ds-ink); }
+.intake__title { font-size: calc(var(--mm) * 8.4); font-weight: 900; letter-spacing: 0.06em; line-height: 1.1; }
+.intake__brand { text-align: right; font-size: calc(var(--mm) * 3.4); font-weight: 700; }
+.intake .intake__note { margin-top: calc(var(--mm) * 2.4); font-size: calc(var(--mm) * 3.2); }
+.intake__section { margin-top: calc(var(--mm) * 3.2); }
+.intake .intake__section-title { margin-bottom: calc(var(--mm) * 1.2); font-size: calc(var(--mm) * 3.8); font-weight: 800; }
+.intake__table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.intake__head-col { width: 19%; }
+.intake__table th,
+.intake__table td { box-sizing: border-box; height: calc(var(--mm) * 9.4); padding: calc(var(--mm) * 1) calc(var(--mm) * 1.8); border: calc(var(--mm) * 0.25) solid var(--ds-ink-soft); font-size: calc(var(--mm) * 3.2); line-height: 1.35; text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+.intake__table th { background: var(--ds-paper-2); font-weight: 800; }
+.intake__row--tall th,
+.intake__row--tall td { height: calc(var(--mm) * 17); vertical-align: top; }
+.intake__dot::after { content: " ●"; color: var(--ds-navy); font-size: 0.8em; }
+.intake__text { margin-right: calc(var(--mm) * 1); }
+.intake__choice { display: inline-flex; align-items: center; gap: calc(var(--mm) * 0.8); margin-right: calc(var(--mm) * 2.2); white-space: nowrap; }
+.intake__box { flex: none; width: calc(var(--mm) * 3); height: calc(var(--mm) * 3); border: calc(var(--mm) * 0.3) solid var(--ds-ink); }
+.intake__blank { display: inline-block; height: calc(var(--mm) * 4); margin-right: calc(var(--mm) * 1); border-bottom: calc(var(--mm) * 0.25) solid var(--ds-ink); vertical-align: bottom; }
+.intake__blank--xs { width: calc(var(--mm) * 7); }
+.intake__blank--s { width: calc(var(--mm) * 10); }
+.intake__blank--m { width: calc(var(--mm) * 24); }
+.intake__blank--l { width: calc(var(--mm) * 40); }
+.intake .intake__privacy { margin-top: auto; padding: calc(var(--mm) * 2) calc(var(--mm) * 2.6); border: calc(var(--mm) * 0.25) solid var(--ds-ink-soft); font-size: calc(var(--mm) * 3.1); }
+.intake__foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 calc(var(--mm) * 4); margin-top: calc(var(--mm) * 2.6); padding-top: calc(var(--mm) * 1.8); border-top: calc(var(--mm) * 0.5) solid var(--ds-ink); font-size: calc(var(--mm) * 3); }
 .bc-stage { container-type: inline-size; display: grid; gap: 16px; margin: 12px 0; }
 .bc-stage figure { margin: 0; }
 .bc-stage figcaption { margin-top: 6px; color: var(--ds-ink-soft); font-size: 0.875rem; }
@@ -1747,7 +1778,9 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
   .admin-body[data-paper-print] .paper > * { display: none !important; }
   .admin-body[data-paper-print="done"] .paper > .paper-print--done { display: flex !important; justify-content: center; }
   .admin-body[data-paper-print="card"] .paper > .paper-print--card,
-  .admin-body[data-paper-print="sheet"] .paper > .paper-print--sheet { display: block !important; }
+  .admin-body[data-paper-print="sheet"] .paper > .paper-print--sheet,
+  .admin-body[data-paper-print="intake"] .paper > .paper-print--intake { display: block !important; }
+  .paper-print--intake .intake { --mm: 1mm; page: paper-sheet; break-after: avoid-page; }
   .paper-print--done img { display: block; width: 150mm; height: auto; border: 0.3mm solid var(--ds-edge); }
   .paper-print .bc { --mm: 1mm; }
   .bc-page { page: paper-card; break-after: page; box-sizing: border-box; width: 96mm; height: 56mm; padding: 3mm; overflow: hidden; }
