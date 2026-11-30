@@ -843,7 +843,7 @@ const roleLabels = PARTY_ROLE_LABELS as Record<string, string>;
 
       function renderNotes() {
         if (!detail) return;
-        pick("[data-cu-notes]").replaceChildren(...detail.notes.map((note) => noteItem(note, today)));
+        pick("[data-cu-notes]").replaceChildren(...detail.notes.map((note) => noteItem(note, today, "cu-memo", id)));
         pick("[data-cu-notes-count]").textContent = `${detail.notes.length}개`;
         pick("[data-cu-notes-empty]").hidden = detail.notes.length > 0;
         pick("[data-cu-notes-limit]").hidden = detail.notes.length < 50;

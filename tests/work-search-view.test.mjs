@@ -35,6 +35,9 @@ test("달력 고리는 날짜 하나만 싣고, 달력은 올바른 날짜만 �
 test("메모는 손님(거래의 손님)이 있으면 손님 카드, 없으면 메모 창고로 가고, 찾은 말 둘레만 자른다", () => {
   const customer = { id: "11111111-1111-4111-8111-111111111111", displayName: "가상 손님 가" };
   assert.deepEqual(noteTarget({ customer }), { href: `/admin/work/customers/detail/?id=${customer.id}`, label: "가상 손님 가" });
+  const noteId = "22222222-2222-4222-8222-222222222222";
+  assert.deepEqual(noteTarget({ id: noteId, customer: null }), { href: `/admin/work/notes/edit/?id=${noteId}`, label: "메모 창고" }, "메모 창고 메모는 그 메모 편집 화면");
+  assert.deepEqual(noteTarget({ id: "not-a-uuid", customer: null }), { href: "/admin/work/notes/", label: "메모 창고" }, "UUID가 아니면 목록");
   assert.deepEqual(noteTarget({ customer: null }), { href: "/admin/work/notes/", label: "메모 창고" });
   assert.equal(noteMetaText({ createdAt: "2026-11-30T01:05:00.000Z", customer: null }, TODAY), "11. 30. 10:05 · 메모 창고");
   assert.equal(noteSnippet("짧은  메모\n둘째 줄", "메모"), "짧은 메모 둘째 줄", "짧으면 빈칸만 하나로");

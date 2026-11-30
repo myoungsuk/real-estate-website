@@ -60,7 +60,7 @@ test("한 칸 찾기: 손님·메모·일정을 함께 찾고, 메모는 손님 
   const events = page.locator('[data-cu-found-list="events"] .cu-hit__link');
   await expect(notes).toHaveCount(2);
   await expect(notes.filter({ hasText: "저녁에 다시 전화" })).toHaveAttribute("href", `/admin/work/customers/detail/?id=${LEE}`);
-  await expect(notes.filter({ hasText: "창고 메모" })).toHaveAttribute("href", "/admin/work/notes/");
+  await expect(notes.filter({ hasText: "창고 메모" })).toHaveAttribute("href", `/admin/work/notes/edit/?id=${id(21)}`);
   // 일정은 다가오는 순(종류를 섞어 한 줄): 거래 없는 일정(12-03) → 거래 일정(12-20) → 지난 거래 없는 일정(11-20)
   await expect(events).toHaveCount(3);
   await expect(events.nth(0)).toContainText("12. 3. 14:00 · 가상 리더스 집 보여 주기");

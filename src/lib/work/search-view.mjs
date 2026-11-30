@@ -6,6 +6,7 @@ import { INITIALS_SCAN_LIMIT, initialsQuery } from "./hangul-initials.mjs";
 import { APPOINTMENT_TAGS } from "./appointment-rules.mjs";
 import { APPOINTMENT_REPEAT_LABELS } from "./calendar-view.mjs";
 import { cleanQuery, customerHref, dateText, noteTimeText } from "./customers-view.mjs";
+import { noteEditHref } from "./note-blocks.mjs";
 
 export const SEARCH_OTHER_TYPES = "notes,events,appointments";
 export const SEARCH_SNIPPET_MAX = 90;
@@ -42,11 +43,13 @@ export function calendarDayFromSearch(search) {
 
 /**
  * 메모가 가는 곳: 손님(또는 거래의 손님)이 있으면 손님 카드, 없으면 메모 창고.
- * @param {{ customer: { id: string, displayName: string } | null }} note
+ * @param {{ id?: string, customer: { id: string, displayName: string } | null }} note
  */
 export function noteTarget(note) {
   if (note.customer) return { href: customerHref(note.customer.id), label: note.customer.displayName || "손님 카드" };
-  return { href: "/admin/work/notes/", label: "메모 창고" };
+  // 메모 창고 메모는 그 메모 한 장 편집 화면으로 바로 간다(대조표 11위 PR 4). id가 UUID가 아니면 메모 창고 목록.
+  const href = noteEditHref(note.id ?? null);
+  return { href: href.includes("?id=") ? href : "/admin/work/notes/", label: "메모 창고" };
 }
 
 /**
