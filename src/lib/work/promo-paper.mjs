@@ -36,6 +36,8 @@ export const DONE_SHAPES = Object.freeze([
   ["ribbon", "축하 리본"],
   ["memo", "손글씨 메모지"],
   ["cork", "코르크판 메모"],
+  // 13위 PR 6b(2026-11-30 사용자 답 "모양 11번째로 이대로 (추천)"·"6건 (추천)"): 여러 건을 한 장에. 가격·날짜·달 숫자 없이 '이번 달'.
+  ["month", "이번 달 모음"],
 ]);
 export const DONE_SHAPE_DEFAULT = "basic";
 // 도장 꼴 고르기(13위 PR 6): 꼴만 고르고 글은 '문구 고치기'의 도장 글을 그대로 쓴다. 네모·타원은 두 줄 도장 글을 한 줄로 잇는다.
@@ -45,7 +47,7 @@ export const DONE_STAMP_FORMS = Object.freeze([
   ["circle", "동그라미"],
 ]);
 // 모양마다 처음 꼴(지금 그림의 꼴이라 고르지 않으면 그림이 바이트까지 같다). null은 도장 자체가 그림이라 고르기가 없는 모양.
-export const DONE_STAMP_DEFAULTS = Object.freeze({ basic: "rect", white: "circle", green: "circle", receipt: "circle", stamp: null, photo: "oval", sold: "oval", ribbon: "circle", memo: "rect", cork: "circle" });
+export const DONE_STAMP_DEFAULTS = Object.freeze({ basic: "rect", white: "circle", green: "circle", receipt: "circle", stamp: null, photo: "oval", sold: "oval", ribbon: "circle", memo: "rect", cork: "circle", month: "circle" });
 /** @param {string} shape @param {string | null | undefined} form 고른 꼴(모르는 값이면 그 모양의 처음 꼴) @returns {"rect" | "oval" | "circle" | null} */
 export function doneStampForm(shape, form) {
   const first = Object.hasOwn(DONE_STAMP_DEFAULTS, shape) ? DONE_STAMP_DEFAULTS[shape] : null;
@@ -63,6 +65,7 @@ export const DONE_COPY = Object.freeze({
   ribbon: { head: "계약을 축하드립니다", lines: ["새 보금자리에서 늘 행복하세요."] },
   memo: { head: "거래 완료!", lines: ["좋은 분께 잘 이어 드렸어요.", "이 단지 상담은 언제든 편하게."] },
   cork: { head: "거래 완료", lines: ["집 보는 날부터 잔금까지", "대표가 직접 챙겼습니다."] },
+  month: { head: "이번 달 거래 완료", lines: ["좋은 분들께 잘 이어 드렸습니다."] },
 });
 export const DONE_CONSULT = "이 단지의 매매·전세·월세는 대표가 직접 상담합니다.";
 // 확정 공개 정보의 실제 도메인(CLAUDE.md '확정 공개 정보'). 카카오톡은 채널 이름을 확인하지 않아 office.json의 상담 주소를 짧게 쓴다.
@@ -159,6 +162,39 @@ export function buildDoneNotice({ complexName, dealType, areaM2, priceOn = false
       hours: cardHoursText(office.hours),
       sub: [kakaoLine(office.kakaoUrl), OFFICE_DOMAIN].filter(Boolean),
       disclosure: officeLines(office),
+    },
+  };
+}
+
+// '이번 달 모음'(13위 PR 6b): 2 ~ 6건. 6건이 1080×1350에 목록 글자 44px 아래로 내려가지 않고 들어가는 최대치다.
+export const DONE_MONTH_LIMITS = Object.freeze({ min: 2, max: 6 });
+export const DONE_MONTH_SHAPE = "month";
+// 여러 건과 '이번 달'이 함께 실리면 거래하신 분이 드러날 수 있어 목록 위에 두는 안내(범위 메모 8절 위험 2).
+export const DONE_MONTH_WARN = "거래하신 분이 알아볼 수 있으면 빼 주세요.";
+
+// 줄마다 한 건과 같은 buildDoneNotice() 검사(가격은 늘 끔)를 하고, 틀린 줄은 "n번째 거래: …"로 알린다.
+// 돌려주는 notice는 한 건 notice와 같은 칸에 items([{ name, fact }])를 더한 것이다. name·fact·area·deal은 첫 줄 값이다.
+export function buildDoneMonthNotice(rows, office) {
+  const blocked = officeBlockReason(office);
+  if (blocked) return fail("OFFICE", blocked);
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length < DONE_MONTH_LIMITS.min) return fail("COUNT", `이번 달 모음은 ${DONE_MONTH_LIMITS.min}건부터 만듭니다. 한 건은 다른 모양을 골라 주세요.`);
+  if (list.length > DONE_MONTH_LIMITS.max) return fail("COUNT", `이번 달 모음은 ${DONE_MONTH_LIMITS.max}건까지 넣을 수 있습니다.`);
+  const notices = [];
+  for (const [index, row] of list.entries()) {
+    const built = buildDoneNotice({ ...row, priceOn: false }, office);
+    if (!built.ok) return fail(built.error.code, `${index + 1}번째 거래: ${built.error.message}`);
+    notices.push(built.notice);
+  }
+  const first = notices[0];
+  return {
+    ok: /** @type {const} */ (true),
+    notice: {
+      ...first,
+      items: notices.map((notice) => ({ name: notice.name, fact: notice.fact })),
+      price: null,
+      guard: DONE_GUARD,
+      message: [`이번 달 ${notices.length}건의 계약을 마쳤습니다.`, DONE_CONSULT],
     },
   };
 }

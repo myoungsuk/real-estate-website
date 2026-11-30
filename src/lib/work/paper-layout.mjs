@@ -112,6 +112,13 @@ export const SHAPE_PARTS = Object.freeze({
     partDef("stamp", "도장", "title"),
     partDef("call", "상담 전화", "body"),
   ]),
+  // 13위 PR 6b '이번 달 모음': 머리(상호 줄·큰 제목·한 줄 글)·거래 목록·큰 도장은 크림색 칸, 전화·보호 문장은 아래 초록 띠 칸 안에서만 움직인다.
+  "done:month": Object.freeze([
+    partDef("head", "머리", "title", { zone: "cream" }),
+    partDef("list", "거래 목록", "title", { zone: "cream" }),
+    partDef("stamp", "도장", "title", { zone: "cream" }),
+    partDef("call", "전화·안내 글", "body", { zone: "green" }),
+  ]),
   "intro:white": Object.freeze([partDef("photo", "대표 사진", "title"), partDef("line", "한 줄 글", "title")]),
   "intro:green": Object.freeze([partDef("photo", "대표 사진", "title"), partDef("line", "한 줄 글", "title", { zone: "green" })]),
   "intro:photo": Object.freeze([partDef("line", "한 줄 글", "title", { zone: "photo" }), partDef("photo", "대표 사진", "title")]),

@@ -34,6 +34,7 @@ export function paperCopyFields(tool, office) {
       ribbon: [field("head", "리본 글", 12, DONE_COPY.ribbon.head), field("line1", "한 줄 글", 24, DONE_COPY.ribbon.lines[0], true), ...stampFields()],
       memo: [field("head", "메모 제목", 10, DONE_COPY.memo.head), field("line1", "한 줄 글 1", 20, DONE_COPY.memo.lines[0], true), field("line2", "한 줄 글 2", 20, DONE_COPY.memo.lines[1], true), ...stampFields()],
       cork: [field("head", "카드 제목", 10, DONE_COPY.cork.head), field("line1", "메모 쪽지 1", 16, DONE_COPY.cork.lines[0], true), field("line2", "메모 쪽지 2", 16, DONE_COPY.cork.lines[1], true), ...stampFields()],
+      month: [field("head", "큰 제목", 12, DONE_COPY.month.head), field("line1", "한 줄 글", 24, DONE_COPY.month.lines[0], true), ...stampFields()],
     };
   }
   if (tool === "listing") {

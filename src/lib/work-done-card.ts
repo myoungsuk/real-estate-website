@@ -31,6 +31,8 @@ export type DoneNotice = {
   disclosure: string[];
   // 도장 꼴(13위 PR 6). 없거나 "rect"면 지금 네모 도장 그대로다.
   stampForm?: StampForm;
+  // '이번 달 모음'(13위 PR 6b)의 거래 줄(2 ~ 6건, buildDoneMonthNotice()가 검사함). 다른 모양은 없다.
+  items?: { name: string; fact: string }[];
 };
 export type DonePartId = "logo" | "title" | "stamp" | "name" | "fact" | "message" | "call";
 export type DonePlace = { x: number; y: number; k: number };
