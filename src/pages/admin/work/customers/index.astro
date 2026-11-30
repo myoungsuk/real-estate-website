@@ -125,7 +125,7 @@ const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
     import { todayInKorea } from "../../../../lib/work/legal-dates.mjs";
     import { checkCustomerInput, cleanQuery, customerCountText, customerErrorText, customerHref, customerListQuery, customerSaveErrorText, isRetryable } from "../../../../lib/work/customers-view.mjs";
     import {
-      appointmentLines, calendarDayHref, eventLines, foundSummaryText, groupTitle, isInitialsSearch, noteMetaText, noteSnippet, noteTarget, otherSearchQuery, scanLimitedText,
+      appointmentLines, calendarDayHref, eventLines, foundSummaryText, groupTitle, isInitialsSearch, noteMetaText, noteSnippet, noteTarget, otherSearchQuery, scanLimitedText, sortUpcoming,
     } from "../../../../lib/work/search-view.mjs";
 
     const root = document.querySelector<HTMLElement>("[data-cu-list-page]");
@@ -271,12 +271,11 @@ const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
       }
       function renderFound(q: string, result: SearchResult) {
         const notes = result.notes.map((note) => searchHit(noteTarget(note).href, noteSnippet(note.body, q), noteMetaText(note, today)));
-        // 거래 일정과 거래 없는 일정은 '일정' 하나로 묶어 날짜가 늦은 것부터 보인다.
-        const events = [
-          ...result.events.map((event) => ({ on: event.dueOn, lines: eventLines(event, today) })),
-          ...result.appointments.map((appointment) => ({ on: appointment.on, lines: appointmentLines(appointment, today) })),
-        ].sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0))
-          .map(({ on, lines }) => searchHit(calendarDayHref(on), lines.head, lines.sub));
+        // 거래 일정과 거래 없는 일정은 '일정' 하나로 묶어 다가오는 순(서버와 같은 순서)으로 보인다.
+        const events = sortUpcoming([
+          ...result.events.map((event) => ({ on: event.dueOn, time: null, lines: eventLines(event, today) })),
+          ...result.appointments.map((appointment) => ({ on: appointment.on, time: appointment.startTime, lines: appointmentLines(appointment, today) })),
+        ], today).map(({ on, lines }) => searchHit(calendarDayHref(on), lines.head, lines.sub));
         showGroup("notes", groupTitle("메모", notes.length, result.more.notes), notes);
         showGroup("events", groupTitle("일정", events.length, result.more.events || result.more.appointments), events);
         const total = notes.length + events.length;

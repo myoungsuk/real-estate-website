@@ -93,6 +93,48 @@ test("반복 일정은 오늘 뒤 처음 보이는 날로 잇고, 종류마다 2
   assert.equal(many.more.notes, true);
 });
 
+test("일정은 다가오는 순(오늘 포함 뒤는 가까운 날부터, 지난 것은 최근 것부터, 같은 날은 시각 없는 것 → 시각 순)이고, 20건은 이 순서로 자른다", async () => {
+  const { database, db } = freshDb();
+  const env = workEnv(db);
+  const buyer = await makeCustomer(env, { displayName: "가상 손님 순서" });
+  // NOW는 한국 2026-11-17(화). 거래 일정: 지난 둘·오늘·내일·먼 뒤
+  const due = ["2026-11-01", "2026-12-20", "2026-11-10", "2026-11-18", "2026-11-17"];
+  const ids = Object.fromEntries(due.map((dueOn) => [dueOn, makeDealEvent(database, { customerId: buyer.id, dealTitle: `가상 순서 거래 ${dueOn}`, eventTitle: "가상 순서", dueOn }).eventId]));
+  const events = (await work(env, `/search?q=${q("가상 순서")}&types=events`)).json.data.events;
+  assert.deepEqual(events.map((item) => item.dueOn), ["2026-11-17", "2026-11-18", "2026-12-20", "2026-11-10", "2026-11-01"]);
+  assert.equal(events[0].id, ids["2026-11-17"]);
+
+  // 거래 없는 일정: 반복 없는 일정 + 매주 반복(다음 날 = 오늘) + 끝난 반복(마지막 날 10-27)
+  const at = (title, body) => makeAppointment(env, { title: `가상 약속 ${title}`, ...body });
+  await at("오후", { startsOn: "2026-11-20", startTime: "14:00" });
+  await at("하루 종일", { startsOn: "2026-11-20" });
+  await at("오전", { startsOn: "2026-11-20", startTime: "09:00" });
+  await at("지난", { startsOn: "2026-11-15" });
+  await at("매주", { startsOn: "2026-11-03", repeatRule: "weekly" });
+  await at("끝난 반복", { startsOn: "2026-10-06", repeatRule: "weekly", repeatUntil: "2026-10-27" });
+  const appointments = (await work(env, `/search?q=${q("가상 약속")}&types=appointments`)).json.data.appointments;
+  assert.deepEqual(appointments.map((item) => [item.title.replace("가상 약속 ", ""), item.on]), [
+    ["매주", "2026-11-17"], ["하루 종일", "2026-11-20"], ["오전", "2026-11-20"], ["오후", "2026-11-20"], ["지난", "2026-11-15"], ["끝난 반복", "2026-10-27"],
+  ]);
+
+  // 먼 뒤 21건이 가까운 일정을 밀어내지 않는다(거래 일정·반복 없는 일정 둘 다).
+  for (let index = 0; index < SEARCH_RESULT_LIMIT + 1; index += 1) {
+    const dueOn = `2027-${String(1 + (index % 12)).padStart(2, "0")}-${String(1 + index).padStart(2, "0")}`;
+    makeDealEvent(database, { customerId: buyer.id, dealTitle: "가상 먼 거래", eventTitle: "가상 먼 일정", dueOn });
+    database.prepare("INSERT INTO appointments (id, tag, title, starts_on, created_at, updated_at) VALUES (?, 'consult', '가상 먼 일정', ?, ?, ?)").run(nextUuid(), dueOn, new Date(NOW).toISOString(), new Date(NOW).toISOString());
+  }
+  makeDealEvent(database, { customerId: buyer.id, dealTitle: "가상 먼 거래", eventTitle: "가상 먼 일정 가까움", dueOn: "2026-11-19" });
+  makeDealEvent(database, { customerId: buyer.id, dealTitle: "가상 먼 거래", eventTitle: "가상 먼 일정 지남", dueOn: "2026-11-02" });
+  database.prepare("INSERT INTO appointments (id, tag, title, starts_on, created_at, updated_at) VALUES (?, 'consult', '가상 먼 일정 가까움', '2026-11-19', ?, ?)").run(nextUuid(), new Date(NOW).toISOString(), new Date(NOW).toISOString());
+  const far = (await work(env, `/search?q=${q("가상 먼 일정")}&types=events,appointments`)).json.data;
+  for (const list of [far.events.map((item) => [item.title, item.dueOn]), far.appointments.map((item) => [item.title, item.on])]) {
+    assert.equal(list.length, SEARCH_RESULT_LIMIT);
+    assert.deepEqual(list[0], ["가상 먼 일정 가까움", "2026-11-19"]);
+    assert.ok(list.every(([, on]) => on !== "2026-11-02"), "지난 일정은 다가오는 일정 뒤라 잘림");
+  }
+  assert.deepEqual([far.more.events, far.more.appointments], [true, true]);
+});
+
 test("초성 찾기: 한글 자음만이면 손님 이름 초성만 맞추고 메모·일정은 찾지 않는다(목록·한 칸 찾기 둘 다)", async () => {
   const { database, db } = freshDb();
   const env = workEnv(db);

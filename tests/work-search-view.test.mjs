@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   SEARCH_OTHER_TYPES, appointmentLines, calendarDayFromSearch, calendarDayHref, eventLines, foundSummaryText, groupTitle,
-  isInitialsSearch, noteMetaText, noteSnippet, noteTarget, otherSearchQuery, scanLimitedText,
+  isInitialsSearch, noteMetaText, noteSnippet, noteTarget, otherSearchQuery, scanLimitedText, sortUpcoming,
 } from "../src/lib/work/search-view.mjs";
 
 const TODAY = "2026-11-30";
@@ -68,4 +68,21 @@ test("묶음 제목·요약 줄·초성 범위 안내", () => {
   assert.equal(foundSummaryText({ initials: false, notes: 0, events: 0 }), "메모·일정에서는 찾은 것이 없습니다.");
   assert.equal(foundSummaryText({ initials: false, notes: 1, events: 3 }), "메모 1건 · 일정 3건도 찾았습니다.");
   assert.match(scanLimitedText(), /2,000명/u);
+});
+
+test("일정은 다가오는 순: 오늘 포함 뒤는 가까운 날부터, 지난 것은 최근 것부터, 같은 날은 시각 없는 것 먼저", () => {
+  const items = [
+    { on: "2026-11-01", time: null, name: "먼 지난" },
+    { on: "2026-12-20", time: null, name: "잔금" },
+    { on: "2026-11-29", time: "10:00", name: "어제" },
+    { on: "2026-12-03", time: "14:00", name: "집 보여 주기" },
+    { on: TODAY, time: "09:00", name: "오늘 아침" },
+    { on: TODAY, time: null, name: "오늘 하루 종일" },
+    { on: "2026-12-03", time: null, name: "중도금" },
+    { on: "2026-12-03", time: null, name: "같은 날 둘째" },
+  ];
+  assert.deepEqual(sortUpcoming(items, TODAY).map((item) => item.name),
+    ["오늘 하루 종일", "오늘 아침", "중도금", "같은 날 둘째", "집 보여 주기", "잔금", "어제", "먼 지난"]);
+  assert.equal(items[0].name, "먼 지난");
+  assert.deepEqual(sortUpcoming([], TODAY), []);
 });

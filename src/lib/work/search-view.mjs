@@ -85,7 +85,27 @@ export function appointmentLines(appointment, today) {
   return { head: `${dateText(appointment.on, today)}${time} · ${appointment.title}`, sub: `${tagLabels[appointment.tag] ?? "일정"}${repeat}` };
 }
 
-/** 메모·일정 묶음 제목 "메모 2건" · "일정 20건 이상"(종류마다 최근 20건까지 받으므로 더 있으면 '이상', 손님 'n명 이상'과 같음) @param {string} name @param {number} count @param {boolean} more */
+/**
+ * 일정 다가오는 순(사용자 결정 2026-11-30 "다가오는 순으로 해", 서버 worker/work-search.mjs와 같은 순서):
+ * 오늘 포함 뒤 일정은 가까운 날부터, 그 뒤에 지난 일정은 최근 것부터. 같은 날은 시각 없는 것 먼저, 그다음 시각 순. 나머지는 받은 순서 그대로.
+ * @template {{ on: string, time: string | null }} T
+ * @param {T[]} items @param {string} today 한국 날짜 YYYY-MM-DD
+ * @returns {T[]}
+ */
+export function sortUpcoming(items, today) {
+  return items.map((item, index) => ({ item, index })).sort((a, b) => {
+    const aPast = a.item.on < today;
+    const bPast = b.item.on < today;
+    if (aPast !== bPast) return aPast ? 1 : -1;
+    if (a.item.on !== b.item.on) return (a.item.on < b.item.on) === !aPast ? -1 : 1;
+    const aTime = a.item.time ?? "";
+    const bTime = b.item.time ?? "";
+    if (aTime !== bTime) return aTime < bTime ? -1 : 1;
+    return a.index - b.index;
+  }).map(({ item }) => item);
+}
+
+/** 메모·일정 묶음 제목 "메모 2건" · "일정 20건 이상"(종류마다 20건까지 받으므로 더 있으면 '이상', 손님 'n명 이상'과 같음) @param {string} name @param {number} count @param {boolean} more */
 export const groupTitle = (name, count, more) => `${name} ${count.toLocaleString("ko-KR")}건${more ? " 이상" : ""}`;
 
 /**

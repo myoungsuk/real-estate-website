@@ -33,6 +33,7 @@ function seed(api) {
   api.run("INSERT INTO deal_parties (deal_id, customer_id, role) VALUES (?, ?, 'buyer')", DEAL, LEE);
   api.run("INSERT INTO deal_events (id, deal_id, kind, due_on, title, source, created_at, updated_at) VALUES (?, ?, 'balance', '2026-12-20', '잔금', 'calculated', ?, ?)", id(30), DEAL, AT, AT);
   api.run("INSERT INTO appointments (id, tag, title, starts_on, start_time, created_at, updated_at) VALUES (?, 'showing', ?, '2026-12-03', '14:00', ?, ?)", id(40), "가상 리더스 집 보여 주기", AT, AT);
+  api.run("INSERT INTO appointments (id, tag, title, starts_on, created_at, updated_at) VALUES (?, 'other', ?, '2026-11-20', ?, ?)", id(41), "가상 리더스 지난 상담", AT, AT);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -52,20 +53,23 @@ test("한 칸 찾기: 손님·메모·일정을 함께 찾고, 메모는 손님 
   await page.getByRole("button", { name: "찾기", exact: true }).click();
   await expect(page.locator(".cu-card")).toHaveCount(1);
   await expect(page.locator(".cu-card__name")).toHaveText("이한중");
-  await expect(page.locator("[data-cu-found-text]")).toHaveText("메모 2건 · 일정 2건도 찾았습니다.");
+  await expect(page.locator("[data-cu-found-text]")).toHaveText("메모 2건 · 일정 3건도 찾았습니다.");
   await expect(page.locator('[data-cu-found-head="notes"]')).toHaveText("메모 2건");
-  await expect(page.locator('[data-cu-found-head="events"]')).toHaveText("일정 2건");
+  await expect(page.locator('[data-cu-found-head="events"]')).toHaveText("일정 3건");
   const notes = page.locator('[data-cu-found-list="notes"] .cu-hit__link');
   const events = page.locator('[data-cu-found-list="events"] .cu-hit__link');
   await expect(notes).toHaveCount(2);
   await expect(notes.filter({ hasText: "저녁에 다시 전화" })).toHaveAttribute("href", `/admin/work/customers/detail/?id=${LEE}`);
   await expect(notes.filter({ hasText: "창고 메모" })).toHaveAttribute("href", "/admin/work/notes/");
-  // 일정은 날짜가 늦은 것부터: 거래 일정(12-20) → 거래 없는 일정(12-03)
-  await expect(events.nth(0)).toContainText("12. 20. · 잔금");
-  await expect(events.nth(0)).toContainText("거래 일정 · 가상 리더스 매매 · 이한중");
-  await expect(events.nth(0)).toHaveAttribute("href", "/admin/work/calendar/?on=2026-12-20");
-  await expect(events.nth(1)).toContainText("12. 3. 14:00 · 가상 리더스 집 보여 주기");
-  await expect(events.nth(1)).toHaveAttribute("href", "/admin/work/calendar/?on=2026-12-03");
+  // 일정은 다가오는 순(종류를 섞어 한 줄): 거래 없는 일정(12-03) → 거래 일정(12-20) → 지난 거래 없는 일정(11-20)
+  await expect(events).toHaveCount(3);
+  await expect(events.nth(0)).toContainText("12. 3. 14:00 · 가상 리더스 집 보여 주기");
+  await expect(events.nth(0)).toHaveAttribute("href", "/admin/work/calendar/?on=2026-12-03");
+  await expect(events.nth(1)).toContainText("12. 20. · 잔금");
+  await expect(events.nth(1)).toContainText("거래 일정 · 가상 리더스 매매 · 이한중");
+  await expect(events.nth(1)).toHaveAttribute("href", "/admin/work/calendar/?on=2026-12-20");
+  await expect(events.nth(2)).toContainText("가상 리더스 지난 상담");
+  await expect(events.nth(2)).toHaveAttribute("href", "/admin/work/calendar/?on=2026-11-20");
 
   await page.getByRole("button", { name: "아래에서 보기" }).click();
   await expect(page.locator("[data-cu-found-title]")).toBeFocused();
@@ -75,11 +79,11 @@ test("한 칸 찾기: 손님·메모·일정을 함께 찾고, 메모는 손님 
   const searches = api.calls.filter((call) => call.startsWith("GET /search"));
   expect(searches.map((call) => decodeURIComponent(call))).toEqual(["GET /search?q=가상+리더스&types=notes,events,appointments"]);
   for (const call of api.calls.filter((item) => !item.startsWith("GET /search") && !item.startsWith("GET /customers?q="))) expect(decodeURIComponent(call)).not.toMatch(/리더스|이한중/u);
-  expect(api.rows("SELECT reason FROM audit_events WHERE action = 'search.run'")).toEqual([{ reason: "result_count=4" }]);
+  expect(api.rows("SELECT reason FROM audit_events WHERE action = 'search.run'")).toEqual([{ reason: "result_count=5" }]);
   expect(JSON.stringify(api.rows("SELECT action, reason FROM audit_events"))).not.toMatch(/리더스|이한중/u);
 
   // 일정 고리 → 달력은 그날이 있는 달·그날을 고른다(주소에는 날짜만).
-  await events.nth(0).click();
+  await events.nth(1).click();
   await expect(page).toHaveURL(/\/admin\/work\/calendar\/\?on=2026-12-20$/u);
   await expect(page.locator('[data-cal-day="2026-12-20"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("[data-cal-rows] > li").filter({ hasText: "잔금" })).toHaveCount(1);
