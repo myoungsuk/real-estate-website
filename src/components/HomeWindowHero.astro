@@ -248,7 +248,7 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
   }
 
   .hw__intro {
-    padding: 28px 0 36px;
+    margin: 0 0 28px;
   }
 
   /* 대표 소개 항목(2026-11-27): 제목 굵게 + 설명 한 줄. 그림 문자는 화면 읽기 프로그램에서 숨긴다. */
@@ -284,16 +284,16 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 16px;
     margin: 16px 0 0;
-    border-top: 2px solid var(--hw-navy);
+    border-top: 2px solid rgba(255, 255, 255, 0.7);
   }
 
   .hw__facts div {
     padding: 10px 0;
-    border-bottom: 1px solid var(--hw-edge);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.25);
   }
 
   .hw__facts dt {
-    color: var(--hw-ink-soft);
+    color: rgba(255, 255, 255, 0.82);
     font-size: 0.875rem;
     font-weight: 800;
   }
@@ -395,6 +395,21 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
         <li class="hw__tag">{homeContent.broker.eyebrow}</li>
       </ul>
       <h1 id="broker-heading">{homeContent.broker.headline}</h1>
+      <div class="hw__intro">
+        <ul class="hw__points">
+          {homeContent.broker.points.map((point) => (
+            <li>
+              <p class="hw__point-title">{point.icon && <span class="hw__point-icon" aria-hidden="true">{point.icon}</span>}<span>{point.title}</span></p>
+              <p class="hw__point-text">{point.description}</p>
+            </li>
+          ))}
+        </ul>
+        <dl class="hw__facts" aria-label="대표와 사무소 정보">
+          <div><dt>대표</dt><dd>{office.representative} 공인중개사</dd></div>
+          <div><dt>전문 지역</dt><dd>대전 동구 전역</dd></div>
+          <div><dt>등록번호</dt><dd>{office.registrationNumber}</dd></div>
+        </dl>
+      </div>
       <div class="hw__board-head">
         <h2 id="listing-heading">최근 등록 매물</h2>
         <p class="hw__board-line">{boardLineParts.map((part, index) => <>{index > 0 && " "}<span>{part}{index < boardLineParts.length - 1 && " ·"}</span></>)}</p>
@@ -416,19 +431,4 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
     )}
   </div>
 
-  <div class="shell hw__intro" data-home-reveal>
-    <ul class="hw__points">
-      {homeContent.broker.points.map((point) => (
-        <li>
-          <p class="hw__point-title">{point.icon && <span class="hw__point-icon" aria-hidden="true">{point.icon}</span>}<span>{point.title}</span></p>
-          <p class="hw__point-text">{point.description}</p>
-        </li>
-      ))}
-    </ul>
-    <dl class="hw__facts" aria-label="대표와 사무소 정보">
-      <div><dt>대표</dt><dd>{office.representative} 공인중개사</dd></div>
-      <div><dt>전문 지역</dt><dd>대전 동구 전역</dd></div>
-      <div><dt>등록번호</dt><dd>{office.registrationNumber}</dd></div>
-    </dl>
-  </div>
 </section>
