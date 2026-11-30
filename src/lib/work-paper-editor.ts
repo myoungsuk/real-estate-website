@@ -8,15 +8,22 @@
 // 13위 PR 4 사진 넣기: '＋ 사진 넣기'(파일 고르기)·PC 붙여넣기(Ctrl+V)로 종이 한 장에 3장까지 넣는다. 사진은 배치 덮어쓰기의 열쇠(pic1 …)와 자리로만 기록하고
 // 그림은 모양마다 따로 둔다(되돌리기 기록에는 그림이 없음). 넣기·빼기도 되돌리기 1단계, '처음 배치로'는 사진을 남기고 처음 자리로 옮긴다, Delete는 넣은 사진만 뺀다.
 // '얼굴·번호판 가리기'는 가린 그림으로 그 사진을 바꾸고 가리기 전 그림을 버린다(되돌리기 단계가 아니며 풀 수 없음).
+// 13위 PR 7b: 잠금 띠가 여럿인 종이(목록지, paper.lockBands)는 부품·사진을 띠 사이 빈 칸으로 당기고, 화살표로 띠에 닿으면 띠 건너편 빈 칸으로 건너뛰며,
+// 첫 사진은 가장 높은 빈 칸에 칸에 들 만큼 줄여(40%까지) 둔다. 끄는 동안 띠마다 안내선을 보인다. 고정 부품(fixed)에는 손잡이를 만들지 않는다. 띠가 없으면 모두 지금과 같다.
 import {
   PAPER_EDIT_RULES,
   clampPlace,
   copyOverrides,
   dragPlace,
   emptyHistory,
+  fitPhotoScale,
   freeArea,
+  freeAreas,
   isFirstLayout,
+  largestArea,
+  nextArea,
   nudgePlace,
+  pickArea,
   recordStep,
   redoStep,
   resizePlace,
@@ -135,7 +142,8 @@ export function createPaperEditor(host: HTMLElement, onChange: (change: PaperEdi
     return el;
   };
   // 목록이 바뀐 곳만 고친다(사진을 넣거나 빼도 다른 손잡이는 그대로 두어 키보드 자리를 잃지 않음).
-  const buildParts = (list: PaperPartBox[]) => {
+  const buildParts = (all: PaperPartBox[]) => {
+    const list = all.filter((box) => !box.fixed);
     const want = new Set(list.map((box) => box.id));
     for (const [id, el] of parts) {
       if (!want.has(id)) { el.remove(); parts.delete(id); }
@@ -201,10 +209,24 @@ export function createPaperEditor(host: HTMLElement, onChange: (change: PaperEdi
       if (tag) tag.textContent = box.label;
     }
     sheet.dataset.lockTop = String(paper.lockTop);
-    guide.style.top = pct(paper.lockTop - PAPER_EDIT_RULES.lockGap, H);
+    const gap = PAPER_EDIT_RULES.lockGap;
+    const lines = paper.lockBands?.length ? paper.lockBands.flatMap((band) => [band.top - gap, band.bottom + gap]).filter((y) => y > 0 && y < H) : [paper.lockTop - gap];
+    guide.style.top = pct(lines[0] ?? paper.lockTop - gap, H);
+    for (const el of extraGuides.splice(Math.max(0, lines.length - 1))) el.remove();
+    while (extraGuides.length < lines.length - 1) {
+      const el = guide.cloneNode() as HTMLElement;
+      delete el.dataset.editGuide;
+      el.dataset.editGuideExtra = "";
+      (extraGuides.at(-1) ?? guide).after(el);
+      extraGuides.push(el);
+    }
+    extraGuides.forEach((el, index) => { el.style.top = pct(lines[index + 1], H); });
     syncButtons();
     syncSelection();
   };
+  // 띠가 여럿인 종이의 둘째부터 안내선(첫 안내선을 본떠 만듦).
+  const extraGuides: HTMLElement[] = [];
+  const areasOf = (next: EditPaper) => (next.lockBands?.length ? freeAreas(next.lockTop, next.lockBands) : null);
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(paint);
   };
@@ -216,7 +238,8 @@ export function createPaperEditor(host: HTMLElement, onChange: (change: PaperEdi
     const places = { ...base, [id]: want };
     const box = paper.measure(places, photosFor(places)).find((item) => item.id === id);
     if (!box) return null;
-    const clamped = clampPlace(box, zoneArea(freeArea(paper.lockTop), box.zone));
+    const areas = areasOf(paper);
+    const clamped = clampPlace(box, zoneArea(areas ? pickArea(box, areas) : freeArea(paper.lockTop), box.zone));
     return { place: { x: clamped.x, y: clamped.y, k: want.k }, box, pulled: clamped.pulled, fits: clamped.fits };
   };
   // 크기를 바꾼 자리가 쓸 수 있는지: 종이 칸에 다 들어가고 가장 작은 글자가 24px 이상이어야 한다(줄인 뒤 다시 잰 값).
@@ -250,9 +273,19 @@ export function createPaperEditor(host: HTMLElement, onChange: (change: PaperEdi
     const box = boxOf(id);
     if (!box) return;
     if (tooSmall(box)) { line.textContent = smallLine(box); return; }
-    const result = fit(id, nudgePlace({ x: box.x, y: box.y, k: box.k }, direction, big));
+    let result = fit(id, nudgePlace({ x: box.x, y: box.y, k: box.k }, direction, big));
     if (!result) return;
+    const areas = paper ? areasOf(paper) : null;
+    if (areas && result.place.x === box.x && result.place.y === box.y && (direction === "up" || direction === "down")) {
+      const area = nextArea(box, areas, direction);
+      if (area) result = fit(id, { x: box.x, y: direction === "down" ? area.top : Math.floor(area.bottom - box.h), k: box.k });
+      if (!result) return;
+    }
     if (result.place.x === box.x && result.place.y === box.y) {
+      if (areas) {
+        line.textContent = `'${box.label}' 부품은 더 옮길 수 없습니다. 종이 가장자리와 잠근 칸에서 16px 떨어진 빈자리까지만 갑니다.`;
+        return;
+      }
       const lockName = paper?.lockName ?? PAPER_EDIT_RULES.lockName;
       line.textContent = box.zone
         ? `'${box.label}' 부품은 더 옮길 수 없습니다. ${box.zone.name} 안에서, 종이 가장자리와 ${lockName} 위 16px까지만 갑니다.`
@@ -340,7 +373,8 @@ export function createPaperEditor(host: HTMLElement, onChange: (change: PaperEdi
         if (!paper || key !== shapeKey) { releasePhoto(loaded.canvas); break; }
         const id = nextPhotoId(nextPhoto);
         nextPhoto += 1;
-        const area = freeArea(paper.lockTop);
+        const areas = areasOf(paper);
+        const area = areas ? largestArea(areas) : freeArea(paper.lockTop);
         // '사진 배경'(13위 PR 6)은 첫 사진의 가운데를 잘라 아래 띠 위 칸을 꼭 채운다(그 크기가 배율 1). 다른 모양·둘째부터는 가운데 긴 변 360px.
         let image = loaded.canvas;
         let size = { w: loaded.w, h: loaded.h };
@@ -353,6 +387,10 @@ export function createPaperEditor(host: HTMLElement, onChange: (change: PaperEdi
             size = { w: crop.w, h: crop.h };
             first = crop.place;
           }
+        }
+        if (!first && areas) {
+          const k = fitPhotoScale(size, area);
+          first = { ...photoStartPlace({ w: size.w * k, h: size.h * k }, area, count), k };
         }
         first ??= photoStartPlace(size, area, count);
         store.set(id, { image, w: size.w, h: size.h, first });

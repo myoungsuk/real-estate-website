@@ -16,8 +16,14 @@ import {
   donePartLabel,
   dragPlace,
   emptyHistory,
+  fitPhotoScale,
   freeArea,
+  freeAreas,
   isFirstLayout,
+  largestArea,
+  nextArea,
+  pickArea,
+  pulledBandsMessage,
   nudgePlace,
   paperZone,
   pulledMessage,
@@ -295,4 +301,109 @@ test("매물 안내지 규칙: 사진은 글 부품(명시 글 포함)과 겹치
   assert.equal(lock.error.code, "PAPER_LOCK_OVERLAP");
   assert.match(lock.error.message, /명시사항 표에 닿아/u);
   assert.equal(pulledMessage(["매물 이름"], LISTING_EDIT_RULES.lockName), "명시사항 표 위·종이 안으로만 옮길 수 있어 '매물 이름' 자리를 칸 안으로 당겼습니다.");
+});
+
+// 13위 PR 7b(한 단지 목록지 편집 종이, 사용자 답 2026-11-30 20:57:25 "잠금 띠 둘, 상담 줄 고정"): 잠금 띠 여럿(lockBands)·고정 부품(fixed).
+const BANDS = [
+  { top: 300, bottom: 700, name: "공통 칸·매물 줄" },
+  { top: 1000, bottom: 1350, name: "아래 상담·명시사항 칸" },
+];
+
+test("잠금 띠 여럿: 빈 칸은 띠 사이(띠마다 16px·가장자리 24px), 띠 차례가 섞여도 같고, 띠가 없거나 빈 칸이 없으면 지금처럼 lockTop 위 한 칸", () => {
+  const areas = freeAreas(300, BANDS);
+  assert.deepEqual(areas, [
+    { left: 24, top: 24, right: 1056, bottom: 284 },
+    { left: 24, top: 716, right: 1056, bottom: 984 },
+  ]);
+  assert.deepEqual(freeAreas(300, [...BANDS].reverse()), areas, "띠 차례가 섞여도 같음");
+  assert.deepEqual(freeAreas(LOCK, undefined), [freeArea(LOCK)]);
+  assert.deepEqual(freeAreas(LOCK, []), [freeArea(LOCK)]);
+  assert.deepEqual(freeAreas(LOCK, [{ top: 0, bottom: 1350 }]), [freeArea(LOCK)], "빈 칸이 하나도 없으면 lockTop 위 한 칸");
+  // 마지막 띠가 종이 끝까지 오지 않으면 그 아래도 빈 칸이다.
+  assert.deepEqual(freeAreas(300, [{ top: 300, bottom: 700 }]).at(-1), { left: 24, top: 716, right: 1056, bottom: 1326 });
+});
+
+test("잠금 띠 여럿: 칸 고르기는 부품 가운데가 든(없으면 가까운) 칸, 높이가 들어가는 칸 먼저. 화살표 건너뛰기는 띠 건너편 가장 가까운 칸, 사진 첫 자리는 가장 높은 칸", () => {
+  const areas = freeAreas(300, BANDS);
+  const [head, gap] = areas;
+  assert.equal(pickArea({ y: 100, h: 80 }, areas), head);
+  assert.equal(pickArea({ y: 800, h: 80 }, areas), gap);
+  assert.equal(pickArea({ y: 1100, h: 80 }, areas), gap, "아래 띠 안이면 가까운 빈 칸");
+  assert.equal(pickArea({ y: 40, h: 262 }, areas), gap, "머리 칸(260px)에 들지 않는 높이는 들어가는 칸으로");
+  assert.equal(pickArea({ y: 40, h: 600 }, areas), head, "어느 칸에도 들지 않으면 모든 칸에서 가까운 칸");
+  assert.equal(nextArea({ y: 200, h: 80 }, areas, "down"), gap);
+  assert.equal(nextArea({ y: 750, h: 80 }, areas, "up"), head);
+  assert.equal(nextArea({ y: 750, h: 80 }, areas, "down"), null, "아래에 빈 칸이 없으면 null");
+  assert.equal(nextArea({ y: 750, h: 265 }, areas, "up"), null, "건너편 칸에 높이가 들지 않으면 null");
+  assert.equal(largestArea(areas), gap);
+  assert.equal(fitPhotoScale({ w: 360, h: 200 }, gap), 1, "칸에 들면 그대로");
+  assert.equal(fitPhotoScale({ w: 360, h: 270 }, head), 0.962, "칸보다 높으면 칸에 들게 줄임(소수 셋째 자리 내림)");
+  assert.equal(fitPhotoScale({ w: 360, h: 1000 }, head), PAPER_EDIT_RULES.photoMinRatio, "40% 아래로는 줄이지 않음");
+});
+
+test("잠금 띠 여럿 마지막 검사: 빈 칸 하나 안이어야 하고, 띠에 닿으면 그 띠 이름으로 막음. lockBands가 없거나 비면 지금 검사 그대로", () => {
+  const layout = (parts, lockBands = BANDS) => ({ lockTop: 300, lockBands, parts });
+  const title = part({ id: "title", label: "큰 제목", y: 750, h: 100 });
+  assert.deepEqual(checkPaperLayout(layout([title]), LISTING_EDIT_RULES), { ok: true });
+  assert.deepEqual(checkPaperLayout(layout([{ ...title, y: 100 }]), LISTING_EDIT_RULES), { ok: true });
+  const top = checkPaperLayout(layout([{ ...title, y: 600 }]), LISTING_EDIT_RULES);
+  assert.equal(top.error.code, "PAPER_LOCK_OVERLAP");
+  assert.equal(top.error.message, "'큰 제목' 자리가 공통 칸·매물 줄에 닿아 그림을 만들지 않았습니다. 빈자리로 옮기거나 작게 해 주세요.");
+  assert.match(checkPaperLayout(layout([{ ...title, y: 900 }]), LISTING_EDIT_RULES).error.message, /아래 상담·명시사항 칸에 닿아/u);
+  assert.equal(checkPaperLayout(layout([{ ...title, y: 200 }]), LISTING_EDIT_RULES).error.code, "PAPER_LOCK_OVERLAP", "띠 위 16px 안");
+  assert.equal(checkPaperLayout(layout([{ ...title, y: 690, h: 30 }]), LISTING_EDIT_RULES).error.code, "PAPER_LOCK_OVERLAP", "띠 아래 16px 안");
+  assert.equal(checkPaperLayout(layout([{ ...title, y: 10 }]), LISTING_EDIT_RULES).error.code, "PAPER_OUTSIDE", "종이 밖 검사가 먼저");
+  // 손대지 않은 부품(edited false)은 띠 검사도 건너뛴다.
+  assert.deepEqual(checkPaperLayout(layout([{ ...title, y: 600, edited: false }]), LISTING_EDIT_RULES), { ok: true });
+  // lockBands가 없거나 빈 배열이면 결과가 지금(lockTop 하나)과 같다(홍보 종이·매물 안내지·메모 편집).
+  const cases = [
+    [part({ y: 1015, h: 120 })],
+    [part({ y: 300 })],
+    [part({ y: 10 })],
+    [part({ minPx: 20 })],
+    [part(), { id: "pic1", label: "사진 1", kind: "body", x: 72, y: 300, w: 300, h: 200, k: 1, minPx: null, photo: true }],
+  ];
+  for (const rules of [PAPER_EDIT_RULES, LISTING_EDIT_RULES]) {
+    for (const parts of cases) {
+      const plain = checkPaperLayout({ lockTop: LOCK, parts }, rules);
+      assert.deepEqual(checkPaperLayout({ lockTop: LOCK, lockBands: undefined, parts }, rules), plain);
+      assert.deepEqual(checkPaperLayout({ lockTop: LOCK, lockBands: [], parts }, rules), plain);
+    }
+  }
+});
+
+test("고정 부품(목록지 기준일 줄): 옮긴 글·로고가 덮으면 PAPER_TEXT_COVERED, 사진이 덮어도 막음. 고정 부품이 없는 종이는 그대로", () => {
+  const layout = (parts) => ({ lockTop: 300, lockBands: BANDS, parts });
+  const sub = part({ id: "sub", label: "기준일 줄", kind: "body", x: 72, y: 40, w: 600, h: 30, minPx: 22, fixed: true, disclosure: true, edited: false });
+  const title = part({ id: "title", label: "큰 제목", y: 90, h: 100 });
+  assert.deepEqual(checkPaperLayout(layout([sub, title]), LISTING_EDIT_RULES), { ok: true }, "고정 부품은 22px라도 손대지 않아 글자 하한을 보지 않음");
+  const covered = checkPaperLayout(layout([sub, { ...title, y: 30 }]), LISTING_EDIT_RULES);
+  assert.equal(covered.error.code, "PAPER_TEXT_COVERED");
+  assert.equal(covered.error.partId, "sub");
+  assert.equal(covered.error.message, "'큰 제목' 자리가 '기준일 줄'을 덮어 그림을 만들지 않았습니다. '큰 제목'을 옮겨 주세요.");
+  const logo = part({ id: "logo", label: "로고", decor: true, minPx: null, x: 600, y: 30, w: 200, h: 80 });
+  assert.match(checkPaperLayout(layout([sub, logo]), LISTING_EDIT_RULES).error.message, /^'로고' 자리가 '기준일 줄'을 덮어/u, "꾸밈(로고)도 덮지 못함");
+  assert.deepEqual(checkPaperLayout(layout([sub, { ...logo, edited: false }]), LISTING_EDIT_RULES), { ok: true }, "손대지 않은 로고는 처음 자리 그대로");
+  const photo = { id: "pic1", label: "사진 1", kind: "body", x: 72, y: 30, w: 200, h: 150, k: 1, minPx: null, photo: true };
+  assert.match(checkPaperLayout(layout([sub, photo]), LISTING_EDIT_RULES).error.message, /^사진이 '기준일 줄' 자리를 덮어/u);
+  // 옮긴 글끼리 겹치는 것은 지금처럼 막지 않는다(고정 부품만 봄).
+  assert.deepEqual(checkPaperLayout({ lockTop: LOCK, parts: [part(), part({ id: "fact", label: "면적", y: 320 })] }, LISTING_EDIT_RULES), { ok: true });
+});
+
+test("목록지 부품 표: 모양 5개 모두 기준일 줄(고정·명시 글)·큰 제목, 로고는 흰 목록·코르크판만. 다른 종이에는 고정 부품이 없음. 당김 알림 글", () => {
+  for (const shape of ["list", "chalk", "awning", "cork", "night"]) {
+    const list = shapeParts(`list:${shape}`);
+    assert.deepEqual(list.map((entry) => entry.id), shape === "list" || shape === "cork" ? ["sub", "logo", "title"] : ["sub", "title"], shape);
+    const sub = list.find((entry) => entry.id === "sub");
+    assert.equal(sub.label, "기준일 줄");
+    assert.equal(sub.fixed, true);
+    assert.equal(sub.disclosure, true);
+    assert.equal(list.find((entry) => entry.id === "title").label, "큰 제목");
+    if (shape === "list" || shape === "cork") assert.equal(list.find((entry) => entry.id === "logo").decor, true);
+  }
+  for (const [key, list] of Object.entries(SHAPE_PARTS)) {
+    if (key.startsWith("list:")) continue;
+    assert.ok(list.every((entry) => !entry.fixed), `${key}에는 고정 부품이 없음`);
+  }
+  assert.equal(pulledBandsMessage(["큰 제목", "로고"]), "잠근 칸 사이 빈자리·종이 안으로만 옮길 수 있어 '큰 제목'·'로고' 자리를 칸 안으로 당겼습니다.");
 });

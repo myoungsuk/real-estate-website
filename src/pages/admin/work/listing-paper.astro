@@ -22,6 +22,7 @@ import { LIST_PICK_MAX, LIST_PICK_MIN, LIST_SHAPES, LIST_SHAPE_DEFAULT } from ".
 const sources = listingPaperSources(naverListings, disclosureRules);
 // '문구 고치기' 칸(보드 20번 2판): 새 모양마다 새로 쓴 글, 처음 값은 지금 문구.
 const listingCopy = paperCopyFields("listing", office);
+const listCopy = paperCopyFields("list", office);
 // 브라우저에는 빌드 때 만든 목록을 JSON으로만 넘긴다. 브라우저 묶음이 가격 읽기(naver-listing-filter.mjs)를 끌어오면 공개 /properties/ 묶음까지 바뀌기 때문.
 // "<"는 JSON 이스케이프(\u003c)로 바꿔 글 안의 </script>가 칸을 끊지 못하게 한다.
 // '사진 크게' 모양이 담은 매물의 단지를 찾을 때 쓰는 공개 단지(이름·별칭·공개 승인 사진)만 넘긴다(단지 소개 글 전체는 넘기지 않음).
@@ -123,7 +124,7 @@ const metaOf = (source: (typeof sources)[number]) => {
           <p class="work-help">'기본' 밖의 모양은 위에 가격을 크게, 아래에 명시사항 표를 싣습니다. 표 글씨를 20px보다 작게 하지 않으므로, 자리가 모자라면 만들지 않습니다. 그때는 담은 매물을 줄이거나 '기본'을 고릅니다. '사진 크게'는 담은 매물이 모두 같은 단지일 때만 그 단지 사진을 쓰고, 아니면 건물 그림을 씁니다.</p>
           <PaperCopyFields tool="listing" fields={listingCopy} shape={LISTING_SHAPE_DEFAULT} note="고른 모양에 새로 쓴 글(상담 줄·큰 제목·꼬리표)만 고칩니다. 가격·매물 줄·명시사항 표·사무소 명시사항은 여기서 바꾸지 않습니다. 동 번호·호수·다른 전화번호는 넣을 수 없습니다." />
           </div>
-          {/* 한 단지 목록지 칸(13위 PR 7a). 모양 5개·'추천' 한 줄은 화면 메모리에만. 편집 종이는 7b에서 붙인다. */}
+          {/* 한 단지 목록지 칸(13위 PR 7a). 모양 5개·'추천' 한 줄·고친 문구는 화면 메모리에만. 편집 종이·문구 고치기는 13위 PR 7b. */}
           <div data-lp-mode="list" hidden>
             <p class="work-help">한 줄에 매물 하나씩 싣습니다. 모든 줄에 같은 값은 위 '공통' 칸에 한 번만 싣고, 줄마다 다른 값은 줄 아래 작은 글로 싣습니다. 소재지는 지번이 모두 같으면 공통 칸에 싣고 층은 줄마다 싣습니다. 작은 글은 20px보다 작게 하지 않으므로, 자리가 모자라면 만들지 않습니다.</p>
             <div class="paper-shape-field">
@@ -140,6 +141,7 @@ const metaOf = (source: (typeof sources)[number]) => {
                 <select id="lp-recommend" autocomplete="off" data-lp-recommend><option value="">달지 않음</option></select>
               </div>
             </div>
+            <PaperCopyFields tool="list" fields={listCopy} shape="all" note="머리 제목과 상담 줄의 '상담' 앞 글만 고칩니다. 공통 칸·매물 줄·다시 확인 문장·사무소 명시사항은 여기서 바꾸지 않습니다. 동 번호·호수·다른 전화번호는 넣을 수 없습니다." />
           </div>
           <div class="work-receipt__actions">
             <button class="work-primary-button" type="button" disabled data-lp-make>안내지 그림 만들기</button>
@@ -189,10 +191,10 @@ const metaOf = (source: (typeof sources)[number]) => {
     import disclosureRules from "../../../data/work/ad-disclosure-rules.json";
     import { prepareComparePaper, prepareListingPaper, renderCompareCard, renderListingCard, type CompareSheet, type ListingSheet } from "../../../lib/work-listing-card";
     import { prepareListingShape, renderListingShape, type ListingShape, type ShapeSheet } from "../../../lib/work-listing-shapes";
-    import { renderListShape, type ListShape } from "../../../lib/work-listing-list-card";
+    import { prepareListShape, renderListShape, type ListShape } from "../../../lib/work-listing-list-card";
     import type { PaperPartBox } from "../../../lib/work-paper-compose";
     import { createPaperEditor, type PaperEditChange } from "../../../lib/work-paper-editor";
-    import { LISTING_EDIT_RULES, checkPaperLayout, isFirstLayout, pulledMessage } from "../../../lib/work/paper-layout.mjs";
+    import { LISTING_EDIT_RULES, checkPaperLayout, isFirstLayout, pulledBandsMessage, pulledMessage } from "../../../lib/work/paper-layout.mjs";
     import { createDisclosureFields, disclosureFieldLabel, keepHeight, type DisclosureSource } from "../../../lib/work-disclosure-fields";
     import { todayInKorea } from "../../../lib/work/legal-dates.mjs";
     import { checkPaperCopy } from "../../../lib/work/paper-copy.mjs";
@@ -208,7 +210,7 @@ const metaOf = (source: (typeof sources)[number]) => {
       pickBlockReason,
       shapeComplex,
     } from "../../../lib/work/listing-paper.mjs";
-    import { LIST_PICK_MAX, LIST_PICK_MIN, LIST_SHAPE_DEFAULT, buildListSheet, listFileName, listPickBlockReason } from "../../../lib/work/listing-list.mjs";
+    import { LIST_PICK_MAX, LIST_PICK_MIN, LIST_SHAPE_DEFAULT, buildListSheet, checkListCopy, listDefaultHead, listFileName, listPickBlockReason } from "../../../lib/work/listing-list.mjs";
     import { matchesBlogSourceQuery } from "../../../lib/work/blog-sources.mjs";
     import { INTAKE_KINDS, INTAKE_KIND_DEFAULT } from "../../../lib/work/listing-intake.mjs";
 
@@ -270,6 +272,13 @@ const metaOf = (source: (typeof sources)[number]) => {
         const sheetBox = pick<HTMLElement>("[data-lp-sheet]");
         const editHost = preview.querySelector<HTMLElement>("[data-paper-edit]");
         const lockName = LISTING_EDIT_RULES.lockName;
+        // 편집 종이 잠금 표·안내 글: 목록지(13위 PR 7b)는 잠금 띠가 둘이라 글을 바꾼다(처음 글은 안내지·비교표 것).
+        const editLock = editHost?.querySelector<HTMLElement>("[data-edit-lock]") ?? null;
+        const editHint = editHost?.querySelector<HTMLElement>(".paper-edit__hint") ?? null;
+        const singleLock = editLock?.textContent ?? "";
+        const singleHint = editHint?.textContent ?? "";
+        const LIST_EDIT_LOCK = "🔒 고정 · 매물 줄·아래 칸";
+        const LIST_EDIT_HINT = "종이 위 글을 끌어 옮기고 모서리로 크기를 바꿉니다. 공통 칸·매물 줄과 아래 상담·명시사항 칸은 움직이지 않습니다. 넣은 사진은 그 사이 빈자리에만 두고, 글을 덮으면 그림을 만들지 않습니다.";
 
         const pageData = JSON.parse(root.querySelector("[data-lp-data]")?.textContent ?? "{}") as { checkedAt?: string; sources?: Source[]; complexes?: { slug: string; name: string; aliases: string[]; status: string; image: { src: string; alt: string } }[]; listComplexes?: { slug: string; name: string; aliases: string[]; status: string }[] };
         const shapeInputs = [...root.querySelectorAll<HTMLInputElement>("[data-lp-shape]")];
@@ -321,10 +330,23 @@ const metaOf = (source: (typeof sources)[number]) => {
           ? createPaperEditor(editHost, (change: PaperEditChange) => {
               clearOutputs();
               make.disabled = picked.length === 0;
-              const lead = [change.pulled.length > 0 ? pulledMessage(change.pulled, lockName) : "", change.note ?? ""].filter(Boolean).join(" ");
+              const lead = [change.pulled.length > 0 ? pulledText(change.pulled) : "", change.note ?? ""].filter(Boolean).join(" ");
               setStatus(`${lead ? `${lead} ` : ""}배치를 바꿨습니다. '${make.textContent?.trim() ?? "안내지 그림 만들기"}'를 누르면 바꾼 배치로 그림을 다시 만듭니다.`, "idle");
             })
           : null;
+
+        // 당긴 부품 알림: 목록지는 잠금 띠 사이 빈자리로 당긴다.
+        function pulledText(labels: string[]) {
+          return listMode() ? pulledBandsMessage(labels) : pulledMessage(labels, lockName);
+        }
+        // 목록지 머리 제목 칸의 처음 값 = 1번 매물의 단지 이름 + ' 매물'(그림의 처음 제목과 같음). 손대지 않았으면 칸 글도 바꾸고, 고친 글은 그대로 둔다.
+        function syncListHead() {
+          const input = root!.querySelector<HTMLInputElement>('[data-copy-tool="list"] [data-copy-key="head"]');
+          if (!input) return;
+          const next = picked.length > 0 ? listDefaultHead([picked[0].source], listComplexes) : "";
+          if (input.value === input.defaultValue) input.value = next;
+          input.defaultValue = next;
+        }
 
         function renderList() {
           const needle = query.value;
@@ -462,6 +484,7 @@ const metaOf = (source: (typeof sources)[number]) => {
           } else if (!blockReason(source)) {
             addPicked(source);
           }
+          syncListHead();
           clearImage();
           setStatus("", "idle");
           renderList();
@@ -586,9 +609,14 @@ const metaOf = (source: (typeof sources)[number]) => {
           }
         });
 
-        // 한 단지 목록지 그리기(13위 PR 7a). 편집 종이는 아직 붙이지 않아(7b) 그림을 그대로 보인다.
+        // 한 단지 목록지 그리기(13위 PR 7a). 13위 PR 7b: 고친 문구(checkListCopy)로 글 묶음을 만들고, 편집 종이(열쇠 list:모양)를 먼저 준비해 배치·넣은 사진으로 그린다.
         async function makeList(ready: { title: string; price: string }[]) {
-          const built = buildListSheet(ready, office, pageData.checkedAt ?? null, { complexes: listComplexes, pick: recommend.value || null });
+          const words = checkListCopy(listCopy?.values("all") ?? {}, listDefaultHead(ready, listComplexes), office);
+          if (!words.ok) {
+            setStatus(words.error.message, "error");
+            return;
+          }
+          const built = buildListSheet(ready, office, pageData.checkedAt ?? null, { complexes: listComplexes, pick: recommend.value || null, copy: words.copy });
           if (!built.ok || !built.sheet) {
             setStatus(built.error ?? "그림을 만들 수 없습니다.", "error");
             return;
@@ -597,15 +625,32 @@ const metaOf = (source: (typeof sources)[number]) => {
           const mine = ++token;
           make.disabled = true;
           try {
-            const result = await renderListShape(canvas, chosenListShape(), sheet);
+            const shape = chosenListShape();
+            const alt = `매물 목록: ${sheet.heading} ${sheet.rows.length}건`;
+            let pulled: string[] = [];
+            if (editor) {
+              const paper = await prepareListShape(editor.canvas, shape, sheet);
+              if (mine !== token) return;
+              pulled = editor.load(paper, alt, `list:${shape}`);
+            }
+            const overrides = editor ? editor.overrides() : {};
+            const result = await renderListShape(canvas, shape, sheet, overrides, editor ? editor.photos() : []);
             if (mine !== token) return;
             if (!result.fits) {
               setStatus("명시사항을 20px보다 작게 하지 않으므로 자리가 모자라 만들지 않았습니다. 담은 매물을 줄이거나 다른 모양을 골라 주세요.", "error");
               return;
             }
-            const alt = `매물 목록: ${sheet.heading} ${sheet.rows.length}건`;
-            if (editHost) editHost.hidden = true;
-            image.hidden = false;
+            image.hidden = Boolean(editor);
+            if (editHost) editHost.hidden = !editor;
+            // 고친 배치·넣은 사진은 마지막으로 다시 본다(종이 안·잠금 띠 둘과 겹치지 않음·글자 하한·사진이 글이나 기준일 줄을 덮지 않음).
+            if (editor && !isFirstLayout(overrides)) {
+              const check = checkPaperLayout({ lockTop: result.lockTop, lockBands: result.lockBands, parts: result.parts }, LISTING_EDIT_RULES);
+              if (!check.ok) {
+                preview.hidden = false;
+                setStatus([pulled.length > 0 ? pulledBandsMessage(pulled) : "", check.error.message].filter(Boolean).join(" "), "error");
+                return;
+              }
+            }
             image.src = result.dataUrl;
             image.alt = alt;
             preview.hidden = false;
@@ -618,7 +663,7 @@ const metaOf = (source: (typeof sources)[number]) => {
             printed.alt = alt;
             sheetBox.replaceChildren(printed);
             print.hidden = false;
-            setStatus(`✓ 목록지 그림을 만들었습니다(${sheet.rows.length}건 · 작은 글 ${result.detailPx}px). 보내기 전에 숫자를 한 번 더 확인하고 '그림 저장'이나 '종이로 뽑기(A4)'를 누르세요.`, "success");
+            setStatus(`✓ 목록지 그림을 만들었습니다(${sheet.rows.length}건 · 작은 글 ${result.detailPx}px). 보내기 전에 숫자를 한 번 더 확인하고 '그림 저장'이나 '종이로 뽑기(A4)'를 누르세요.${pulled.length > 0 ? ` ${pulledBandsMessage(pulled)}` : ""}`, "success");
           } catch {
             if (mine === token) setStatus("그림을 만들지 못했습니다. 다시 눌러 주세요.", "error");
           } finally {
@@ -632,6 +677,8 @@ const metaOf = (source: (typeof sources)[number]) => {
           for (const input of kindInputs) input.checked = input.value === paperKind;
           for (const box of root!.querySelectorAll<HTMLElement>("[data-lp-help]")) box.hidden = box.dataset.lpHelp !== paperKind;
           for (const box of root!.querySelectorAll<HTMLElement>("[data-lp-mode]")) box.hidden = box.dataset.lpMode !== paperKind;
+          if (editLock) editLock.textContent = paperKind === "list" ? LIST_EDIT_LOCK : singleLock;
+          if (editHint) editHint.textContent = paperKind === "list" ? LIST_EDIT_HINT : singleHint;
         }
         for (const input of kindInputs) {
           input.addEventListener("change", () => {
@@ -643,6 +690,7 @@ const metaOf = (source: (typeof sources)[number]) => {
             for (const entry of picked) entry.box.remove();
             picked = [];
             touched = false;
+            syncListHead();
             showPaperKind(input.value);
             clearImage();
             setStatus("", "idle");
@@ -668,6 +716,11 @@ const metaOf = (source: (typeof sources)[number]) => {
           clearImage();
           setStatus("", "idle");
         }, chosenShape);
+        // 목록지 '문구 고치기'(13위 PR 7b): 칸 묶음은 하나("all")이고, 글을 고치면 만든 그림을 버린다.
+        const listCopy = bindCopyFields(root, "list", () => {
+          clearImage();
+          setStatus("", "idle");
+        }, () => "all");
         // 모양을 바꾸면 그림이 있을 때만 같은 값으로 다시 그린다. 고른 모양은 화면 메모리(라디오)에만 있다.
         for (const input of shapeInputs) {
           input.addEventListener("change", () => {
@@ -686,6 +739,8 @@ const metaOf = (source: (typeof sources)[number]) => {
           listingCopy?.resetAll();
           for (const entry of picked) entry.box.remove();
           picked = [];
+          syncListHead();
+          listCopy?.resetAll();
           touched = false;
           editor?.clear();
           query.value = "";

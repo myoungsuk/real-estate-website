@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { officeLines } from "../src/lib/work/ad-disclosure.mjs";
 import { LISTING_PICK_MAX, checkListingInputs, listingPaperSources, pickBlockReason } from "../src/lib/work/listing-paper.mjs";
+import { paperCopyFields } from "../src/lib/work/paper-copy.mjs";
 import {
   LIST_PICK_MAX,
   LIST_PICK_MIN,
@@ -13,7 +14,9 @@ import {
   LIST_SHAPES,
   LIST_SHAPE_DEFAULT,
   buildListSheet,
+  checkListCopy,
   listComplexKey,
+  listDefaultHead,
   listFileName,
   listPickBlockReason,
   splitLocationFloor,
@@ -200,4 +203,47 @@ test("만들기 막기: 1건·5건·섞인 매물·사무소 정보 빈 칸", ()
 
 test("파일 이름에는 날짜만", () => {
   assert.equal(listFileName("2026-11-30"), "listing-list-20261130.png");
+});
+
+// 13위 PR 7b '문구 고치기'(사용자 답 2026-11-30 20:42:51 "7b에 편집 종이와 함께"·20:57:25 "'상담' 앞 글").
+test("문구 고치기 칸: 목록지는 칸 묶음 하나에 머리 제목(14자, 처음 값은 화면이 채움)·'상담' 앞 글(6자, 처음 '상담', 비울 수 있음)", () => {
+  const fields = paperCopyFields("list", office);
+  assert.deepEqual(Object.keys(fields), ["all"]);
+  assert.deepEqual(fields.all.map(({ key, label, max, value, optional }) => ({ key, label, max, value, optional })), [
+    { key: "head", label: "머리 제목", max: 14, value: "", optional: false },
+    { key: "call", label: "'상담' 앞 글", max: 6, value: "상담", optional: true },
+  ]);
+  assert.equal(listDefaultHead(fourItems(), complexes), "가상단지 매물");
+  assert.equal(listDefaultHead([itemOf("9900000020")], complexes), "리더스시티 5블록 매물", "공개 단지는 단지 이름");
+});
+
+test("문구 고치기 검사: 손대지 않은 처음 제목은 보지 않고, 고친 제목은 비울 수 없고 14자·동 번호·다른 전화번호를 막음. '상담' 앞 글은 6자, 비우면 빈 글", () => {
+  const head = "가상단지 매물";
+  assert.deepEqual(checkListCopy({}, head, office), { ok: true, copy: { head, call: "상담" } });
+  assert.deepEqual(checkListCopy(null, head, office), { ok: true, copy: { head, call: "상담" } });
+  // 처음 제목이 14자를 넘어도(긴 단지 이름) 손대지 않았으면 7a처럼 그대로 쓴다.
+  const long = "아주아주긴가상단지이름2차아파트 매물";
+  assert.deepEqual(checkListCopy({ head: ` ${long} ` }, long, office), { ok: true, copy: { head: long, call: "상담" } });
+  assert.deepEqual(checkListCopy({ head: " 가상 급매  모음 ", call: " 문의 " }, head, office), { ok: true, copy: { head: "가상 급매 모음", call: "문의" } });
+  assert.deepEqual(checkListCopy({ head, call: "" }, head, office), { ok: true, copy: { head, call: "" } });
+  const fail = (values) => checkListCopy(values, head, office).error;
+  assert.deepEqual(fail({ head: "" }), { key: "head", message: "'머리 제목': 비울 수 없습니다. 지금 문구로 돌리려면 '처음 문구로'를 누르세요." });
+  assert.deepEqual(fail({ head: "가".repeat(15) }), { key: "head", message: "'머리 제목': 14자까지 넣을 수 있습니다." });
+  assert.deepEqual(fail({ head: "101동 급매" }), { key: "head", message: "'머리 제목': 동 번호·호수는 넣지 않습니다." });
+  assert.deepEqual(fail({ head: "010-1111-2222" }), { key: "head", message: "'머리 제목': 사무소 번호가 아닌 전화번호는 넣지 않습니다." });
+  assert.deepEqual(fail({ call: "전화상담문의" + "요" }), { key: "call", message: "''상담' 앞 글': 6자까지 넣을 수 있습니다." });
+  assert.equal(fail({ call: "1203호" }).key, "call");
+});
+
+test("글 묶음 문구: 고친 머리 제목·'상담' 앞 글을 그대로 싣고, 없으면 7a와 같은 처음 글", () => {
+  const items = fourItems();
+  const plain = buildListSheet(items, office, "2026-11-20", { complexes });
+  assert.equal(plain.sheet.heading, "가상단지 매물");
+  assert.equal(plain.sheet.callLabel, "상담");
+  const edited = buildListSheet(items, office, "2026-11-20", { complexes, copy: { head: "가상 급매 모음", call: "" } });
+  assert.equal(edited.sheet.heading, "가상 급매 모음");
+  assert.equal(edited.sheet.callLabel, "", "비우면 번호만");
+  const { heading: _h, callLabel: _c, ...restPlain } = plain.sheet;
+  const { heading: _h2, callLabel: _c2, ...restEdited } = edited.sheet;
+  assert.deepEqual(restEdited, restPlain, "머리 제목·'상담' 앞 글 밖은 그대로");
 });

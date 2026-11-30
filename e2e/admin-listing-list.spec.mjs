@@ -94,20 +94,21 @@ test("한 단지 목록지 1280px: 같은 단지 4건까지(5건째·다른 단�
 
   await make.click();
   await expect(status).toHaveText(/^✓ 목록지 그림을 만들었습니다\(4건 · 작은 글 2[0-2]px\)/u);
-  await expect(image).toBeVisible();
+  // 13위 PR 7b부터 1280px에서는 그림 칸 대신 편집 종이가 보이고, 감춘 그림 칸에도 같은 그림·대체 글이 있다.
+  await expect(page.locator("[data-paper-edit]"), "편집 종이(7b)").toBeVisible();
+  await expect(image).toBeHidden();
   await expect(image).toHaveAttribute("alt", /^매물 목록: .+ 매물 4건$/u);
   await expect(download).toHaveAttribute("download", "listing-list-20261120.png");
   const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
   expect(file.suggestedFilename(), "파일 이름에는 날짜만").toBe("listing-list-20261120.png");
   expect(pngSize(readFileSync(await file.path()))).toEqual({ width: 1080, height: 1350, signature: "PNG" });
-  await expect(page.locator("[data-paper-edit]"), "편집 종이는 목록지에 아직 없음(7b)").toBeHidden();
 
   // 그림이 있을 때 모양을 바꾸면 다시 그린다. 자리가 모자라면 그림 없이 까닭을 알린다(20px 아래로 줄이지 않음).
   for (const label of LIST_SHAPE_LABELS.slice(1)) {
     const before = await image.getAttribute("src");
     await shape(label).check();
     await expect(status, label).toHaveText(/^✓ 목록지 그림을 만들었습니다|20px보다 작게 하지 않으므로/u);
-    if (await image.isVisible()) {
+    if (await download.isVisible()) {
       await expect.poll(() => image.getAttribute("src"), label).not.toBe(before);
       const src = await image.getAttribute("src");
       expect(pngSize(Buffer.from(src.split(",")[1], "base64")), label).toEqual({ width: 1080, height: 1350, signature: "PNG" });

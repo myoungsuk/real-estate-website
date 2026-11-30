@@ -1,6 +1,8 @@
 // 종이 만들기 '문구 고치기'(보드 20번 2판, 2026-11-24 사용자 답 "문구도 수정할 수 있게 하면 안되나?").
 // 모양마다 새로 쓴 글(제목·한 줄 글·도장 글·꼬리표·명함 뒷면 제목 등)만 고칠 수 있다. 처음 값은 지금 문구이고, 글은 화면 칸에만 있다(저장·서버 전송·URL·브라우저 저장소 없음).
 // 고치지 않는 것: 사무소 명시사항 5항목, 공동주택 13항목, 단지 이름·면적·가격(이미 입력 칸이 있음), 가격을 켰을 때의 보호 문장, 매물 자료에서 만드는 제목·확인 줄.
+// 예외: 한 단지 목록지(tool "list", 13위 PR 7b, 사용자 답 2026-11-30 20:42:51 "7b에 편집 종이와 함께"·20:57:25 "'상담' 앞 글")는 머리 제목('(단지 이름) 매물')과 '상담' 앞 글을 고친다.
+// 목록지 머리 제목의 처음 값은 담은 매물로 정하므로 칸 목록의 value는 비어 있고, 검사는 listing-list.mjs checkListCopy()가 한다(손대지 않은 처음 제목은 7a와 같이 검사하지 않음).
 // 검사(그리기 전, 걸리면 그림을 만들지 않고 까닭 한 줄):
 // - 모든 칸: 동 번호·호수, 사무소 번호가 아닌 전화번호. 거래 완료 알림은 날짜 모양(findDateText)과 층도 막는다.
 // - 칸마다 글자 수 한도(그 자리에 들어가는 만큼). 한도 안이어도 그림에 다 들지 않으면 그리는 쪽이 막는다(잘린 그림을 내지 않음).
@@ -15,6 +17,9 @@ import { cleanSingleLine } from "./work-format.mjs";
 // hint: 칸 아래 'n자까지' 뒤에 붙이는 안내(없으면 빈 글자). 한도 안이어도 폭 검사에 걸릴 수 있는 칸만 쓴다.
 /** @returns {PaperCopyField} */
 const field = (key, label, max, value, optional = false, hint = "") => Object.freeze({ key, label, max, value: String(value ?? ""), optional, hint });
+// 한 단지 목록지 문구 고치기(13위 PR 7b): 머리 제목 한도와 '상담' 앞 글 처음 값.
+export const LIST_COPY_HEAD_MAX = 14;
+export const LIST_COPY_CALL = "상담";
 export const CARD_AREA_FIT_HINT = "한글만 쓰면 30자쯤에서 명함 폭을 넘어 인쇄를 막습니다";
 const stampFields = () => [field("stamp1", "도장 글(위)", 3, STAMP_TEXT[0]), field("stamp2", "도장 글(아래)", 3, STAMP_TEXT[1], true)];
 
@@ -45,6 +50,9 @@ export function paperCopyFields(tool, office) {
       night: [field("line", "맨 위 작은 글", 16, LISTING_SHAPE_COPY.night, true), field("tag", "노란 꼬리표", 14, weekdayCloseTag(office?.hours) ?? "", true)],
       photo: [],
     };
+  }
+  if (tool === "list") {
+    return { all: [field("head", "머리 제목", LIST_COPY_HEAD_MAX, "", false, "처음 값은 1번 매물의 단지 이름 + ' 매물'"), field("call", "'상담' 앞 글", 6, LIST_COPY_CALL, true)] };
   }
   if (tool === "intro") {
     return {
