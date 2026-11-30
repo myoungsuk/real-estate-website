@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   DONE_PARTS,
+  LISTING_EDIT_RULES,
   PAPER_EDIT_RULES,
   PAPER_ZONE_NAMES,
   SHAPE_PARTS,
@@ -180,7 +181,7 @@ test("알림 글", () => {
 });
 
 test("편집 부품은 서버 요청·저장·주소·브라우저 저장소를 쓰지 않는다", async () => {
-  for (const file of ["src/lib/work/paper-layout.mjs", "src/lib/work-paper-editor.ts", "src/lib/work-done-card.ts", "src/lib/work-paper-compose.ts", "src/components/admin/PaperEditSheet.astro"]) {
+  for (const file of ["src/lib/work/paper-layout.mjs", "src/lib/work-paper-editor.ts", "src/lib/work-done-card.ts", "src/lib/work-paper-compose.ts", "src/components/admin/PaperEditSheet.astro", "src/lib/work-listing-card.ts", "src/lib/work-listing-shapes.ts"]) {
     const source = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /\bfetch\(|localStorage|sessionStorage|indexedDB|history\.(push|replace)State|location\.(href|search|hash)\s*=|sendBeacon|XMLHttpRequest/u, file);
   }
@@ -254,4 +255,44 @@ test("마지막 검사: 고친 부품이 자기 색 칸 밖이면 PAPER_ZONE, �
   assert.equal(outside.error.code, "PAPER_OUTSIDE");
   // edited가 없는 옛 부품('기본' 모양)은 전처럼 모두 본다.
   assert.equal(checkPaperLayout({ lockTop: LOCK, parts: [part({ x: 700, w: 400 })] }).error.code, "PAPER_OUTSIDE");
+});
+
+// ── 13위 PR 5: 매물 안내지 편집(결정 4 "매물 안내지는 막습니다") ──
+test("매물 안내지: 모양마다 부품 목록, 명시 항목이 든 부품은 disclosure, 로고는 꾸밈(decor)", () => {
+  const ids = (key) => shapeParts(key).map((item) => item.id);
+  assert.deepEqual(ids("listing:basic"), ["logo", "title", "chip", "name", "price", "boxes", "summary"]);
+  assert.deepEqual(ids("listing:compare"), ["logo", "title", "heading"]);
+  assert.deepEqual(ids("listing:white"), ["logo", "heading", "entry1", "entry2", "entry3", "call"]);
+  for (const key of ["listing:green", "listing:night", "listing:photo"]) assert.deepEqual(ids(key), ["heading", "entry1", "entry2", "entry3", "call"], key);
+  const flags = (key) => Object.fromEntries(shapeParts(key).filter((item) => item.disclosure || item.decor).map((item) => [item.id, item.disclosure ? "disclosure" : "decor"]));
+  assert.deepEqual(flags("listing:basic"), { logo: "decor", price: "disclosure", boxes: "disclosure" });
+  assert.deepEqual(flags("listing:compare"), { logo: "decor" });
+  assert.deepEqual(flags("listing:white"), { logo: "decor", entry1: "disclosure", entry2: "disclosure", entry3: "disclosure" });
+  assert.deepEqual(flags("listing:night"), { entry1: "disclosure", entry2: "disclosure", entry3: "disclosure" });
+  assert.equal(shapeParts("listing:photo")[0].zone, "photo", "사진 크게 제목은 큰 사진 칸 안에서만");
+});
+
+test("매물 안내지 규칙: 사진은 글 부품(명시 글 포함)과 겹치면 막고 로고·꾸밈과는 겹쳐도 된다, 잠금 이름은 '명시사항 표'", () => {
+  assert.equal(LISTING_EDIT_RULES.photoOverText, false);
+  assert.equal(LISTING_EDIT_RULES.lockName, "명시사항 표");
+  assert.equal(PAPER_EDIT_RULES.photoOverText, true, "거래 완료 알림은 그대로");
+  assert.equal(PAPER_EDIT_RULES.lockName, "사무소 명시사항 띠");
+  assert.ok(Object.isFrozen(LISTING_EDIT_RULES));
+  for (const key of Object.keys(PAPER_EDIT_RULES)) if (!["photoOverText", "lockName"].includes(key)) assert.deepEqual(LISTING_EDIT_RULES[key], PAPER_EDIT_RULES[key], key);
+
+  const photo = { id: "pic1", label: "사진 1", kind: "body", x: 72, y: 300, w: 300, h: 200, k: 1, minPx: null, photo: true };
+  const text = part({ id: "summary", label: "소개 한 줄", kind: "body", minPx: 30 });
+  const covered = checkPaperLayout({ lockTop: LOCK, parts: [text, photo] }, LISTING_EDIT_RULES);
+  assert.equal(covered.error.code, "PAPER_TEXT_COVERED");
+  assert.match(covered.error.message, /^사진이 '소개 한 줄' 자리를 덮어 그림을 만들지 않았습니다\./u);
+  assert.equal(checkPaperLayout({ lockTop: LOCK, parts: [part({ disclosure: true }), photo] }, LISTING_EDIT_RULES).error.code, "PAPER_TEXT_COVERED");
+  const logo = part({ id: "logo", label: "로고", decor: true, minPx: null });
+  assert.deepEqual(checkPaperLayout({ lockTop: LOCK, parts: [logo, photo] }, LISTING_EDIT_RULES), { ok: true });
+  // 겹치지 않으면 글과 함께 있어도 된다.
+  assert.deepEqual(checkPaperLayout({ lockTop: LOCK, parts: [text, { ...photo, y: 600 }] }, LISTING_EDIT_RULES), { ok: true });
+
+  const lock = checkPaperLayout({ lockTop: LOCK, parts: [part({ y: 1015, h: 120 })] }, LISTING_EDIT_RULES);
+  assert.equal(lock.error.code, "PAPER_LOCK_OVERLAP");
+  assert.match(lock.error.message, /명시사항 표에 닿아/u);
+  assert.equal(pulledMessage(["매물 이름"], LISTING_EDIT_RULES.lockName), "명시사항 표 위·종이 안으로만 옮길 수 있어 '매물 이름' 자리를 칸 안으로 당겼습니다.");
 });

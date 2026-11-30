@@ -1,6 +1,7 @@
 ---
 // 홍보 종이 편집 칸(대조표 13위 PR 2·3): 그림과 같은 함수로 그린 canvas 위에 부품 손잡이를 얹는다(src/lib/work-paper-editor.ts가 채움).
 // 거래 완료·대표 소개 두 칸이 같이 쓴다. 배치는 화면 메모리에만 두고 서버 요청·저장·주소·브라우저 저장소에 넣지 않는다.
+// 13위 PR 5: 매물 안내지도 쓴다(잠금 표 글·안내 글만 다름, lock·hint).
 // 13위 PR 4: 사진 넣기(파일 고르기·PC 붙여넣기, 종이 한 장 3장)·사진 빼기·얼굴·번호판 가리기(손님 카드 '얼굴 가려서 내보내기'와 같은 창 .ph-mask). 사진도 화면 메모리에만 둔다.
 import { PAPER_PHOTO_NOTICE, PAPER_PHOTO_RULES, photoCountText } from "../../lib/work/paper-photo.mjs";
 
@@ -9,8 +10,11 @@ interface Props {
   what?: string;
   // 한 화면에 편집 칸이 둘이라 창 제목 id를 나눈다.
   name?: string;
+  // 잠금 칸 표(종이 위 글)와 안내 글 끝 문장. 매물 안내지는 명시사항 표부터 아래를 잠근다.
+  lock?: string;
+  hint?: string;
 }
-const { what = "글", name = "done" } = Astro.props;
+const { what = "글", name = "done", lock = "🔒 고정 · 사무소 명시사항", hint = "맨 아래 사무소 명시사항 칸은 움직이지 않습니다." } = Astro.props;
 const maskTitle = `paper-mask-title-${name}`;
 ---
 <div class="paper-edit" data-paper-edit hidden>
@@ -18,7 +22,7 @@ const maskTitle = `paper-mask-title-${name}`;
     <button class="work-secondary-button" type="button" data-edit-act="undo" aria-keyshortcuts="Control+Z" disabled>되돌리기</button>
     <button class="work-secondary-button" type="button" data-edit-act="redo" aria-keyshortcuts="Control+Shift+Z Control+Y" disabled>다시</button>
     <button class="work-secondary-button" type="button" data-edit-act="reset" disabled>처음 배치로</button>
-    <p class="paper-edit__hint">종이 위 {what}을 끌어 옮기고 모서리로 크기를 바꿉니다. 맨 아래 사무소 명시사항 칸은 움직이지 않습니다.</p>
+    <p class="paper-edit__hint">종이 위 {what}을 끌어 옮기고 모서리로 크기를 바꿉니다. {hint}</p>
   </div>
   <div class="paper-edit__bar paper-edit__photos" role="group" aria-label="넣은 사진">
     <button class="work-secondary-button" type="button" data-edit-photo-add>＋ 사진 넣기</button>
@@ -31,7 +35,7 @@ const maskTitle = `paper-mask-title-${name}`;
   <div class="paper-edit__paper" data-edit-paper>
     <canvas role="img" data-edit-canvas></canvas>
     <div class="paper-edit__guide" aria-hidden="true" data-edit-guide></div>
-    <span class="paper-edit__lock" aria-hidden="true" data-edit-lock>🔒 고정 · 사무소 명시사항</span>
+    <span class="paper-edit__lock" aria-hidden="true" data-edit-lock>{lock}</span>
     <div class="paper-edit__parts" data-edit-parts></div>
   </div>
   <p class="paper-edit__sel" aria-live="polite" data-edit-sel></p>

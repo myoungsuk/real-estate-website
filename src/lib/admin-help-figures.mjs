@@ -333,7 +333,7 @@ export const ADMIN_HELP_FIGURES = Object.freeze({
   "listing-paper": {
     section: "work-listing-paper",
     route: "/admin/work/listing-paper/",
-    sources: ["src/pages/admin/work/listing-paper.astro", "src/lib/work-listing-card.ts", "src/lib/work-disclosure-fields.ts", "src/lib/work/listing-paper.mjs"],
+    sources: ["src/pages/admin/work/listing-paper.astro", "src/lib/work-listing-card.ts", "src/lib/work-disclosure-fields.ts", "src/lib/work/listing-paper.mjs", "src/components/admin/PaperEditSheet.astro", "src/lib/work-paper-editor.ts"],
     title: "매물 안내지 만들기",
     note: "그림 속 매물은 그날 공개 매물이고, 소재지·관리비 같은 넣은 값은 예시입니다.",
     phone: [
@@ -349,8 +349,8 @@ export const ADMIN_HELP_FIGURES = Object.freeze({
       },
       {
         shot: "listing-phone-3-image",
-        alt: "만든 안내지 그림과 '그림 저장' 단추.",
-        pins: ["'안내지 그림 만들기'를 눌러 만든 그림을 봅니다.", "'그림 저장'으로 내려받습니다."],
+        alt: "'안내지 그림 만들기'로 만든 안내지 그림이 편집 종이로 보인다. 그 아래 '🔒 고정 · 명시사항 표' 줄이 있다.",
+        pins: ["명시사항 표 위의 글(예: 매물 이름)은 끌어 옮기거나 모서리로 크기를 바꿀 수 있습니다. 바꾸면 그림 만들기를 다시 누릅니다.", "명시사항 표부터 아래 칸은 움직이지 않습니다. 다 되면 '그림 저장'으로 내려받습니다."],
       },
     ],
     wide: [
@@ -366,8 +366,8 @@ export const ADMIN_HELP_FIGURES = Object.freeze({
       },
       {
         shot: "listing-wide-3-image",
-        alt: "만든 안내지 그림과 '그림 저장' 단추.",
-        pins: ["'안내지 그림 만들기'를 눌러 만든 그림을 봅니다.", "'그림 저장'으로 내려받습니다."],
+        alt: "'안내지 그림 만들기'로 만든 안내지 그림이 편집 종이로 보인다. 그 아래 '🔒 고정 · 명시사항 표' 줄이 있다.",
+        pins: ["명시사항 표 위의 글(예: 매물 이름)은 끌어 옮기거나 모서리로 크기를 바꿀 수 있습니다. 바꾸면 그림 만들기를 다시 누릅니다.", "명시사항 표부터 아래 칸은 움직이지 않습니다. 다 되면 '그림 저장'으로 내려받습니다."],
       },
     ],
   },
