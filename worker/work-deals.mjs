@@ -1,6 +1,7 @@
 // 업무 도구 단계 2 PR-B1: 거래·참여자 API(설계서 8.2·8.7·8.8·10.2절). 모든 SQL은 준비된 문장(고정 문자열 + bind)만 쓴다.
 // 일정(다시 계산·직접 추가·.ics)은 PR-B2에서 더한다. 거래에 붙은 파일(계약서 사본, 단계 4 K-a)은 거래를 지울 때 함께 휴지통으로 옮긴다.
 // WORK_FILES 바인딩이 없으면 파일 행이 있는 거래 삭제는 409 FILES_REQUIRE_STORAGE로 막는다(R2를 지울 수 없어 7일 만료가 멈추지 않게, 손님 삭제와 같음).
+// 함께 지우는 거래 메모의 사진(0011, files.note_id)도 같은 휴지통 묶음으로 옮기고, 바인딩 확인에도 센다.
 import { WorkApiError, hasR2 } from "./work-security.mjs";
 import { auditStatement, loadThenAudit, runBatch } from "./work-audit.mjs";
 import {
@@ -49,6 +50,8 @@ const DEAL_LIST_BASE =
 const W = Object.freeze({
   dealCustomerNotes: "deal_id = ? AND customer_id IS NOT NULL",
   dealOnlyNotes: "deal_id = ? AND customer_id IS NULL",
+  // 메모 사진(0011): 함께 지울 거래 메모(dealOnlyNotes)의 사진. 메모 지우기 바로 앞에 둔다(files.note_id는 외래 키가 없어 빠뜨리면 주인 없는 사진이 남음).
+  dealOnlyNotePhotos: "note_id IN (SELECT id FROM notes WHERE deal_id = ? AND customer_id IS NULL)",
   byDeal: "deal_id = ?",
   deal: "id = ?",
 });
@@ -93,10 +96,10 @@ const SQL = Object.freeze({
   dealNotes:
     "SELECT id, customer_id, deal_id, body, source, file_id, version, created_at, updated_at FROM notes WHERE deal_id = ? ORDER BY created_at DESC, id DESC LIMIT 50",
   dealFiles: "SELECT id, kind, mime_type, byte_size, caption, customer_id, created_at FROM files WHERE deal_id = ? ORDER BY created_at DESC, id DESC",
-  dealFileCount: "SELECT count(*) AS n FROM files WHERE deal_id = ?",
+  dealFileCount: "SELECT count(*) AS n FROM files WHERE deal_id = ? OR " + W.dealOnlyNotePhotos,
   // 거래 삭제 batch 첫 문장: 거래가 없거나 제목이 바뀌었거나, R2 바인딩이 없는데(? 셋째가 0) 파일 행이 있으면 전체를 되돌린다.
   dealDeleteGuard:
-    "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM deals WHERE id = ? AND title = ?) OR (? = 0 AND EXISTS (SELECT 1 FROM files WHERE deal_id = ?))"
+    "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM deals WHERE id = ? AND title = ?) OR (? = 0 AND EXISTS (SELECT 1 FROM files WHERE deal_id = ? OR " + W.dealOnlyNotePhotos + "))"
     + " THEN json('guard') ELSE 1 END AS ok",
   // 감사 기록은 지우기 전에 남기고, 손님 메모로 남길 메모 수(notes_kept)를 batch 안에서 센다.
   dealDeleteAudit:
@@ -105,6 +108,7 @@ const SQL = Object.freeze({
     + " FROM (SELECT count(*) AS kept FROM notes WHERE deal_id = ? AND customer_id IS NOT NULL)",
   // 손님이 붙은 거래 메모는 거래 연결만 끊어 손님 메모로 남기고, 손님 연결 없는 거래 메모는 함께 지운다(8.7절, 손님 삭제와 같은 규칙).
   dealCustomerNotesDetach: "UPDATE notes SET deal_id = NULL WHERE " + W.dealCustomerNotes,
+  dealOnlyNotePhotosDelete: "DELETE FROM files WHERE " + W.dealOnlyNotePhotos,
   dealOnlyNotesDelete: "DELETE FROM notes WHERE " + W.dealOnlyNotes,
   dealEventsDelete: "DELETE FROM deal_events WHERE " + W.byDeal,
   dealPartiesDelete: "DELETE FROM deal_parties WHERE " + W.byDeal,
@@ -118,6 +122,7 @@ const SQL = Object.freeze({
   dealDelete: "DELETE FROM deals WHERE " + W.deal,
   // 휴지통 복사 문장(0007). 각 지우기·끊기 문장 바로 앞에 같은 WHERE로 둔다. 첫 ?는 묶음 id.
   trashDealCustomerNotes: trashLinksSql("note_deal", W.dealCustomerNotes),
+  trashDealOnlyNotePhotos: trashRowsSql("files", W.dealOnlyNotePhotos),
   trashDealOnlyNotes: trashRowsSql("notes", W.dealOnlyNotes),
   trashDealEvents: trashRowsSql("deal_events", W.byDeal),
   trashDealParties: trashRowsSql("deal_parties", W.byDeal),
@@ -310,7 +315,7 @@ async function assertDealDeletable(db, id, confirmTitle, hasStorage) {
   const row = await loadDeal(db, id);
   if (!row) throw notFound();
   if (confirmTitle !== row.title) throw new WorkApiError("CONFIRMATION_MISMATCH", "확인 제목이 거래 제목과 다릅니다.", 400);
-  if (!hasStorage && await count(db, SQL.dealFileCount, id) > 0) {
+  if (!hasStorage && await count(db, SQL.dealFileCount, id, id) > 0) {
     throw new WorkApiError("FILES_REQUIRE_STORAGE", "연결된 파일이 있어 파일 저장소가 연결된 뒤에 지울 수 있습니다.", 409);
   }
 }
@@ -325,11 +330,13 @@ async function deleteDeal(ctx, id) {
   const b = trash.batchId;
   const prepare = (sql) => ctx.db.prepare(sql);
   const batch = namedStatements([
-    ["guard", prepare(SQL.dealDeleteGuard).bind(id, confirmTitle, hasStorage ? 1 : 0, id)],
+    ["guard", prepare(SQL.dealDeleteGuard).bind(id, confirmTitle, hasStorage ? 1 : 0, id, id)],
     ["audit", prepare(SQL.dealDeleteAudit).bind(at, ctx.actor.email.toLowerCase(), id, ctx.requestId, id)],
     ["trashBatch", trash.statement],
     ["trashDealCustomerNotes", prepare(SQL.trashDealCustomerNotes).bind(b, id)],
     ["dealCustomerNotesDetach", prepare(SQL.dealCustomerNotesDetach).bind(id)],
+    ["trashDealOnlyNotePhotos", prepare(SQL.trashDealOnlyNotePhotos).bind(b, id)],
+    ["dealOnlyNotePhotosDelete", prepare(SQL.dealOnlyNotePhotosDelete).bind(id)],
     ["trashDealOnlyNotes", prepare(SQL.trashDealOnlyNotes).bind(b, id)],
     ["dealOnlyNotesDelete", prepare(SQL.dealOnlyNotesDelete).bind(id)],
     ["trashDealEvents", prepare(SQL.trashDealEvents).bind(b, id)],
@@ -355,7 +362,7 @@ async function deleteDeal(ctx, id) {
   const n = (name) => batch.changes(results, name);
   return {
     data: {
-      deleted: { deals: 1, events: n("dealEventsDelete"), notes: n("dealOnlyNotesDelete"), files: n("dealFilesDelete"), tasks: n("dealTasksDelete") },
+      deleted: { deals: 1, events: n("dealEventsDelete"), notes: n("dealOnlyNotesDelete"), files: n("dealFilesDelete") + n("dealOnlyNotePhotosDelete"), tasks: n("dealTasksDelete") },
       kept: { notes: n("dealCustomerNotesDetach"), ledger: n("dealLedgerDetach") },
       trash: trash.trash,
     },

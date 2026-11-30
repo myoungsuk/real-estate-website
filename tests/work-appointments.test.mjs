@@ -11,7 +11,7 @@ import { appointmentOccurrences, seriesEndBefore } from "../src/lib/work/appoint
 import { APPOINTMENT_SKIP_MAX, CALENDAR_ITEM_LIMIT, CALENDAR_ROW_LIMIT, appointmentCutoffDate } from "../worker/work-appointments.mjs";
 import { runAppointmentExpire, runRealpriceCron } from "../worker/work-scheduled.mjs";
 import { trashBatchFor } from "../worker/work-trash.mjs";
-import { NOW, OWNER, allMigrationSql, createD1, expectedTrash, freshDb, migrationFiles, nextUuid, rows, work, workEnv } from "./work-test-kit.mjs";
+import { NOW, OWNER, allMigrationSql, applyMigrationsAfter, createD1, expectedTrash, freshDb, migrationFiles, nextUuid, rows, work, workEnv } from "./work-test-kit.mjs";
 
 const STAMP = new Date(NOW).toISOString();
 const DAY = 24 * 60 * 60 * 1000;
@@ -382,8 +382,8 @@ test("0009: 0008 위에 appointments 표만 더하고 trash_rows를 옮긴다. �
   assert.deepEqual(rows(database, "PRAGMA foreign_key_check"), []);
   assert.equal(rows(database, "PRAGMA integrity_check")[0].integrity_check, "ok");
 
-  // 지금 코드는 그 뒤 구조 번호(0010 ~)를 기대하므로 뒤 마이그레이션도 넣은 뒤 되살린다(0010도 묶음 번호를 함께 옮김).
-  for (const sql of allMigrationSql.slice(9)) database.exec(sql);
+  // 지금 코드의 구조 번호까지 올린 뒤(0010·0011이 번호를 옮김) 되살린다.
+  applyMigrationsAfter(database, "0009_appointments.sql");
   const restored = await restore(workEnv(db), trash.batchId);
   assert.equal(restored.status, 200, JSON.stringify(restored.json));
   assert.deepEqual([restored.json.data.restored.tasks, restored.json.data.remaining, "appointments" in restored.json.data.restored], [1, 0, false]);

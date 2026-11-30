@@ -161,36 +161,274 @@ export function parseConfirmation(body, key) {
 }
 
 // 메모: 본문은 주민번호 형태를 가린 뒤 1 ~ 20,000자. 손님·거래 연결은 선택(둘 다 없으면 메모 창고).
+// 메모 블록·폴더·태그(0011, 대조표 11위, 설계서 6.18절): 제목·블록·폴더·태그는 모두 선택 칸이라 예전 요청 { body, customerId, dealId }는 그대로 통과한다.
+// blocks가 있으면 body는 서버가 블록에서 만든다(보낸 body는 무시). 블록 안의 모든 글 칸(사진 설명 포함)에 주민번호 가림을 건다.
+export const NOTE_BODY_MAX = 20000;
+export const NOTE_TITLE_MAX = 80;
+export const NOTE_BLOCKS_JSON_MAX = 100000;
+export const NOTE_BLOCKS_MAX = 200;
+export const NOTE_PHOTOS_MAX = 30;
+export const NOTE_BLOCK_PHOTOS_MAX = 6;
+export const NOTE_TAGS_MAX = 5;
+export const NOTE_TAG_MAX = 12;
+export const NOTE_FOLDERS_MAX = 30;
+export const NOTE_FOLDER_NAME_MAX = 20;
+export const NOTE_CALLOUT_TONES = Object.freeze(["note", "ok", "bad"]);
+const NOTE_LIMITS = Object.freeze({ text: 2000, heading: 80, checkItem: 200, checkItems: 50, cell: 200, callout: 1000, caption: 200 });
+const NOTE_TABLE_ROWS = [2, 20];
+const NOTE_TABLE_COLUMNS = [2, 6];
+
+function noteTooLong() {
+  return new WorkApiError("NOTE_TOO_LONG", "메모가 너무 깁니다. 나눠서 저장해 주세요.", 400);
+}
+
+// 블록 하나의 글 칸 검사(가린 뒤 길이 다시 봄). single이면 한 줄로 정리한다(소제목·체크 항목·표 칸·사진 설명).
+function blockText(value, { min, max, single }, counter) {
+  if (typeof value !== "string") throw invalid(["blocks"]);
+  const text = single ? cleanSingleLine(value, Number.POSITIVE_INFINITY) : value.trim();
+  if (text.length < min || text.length > max) throw invalid(["blocks"]);
+  const masked = maskField(text, "blocks", max);
+  counter.count += masked.count;
+  return masked.text;
+}
+
+function blockKeys(block, allowed) {
+  if (Object.keys(block).some((key) => !allowed.includes(key))) throw invalid(["blocks"]);
+}
+
+// 블록 목록 검사·정규화와 읽기 글(body) 만들기. 돌려주는 값: { blocks, body, rrnMasked, fileIds }.
+// 읽기 글: 글은 그대로, 소제목 "■ ", 체크 "☑ "/"☐ ", 표 칸은 " · "로 이음, 강조 상자 "[!] ", 구분선 "———", 사진 "[사진 n장] 설명". 블록 사이는 줄바꿈 하나.
+export function parseNoteBlocks(value) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > NOTE_BLOCKS_MAX) throw invalid(["blocks"]);
+  const counter = { count: 0 };
+  const blocks = [];
+  const lines = [];
+  const fileIds = [];
+  for (const block of value) {
+    if (!isPlainObject(block) || typeof block.type !== "string") throw invalid(["blocks"]);
+    switch (block.type) {
+      case "text": {
+        blockKeys(block, ["type", "text"]);
+        const text = blockText(block.text, { min: 1, max: NOTE_LIMITS.text }, counter);
+        blocks.push({ type: "text", text });
+        lines.push(text);
+        break;
+      }
+      case "heading": {
+        blockKeys(block, ["type", "text"]);
+        const text = blockText(block.text, { min: 1, max: NOTE_LIMITS.heading, single: true }, counter);
+        blocks.push({ type: "heading", text });
+        lines.push("■ " + text);
+        break;
+      }
+      case "check": {
+        blockKeys(block, ["type", "items"]);
+        if (!Array.isArray(block.items) || block.items.length < 1 || block.items.length > NOTE_LIMITS.checkItems) throw invalid(["blocks"]);
+        const items = block.items.map((item) => {
+          if (!isPlainObject(item) || typeof item.done !== "boolean") throw invalid(["blocks"]);
+          blockKeys(item, ["text", "done"]);
+          return { text: blockText(item.text, { min: 1, max: NOTE_LIMITS.checkItem, single: true }, counter), done: item.done };
+        });
+        blocks.push({ type: "check", items });
+        for (const item of items) lines.push((item.done ? "☑ " : "☐ ") + item.text);
+        break;
+      }
+      case "table": {
+        blockKeys(block, ["type", "header", "rows"]);
+        if (typeof block.header !== "boolean" || !Array.isArray(block.rows)) throw invalid(["blocks"]);
+        if (block.rows.length < NOTE_TABLE_ROWS[0] || block.rows.length > NOTE_TABLE_ROWS[1]) throw invalid(["blocks"]);
+        const width = Array.isArray(block.rows[0]) ? block.rows[0].length : 0;
+        if (width < NOTE_TABLE_COLUMNS[0] || width > NOTE_TABLE_COLUMNS[1]) throw invalid(["blocks"]);
+        const rows = block.rows.map((row) => {
+          if (!Array.isArray(row) || row.length !== width) throw invalid(["blocks"]);
+          return row.map((cell) => blockText(cell, { min: 0, max: NOTE_LIMITS.cell, single: true }, counter));
+        });
+        blocks.push({ type: "table", header: block.header, rows });
+        for (const row of rows) lines.push(row.join(" · "));
+        break;
+      }
+      case "callout": {
+        blockKeys(block, ["type", "tone", "text"]);
+        if (!NOTE_CALLOUT_TONES.includes(block.tone)) throw invalid(["blocks"]);
+        const text = blockText(block.text, { min: 1, max: NOTE_LIMITS.callout }, counter);
+        blocks.push({ type: "callout", tone: block.tone, text });
+        lines.push("[!] " + text);
+        break;
+      }
+      case "divider": {
+        blockKeys(block, ["type"]);
+        blocks.push({ type: "divider" });
+        lines.push("———");
+        break;
+      }
+      case "photo": {
+        blockKeys(block, ["type", "fileIds", "caption"]);
+        if (!Array.isArray(block.fileIds) || block.fileIds.length > NOTE_BLOCK_PHOTOS_MAX || !block.fileIds.every(isUuid)) throw invalid(["blocks"]);
+        const caption = blockText(block.caption ?? "", { min: 0, max: NOTE_LIMITS.caption, single: true }, counter);
+        blocks.push({ type: "photo", fileIds: [...block.fileIds], caption });
+        fileIds.push(...block.fileIds);
+        if (block.fileIds.length > 0 || caption !== "") lines.push("[사진 " + block.fileIds.length + "장]" + (caption === "" ? "" : " " + caption));
+        break;
+      }
+      default:
+        throw invalid(["blocks"]);
+    }
+  }
+  // 같은 사진을 두 번 넣지 않고, 한 메모의 사진은 30장까지(올리기 상한과 같음).
+  if (new Set(fileIds).size !== fileIds.length || fileIds.length > NOTE_PHOTOS_MAX) throw invalid(["blocks"]);
+  const body = lines.join("\n").trim();
+  if (body.length < 1) throw invalid(["blocks"]);
+  if (body.length > NOTE_BODY_MAX || JSON.stringify(blocks).length > NOTE_BLOCKS_JSON_MAX) throw noteTooLong();
+  return { blocks, body, rrnMasked: counter.count, fileIds };
+}
+
+// 태그: 0 ~ 5개, 한 태그 1 ~ 12자(앞의 # 떼고 한 줄 정리), 같은 태그는 하나로.
+export function parseNoteTags(value) {
+  if (!Array.isArray(value) || value.length > NOTE_TAGS_MAX) throw invalid(["tags"]);
+  const tags = [];
+  for (const tag of value) {
+    if (typeof tag !== "string") throw invalid(["tags"]);
+    const text = cleanSingleLine(tag, Number.POSITIVE_INFINITY).replace(/^#+/u, "").trim();
+    if (text.length < 1 || text.length > NOTE_TAG_MAX) throw invalid(["tags"]);
+    if (!tags.includes(text)) tags.push(text);
+  }
+  return tags;
+}
+
+function readNoteTitle(body, counter) {
+  if (!("title" in body) || body.title === undefined) return undefined;
+  if (typeof body.title !== "string") throw invalid(["title"]);
+  const title = cleanSingleLine(body.title, Number.POSITIVE_INFINITY);
+  if (title.length > NOTE_TITLE_MAX) throw invalid(["title"]);
+  const masked = maskField(title, "title", NOTE_TITLE_MAX);
+  counter.count += masked.count;
+  return masked.text;
+}
+
+const hasValue = (body, key) => key in body && body[key] !== undefined;
+
+// 메모 글 칸 읽기(만들기·고치기 공통): 블록이 있으면 블록에서 body를, 없으면 보낸 body를 쓴다.
+function readNoteContent(body, { bodyRequired }) {
+  const counter = { count: 0 };
+  const content = {};
+  const title = readNoteTitle(body, counter);
+  if (title !== undefined) content.title = title;
+  if (hasValue(body, "blocks")) {
+    const parsed = parseNoteBlocks(body.blocks);
+    content.blocks = parsed.blocks;
+    content.body = parsed.body;
+    content.fileIds = parsed.fileIds;
+    counter.count += parsed.rrnMasked;
+  } else {
+    const raw = readText(body, "body", { min: 1, max: NOTE_BODY_MAX, required: bodyRequired });
+    if (raw !== undefined) {
+      const masked = maskField(raw, "body", NOTE_BODY_MAX);
+      content.body = masked.text;
+      counter.count += masked.count;
+    }
+  }
+  if (hasValue(body, "tags")) content.tags = parseNoteTags(body.tags);
+  const folderId = readOptionalId(body, "folderId");
+  if (folderId !== undefined) content.folderId = folderId;
+  return { content, rrnMasked: counter.count };
+}
+
+const NOTE_FIELDS = ["body", "customerId", "dealId", "title", "blocks", "tags", "folderId"];
+
 export function parseNoteCreate(body) {
   if (!isPlainObject(body)) throw invalid(["body"]);
-  rejectUnknown(body, ["body", "customerId", "dealId"]);
-  const masked = maskField(readText(body, "body", { min: 1, max: 20000, required: true }), "body", 20000);
+  rejectUnknown(body, NOTE_FIELDS);
+  const { content, rrnMasked } = readNoteContent(body, { bodyRequired: !hasValue(body, "blocks") });
   return {
-    body: masked.text,
-    rrnMasked: masked.count,
+    body: content.body,
+    rrnMasked,
     customerId: readOptionalId(body, "customerId") ?? null,
     dealId: readOptionalId(body, "dealId") ?? null,
+    title: content.title ?? "",
+    blocks: content.blocks ?? null,
+    fileIds: content.fileIds ?? [],
+    tags: content.tags ?? [],
+    folderId: content.folderId ?? null,
   };
 }
 
 export function parseNotePatch(body) {
   if (!isPlainObject(body)) throw invalid(["body"]);
-  rejectUnknown(body, ["version", "body", "customerId", "dealId"]);
+  rejectUnknown(body, ["version", ...NOTE_FIELDS]);
   const version = readVersion(body);
-  const changes = {};
-  let rrnMasked = 0;
-  const raw = readText(body, "body", { min: 1, max: 20000, required: false });
-  if (raw !== undefined) {
-    const masked = maskField(raw, "body", 20000);
-    changes.body = masked.text;
-    rrnMasked = masked.count;
-  }
+  const { content, rrnMasked } = readNoteContent(body, { bodyRequired: false });
+  const changes = { ...content };
   const customerId = readOptionalId(body, "customerId");
   if (customerId !== undefined) changes.customerId = customerId;
   const dealId = readOptionalId(body, "dealId");
   if (dealId !== undefined) changes.dealId = dealId;
   if (Object.keys(changes).length === 0) throw invalid(["body"]);
   return { version, changes, rrnMasked };
+}
+
+// 즐겨찾기·폴더 옮기기(PATCH notes/:id/flags): version을 올리지 않는다. 둘 중 하나는 있어야 한다.
+export function parseNoteFlags(body) {
+  if (!isPlainObject(body)) throw invalid(["body"]);
+  rejectUnknown(body, ["starred", "folderId"]);
+  const flags = {};
+  if (hasValue(body, "starred")) {
+    if (typeof body.starred !== "boolean") throw invalid(["starred"]);
+    flags.starred = body.starred;
+  }
+  const folderId = readOptionalId(body, "folderId");
+  if (folderId !== undefined) flags.folderId = folderId;
+  if (Object.keys(flags).length === 0) throw invalid(["body"]);
+  return flags;
+}
+
+// 메모 목록 거르기(GET notes). 값이 없으면 예전과 같은 목록(만든 순, 거르기 없음). 화면은 sort=updated를 처음 값으로 보낸다.
+export function parseNoteListFilters(params) {
+  const folder = params.get("folder");
+  if (folder !== null && folder !== "none" && !isUuid(folder)) throw invalid(["folder"]);
+  const starred = params.get("starred");
+  if (starred !== null && starred !== "1" && starred !== "0") throw invalid(["starred"]);
+  const sort = params.get("sort");
+  if (sort !== null && sort !== "created" && sort !== "updated") throw invalid(["sort"]);
+  const tagText = params.get("tag");
+  let tag = null;
+  if (tagText !== null && tagText !== "") {
+    tag = cleanSingleLine(tagText, Number.POSITIVE_INFINITY).replace(/^#+/u, "").trim();
+    if (tag.length < 1 || tag.length > NOTE_TAG_MAX) throw invalid(["tag"]);
+  }
+  return { folder, starred: starred === "1", sort: sort ?? "created", tag };
+}
+
+// 폴더 이름: 한 줄 정리 뒤 1 ~ 20자. 주민번호 꼴이면 가리지 않고 400(사진 설명과 같은 규칙).
+function readFolderName(body, required) {
+  if (!hasValue(body, "name")) {
+    if (required) throw invalid(["name"]);
+    return undefined;
+  }
+  if (typeof body.name !== "string") throw invalid(["name"]);
+  const name = cleanSingleLine(body.name, Number.POSITIVE_INFINITY);
+  if (name.length < 1 || name.length > NOTE_FOLDER_NAME_MAX || maskResidentNumbers(name).count > 0) throw invalid(["name"]);
+  return name;
+}
+
+export function parseNoteFolderCreate(body) {
+  if (!isPlainObject(body)) throw invalid(["body"]);
+  rejectUnknown(body, ["name"]);
+  return { name: readFolderName(body, true) };
+}
+
+export function parseNoteFolderPatch(body) {
+  if (!isPlainObject(body)) throw invalid(["body"]);
+  rejectUnknown(body, ["version", "name", "sortOrder"]);
+  const version = readVersion(body);
+  const changes = {};
+  const name = readFolderName(body, false);
+  if (name !== undefined) changes.name = name;
+  if (hasValue(body, "sortOrder")) {
+    if (!Number.isSafeInteger(body.sortOrder) || body.sortOrder < 0 || body.sortOrder > 999) throw invalid(["sortOrder"]);
+    changes.sortOrder = body.sortOrder;
+  }
+  if (Object.keys(changes).length === 0) throw invalid(["body"]);
+  return { version, changes };
 }
 
 // 검색어: 소문자·NFKC 정규화 뒤 1 ~ 30자(8.6절). 전화번호는 검색어가 숫자·공백·하이픈으로만 돼 있고
@@ -1006,7 +1244,7 @@ function readSha256(headers) {
 }
 
 // 사진 올리기 헤더(설계서 9.3절). 순서: 본문 종류(415) → 파일 종류(400) → 길이(413·400) → SHA-256 → 주인 → 가림 확인.
-// 주인: 손님 사진은 customer:{uuid}만, 계약서 사본은 deal:{uuid}만(종류와 주인이 어긋나면 400).
+// 주인: 손님 사진은 customer:{uuid} 또는 note:{uuid}(메모 사진, 0011), 계약서 사본은 deal:{uuid}만(종류와 주인이 어긋나면 400).
 // 가림 확인: 계약서 사본은 X-Work-Masked: rrn=1이 없으면 400 MASK_CONFIRMATION_REQUIRED. 손님 사진에 이 헤더가 오면 무시한다.
 // 원래 파일 이름은 받지 않는다(헤더·본문 어디에도 없음).
 export function parseFileUploadHeaders(headers) {
@@ -1021,13 +1259,21 @@ export function parseFileUploadHeaders(headers) {
   const sha256 = readSha256(headers);
   const owner = (headers.get("X-Work-Owner") ?? "").trim();
   const dealOwned = FILE_KINDS_DEAL_OWNED.includes(kind);
-  const prefix = dealOwned ? "deal:" : "customer:";
+  // 메모 사진(0011): 손님 사진 종류(property_photo·other)만 note:{uuid}로 메모에 붙일 수 있다(customer_id·deal_id는 NULL).
+  const noteOwned = !dealOwned && owner.startsWith("note:");
+  const prefix = dealOwned ? "deal:" : noteOwned ? "note:" : "customer:";
   const ownerId = owner.startsWith(prefix) ? owner.slice(prefix.length) : null;
   if (!isUuid(ownerId)) throw invalid(["X-Work-Owner"]);
   if (dealOwned && (headers.get("X-Work-Masked") ?? "").trim() !== FILE_MASK_CONFIRMED) {
     throw new WorkApiError("MASK_CONFIRMATION_REQUIRED", "주민등록번호를 가렸는지 확인한 뒤에 올릴 수 있습니다.", 400);
   }
-  return { mimeType, kind, length, sha256, customerId: dealOwned ? null : ownerId, dealId: dealOwned ? ownerId : null, rrnMasked: dealOwned ? 1 : 0 };
+  return {
+    mimeType, kind, length, sha256,
+    customerId: dealOwned || noteOwned ? null : ownerId,
+    dealId: dealOwned ? ownerId : null,
+    noteId: noteOwned ? ownerId : null,
+    rrnMasked: dealOwned ? 1 : 0,
+  };
 }
 
 // 미리보기 올리기 헤더(Q-2): WebP·JPEG, 256KB 이하, SHA-256.

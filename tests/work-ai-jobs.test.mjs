@@ -118,7 +118,7 @@ test("세션: 모두 설정되면 aiEnabled가 참이고, 한 번 읽기라 aiWa
   const { json } = await work(ctx.env, "/session");
   assert.equal(json.data.aiEnabled, true);
   assert.deepEqual(json.data.aiWarnings, []);
-  assert.deepEqual(Object.keys(json.data), ["enabled", "filesEnabled", "aiEnabled", "administrator", "csrfToken", "schemaVersion", "aiWarnings"]);
+  assert.deepEqual(Object.keys(json.data), ["enabled", "filesEnabled", "notePhotosEnabled", "aiEnabled", "administrator", "csrfToken", "schemaVersion", "aiWarnings"]);
 });
 
 test("2회째 모델 설정(OPENAI_MODEL_CONTRACT_B)은 보지 않는다: 비었거나 단가표에 없어도 막지 않고, 예전 교차 설정 행이 있어도 경고·짝 방식이 없다", async (t) => {

@@ -311,9 +311,14 @@ test("메모: 만들기·메모 창고·검색·고치기·지우기. 손님 메
   assert.equal(removed.status, 200);
   assert.deepEqual(removed.json.data, { deleted: true, trash: expectedTrash(removed.json.data) });
   assert.equal((await work(env, `/notes/${linked.json.data.note.id}`, { method: "DELETE" })).status, 404);
-  assert.equal((await work(env, `/notes/${inbox.json.data.note.id}`)).status, 405);
+  // 메모 한 장 보기(0011): 블록 없는 옛 메모는 blocks null·사진 없음, 감사 note.view. 다른 방식은 405.
+  const one = await work(env, `/notes/${inbox.json.data.note.id}`);
+  assert.equal(one.status, 200);
+  assert.equal(one.json.data.note.blocks, null);
+  assert.deepEqual(one.json.data.photos, []);
+  assert.equal((await work(env, `/notes/${inbox.json.data.note.id}`, { method: "POST", body: {} })).response.headers.get("Allow"), "GET, PATCH, DELETE");
   const actions = audit(database).map((row) => row.action);
-  for (const action of ["note.create", "notes.list", "note.update", "note.delete"]) assert.ok(actions.includes(action), action);
+  for (const action of ["note.create", "notes.list", "note.update", "note.delete", "note.view"]) assert.ok(actions.includes(action), action);
   assert.ok(audit(database).some((row) => row.action === "note.create" && row.reason === "rrn_masked=1"));
 });
 

@@ -131,7 +131,7 @@ test("T2-20·T2-30·T2-31 깨끗한 JPEG·WebP 올리기: 201, R2 키 work/{kind
   assert.equal(first.status, 201, JSON.stringify(first.json));
   const file = first.json.data.file;
   assert.match(file.id, UUID);
-  assert.deepEqual(file, { id: file.id, kind: "property_photo", mimeType: "image/jpeg", byteSize: photo.length, caption: "", customerId, dealId: null, createdAt: new Date(NOW).toISOString() });
+  assert.deepEqual(file, { id: file.id, kind: "property_photo", mimeType: "image/jpeg", byteSize: photo.length, caption: "", customerId, dealId: null, noteId: null, createdAt: new Date(NOW).toISOString() });
   const second = await upload(env, customerId, CLEAN_WEBP, { mime: "image/webp", kind: "other" });
   assert.equal(second.status, 201, JSON.stringify(second.json));
   const stored = fileRows(database);
@@ -608,7 +608,7 @@ test("T2-137f 손님 묶음을 되살리기 전에 사진 묶음만 되살리면
   // 같은 id가 이미 있으면 exists로 건너뛰고 휴지통에서 지움.
   const again = (await work(env, `/files/${single.id}`, { method: "DELETE", body: {} })).json.data.trash.batchId;
   database.prepare("INSERT INTO files SELECT json_extract(row_json, '$.id'), json_extract(row_json, '$.r2_key'), json_extract(row_json, '$.kind'), json_extract(row_json, '$.mime_type'),"
-    + " json_extract(row_json, '$.byte_size'), json_extract(row_json, '$.sha256_hex'), json_extract(row_json, '$.customer_id'), NULL, 0, '', NULL, NULL, NULL, NULL, json_extract(row_json, '$.created_at') FROM trash_rows WHERE batch_id = ?").run(again);
+    + " json_extract(row_json, '$.byte_size'), json_extract(row_json, '$.sha256_hex'), json_extract(row_json, '$.customer_id'), NULL, 0, '', NULL, NULL, NULL, NULL, json_extract(row_json, '$.created_at'), NULL FROM trash_rows WHERE batch_id = ?").run(again);
   const exists = await work(env, `/trash/${again}/restore`, { method: "POST", body: {} });
   assert.deepEqual(exists.json.data.skipped, [{ table: "files", reason: "exists", count: 1 }]);
   assert.equal(exists.json.data.remaining, 0);
@@ -670,7 +670,7 @@ test("K-a 계약서 사본 올리기: deal:{uuid} + X-Work-Masked rrn=1이면 20
   const created = await uploadCopy(env, dealId, bytes, { logs });
   assert.equal(created.status, 201, JSON.stringify(created.json));
   const file = created.json.data.file;
-  assert.deepEqual(file, { id: file.id, kind: "contract_copy", mimeType: "image/jpeg", byteSize: bytes.length, caption: "", customerId: null, dealId, createdAt: new Date(NOW).toISOString() });
+  assert.deepEqual(file, { id: file.id, kind: "contract_copy", mimeType: "image/jpeg", byteSize: bytes.length, caption: "", customerId: null, dealId, noteId: null, createdAt: new Date(NOW).toISOString() });
   const [row] = copyRows(database);
   assert.deepEqual(row, { id: file.id, r2_key: `work/contract_copy/2026/11/${file.id}.jpg`, kind: "contract_copy", customer_id: null, deal_id: dealId, rrn_masked: 1, retention_until: null });
   assert.deepEqual(r2.objects.get(row.r2_key).customMetadata, { sha256: await sha(bytes), kind: "contract_copy" });

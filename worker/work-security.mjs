@@ -53,6 +53,11 @@ export function isWorkFilesEnabled(env, files = env?.WORK_FILES) {
   return env?.WORK_FILES_ENABLED === "true" && hasR2(files);
 }
 
+// 메모 사진(0011): 파일 기능이 켜져 있고 WORK_NOTE_PHOTOS_ENABLED가 "true"일 때만. 처리방침에 메모 사진 문장을 공개한 뒤 등록한다.
+export function isWorkNotePhotosEnabled(env, files = env?.WORK_FILES) {
+  return isWorkFilesEnabled(env, files) && env?.WORK_NOTE_PHOTOS_ENABLED === "true";
+}
+
 export async function createWorkCsrfToken(email, secret, now = Date.now()) {
   const issuedAt = Math.floor(now / 1000);
   const key = await importCsrfKey(secret);
