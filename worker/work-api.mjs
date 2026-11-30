@@ -24,7 +24,7 @@ import { handleWorkDashboard } from "./work-dashboard.mjs";
 export { withViewAudit, writeBatchWithAudit };
 
 export const WORK_API_ROOT = "/api/admin/v1/work";
-export const WORK_SCHEMA_VERSION = 9; // migrations/work 0009(거래 없는 일정)까지. 단계 2와 단계 P가 같은 번호를 쓴다
+export const WORK_SCHEMA_VERSION = 10; // migrations/work 0010(할 일 손님 연결)까지. 단계 2와 단계 P가 같은 번호를 쓴다
 export const MAX_WORK_JSON_BYTES = 256 * 1024;
 const WRITE_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 const RAY_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/u;

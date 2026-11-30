@@ -60,10 +60,11 @@ const SQL = Object.freeze({
     + " FROM deal_events e JOIN deals d ON d.id = e.deal_id WHERE d.status <> 'cancelled' AND e.due_on >= ? AND e.due_on <= ? ORDER BY e.due_on, e.id LIMIT ?"
     + ") x LEFT JOIN customers c ON c.id = x.customer_id ORDER BY x.due_on, x.id",
   // 할 일: 날짜가 범위 안인 것(열린 것·끝낸 것 모두). 반복 할 일은 다음 줄 하나만 있으므로 펼치지 않는다.
+  // 손님: 할 일에 붙인 손님(0010)이 있으면 그 손님, 없으면 거래의 손님.
   calendarTasks:
     "SELECT x.*, c.display_name AS customer_name FROM ("
     + "SELECT t.id, t.title, t.due_on, t.done_at, t.repeat_rule, t.deal_id, d.title AS deal_title, d.status AS deal_status, "
-    + "CASE WHEN t.deal_id IS NULL THEN NULL ELSE " + DEAL_CUSTOMER("t.deal_id") + " END AS customer_id"
+    + "CASE WHEN t.customer_id IS NOT NULL THEN t.customer_id WHEN t.deal_id IS NULL THEN NULL ELSE " + DEAL_CUSTOMER("t.deal_id") + " END AS customer_id"
     + " FROM tasks t LEFT JOIN deals d ON d.id = t.deal_id WHERE t.due_on >= ? AND t.due_on <= ? ORDER BY t.due_on, t.id LIMIT ?"
     + ") x LEFT JOIN customers c ON c.id = x.customer_id ORDER BY x.due_on, x.id",
   // 거래 없는 일정: 범위 안에 날이 생길 수 있는 줄(반복 없음은 시작일이 범위 안, 반복은 시작일 ≤ 끝 날이고 끝나는 날이 없거나 ≥ 첫 날).

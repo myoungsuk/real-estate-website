@@ -10,7 +10,7 @@ import {
 import { appointmentOccurrences, seriesEndBefore } from "../src/lib/work/appointment-repeat.mjs";
 import { APPOINTMENT_SKIP_MAX, CALENDAR_ITEM_LIMIT, CALENDAR_ROW_LIMIT, appointmentCutoffDate } from "../worker/work-appointments.mjs";
 import { runAppointmentExpire, runRealpriceCron } from "../worker/work-scheduled.mjs";
-import { trashBatchFor, trashRowsSql } from "../worker/work-trash.mjs";
+import { trashBatchFor } from "../worker/work-trash.mjs";
 import { NOW, OWNER, allMigrationSql, createD1, expectedTrash, freshDb, migrationFiles, nextUuid, rows, work, workEnv } from "./work-test-kit.mjs";
 
 const STAMP = new Date(NOW).toISOString();
@@ -352,7 +352,7 @@ test("달력 범위 검사와 상한: from·to 필수, to < from·43일은 400, 
 // ── 구조 번호 9(0009) 마이그레이션 ─────────────────────────────────────
 
 test("0009: 0008 위에 appointments 표만 더하고 trash_rows를 옮긴다. 적용 전에 지운 휴지통 묶음은 줄 수·내용이 같고 번호가 9로 옮겨져 되살아난다", async () => {
-  assert.deepEqual(migrationFiles.slice(-1), ["0009_appointments.sql"]);
+  assert.equal(migrationFiles[8], "0009_appointments.sql");
   const database = new DatabaseSync(":memory:");
   database.exec("PRAGMA foreign_keys = ON;");
   for (const sql of allMigrationSql.slice(0, 8)) database.exec(sql);
@@ -361,7 +361,11 @@ test("0009: 0008 위에 appointments 표만 더하고 trash_rows를 옮긴다. �
   database.prepare("INSERT INTO tasks (id, title, due_on, created_at, updated_at) VALUES ('t-old', '가상 옛 할 일', '2026-11-20', ?, ?)").run(STAMP, STAMP);
   const ctx = { db, now: NOW, randomUUID: nextUuid, actor: { email: OWNER }, requestId: "req-old" };
   const trash = trashBatchFor(ctx, "task", "t-old");
-  await db.batch([trash.statement, db.prepare(trashRowsSql("tasks", "id = ?")).bind(trash.batchId, "t-old"), db.prepare("DELETE FROM tasks WHERE id = 't-old'")]);
+  // 할 일 칸은 0010에서 늘었으므로(customer_id) 0008·0009 때 칸 목록으로 적은 문장을 그대로 쓴다.
+  const oldTaskTrashSql = "INSERT INTO trash_rows (batch_id, table_name, op, row_id, row_json) SELECT ?, 'tasks', 'row', id, json_object("
+    + ["id", "title", "deal_id", "due_on", "repeat_rule", "repeat_day", "done_at", "next_task_id", "version", "created_at", "updated_at"].map((c) => "'" + c + "', " + c).join(", ")
+    + ") FROM tasks WHERE id = ?";
+  await db.batch([trash.statement, db.prepare(oldTaskTrashSql).bind(trash.batchId, "t-old"), db.prepare("DELETE FROM tasks WHERE id = 't-old'")]);
   const trashBefore = rows(database, "SELECT * FROM trash_rows ORDER BY batch_id, table_name, op, row_id");
   assert.equal(rows(database, "SELECT schema_version FROM trash_batches")[0].schema_version, 8);
   const tables = () => rows(database, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map((row) => row.name);
@@ -378,6 +382,8 @@ test("0009: 0008 위에 appointments 표만 더하고 trash_rows를 옮긴다. �
   assert.deepEqual(rows(database, "PRAGMA foreign_key_check"), []);
   assert.equal(rows(database, "PRAGMA integrity_check")[0].integrity_check, "ok");
 
+  // 지금 코드는 그 뒤 구조 번호(0010 ~)를 기대하므로 뒤 마이그레이션도 넣은 뒤 되살린다(0010도 묶음 번호를 함께 옮김).
+  for (const sql of allMigrationSql.slice(9)) database.exec(sql);
   const restored = await restore(workEnv(db), trash.batchId);
   assert.equal(restored.status, 200, JSON.stringify(restored.json));
   assert.deepEqual([restored.json.data.restored.tasks, restored.json.data.remaining, "appointments" in restored.json.data.restored], [1, 0, false]);

@@ -311,7 +311,7 @@ test("새 손님: 이름이 비면 칸 아래 오류, 저장은 CSRF 머리말�
 });
 
 for (const width of [360, 1280]) {
-  test(`손님 카드 ${width}px: 기본 정보 → 거래·일정(역할 둘인 거래는 하나로) → 메모 → 사진, 메모 저장은 손님 ID와 함께`, async ({ page }) => {
+  test(`손님 카드 ${width}px: 기본 정보 → 다시 연락할 날 → 거래·일정(역할 둘인 거래는 하나로) → 메모 → 사진, 메모 저장은 손님 ID와 함께`, async ({ page }) => {
     const assertNoErrors = collectErrors(page);
     const calls = await setup(page, { width });
     await page.goto(`/admin/work/customers/detail/?id=${uuid(1)}`);
@@ -322,7 +322,7 @@ for (const width of [360, 1280]) {
     await expect(page.locator("[data-cu-phone]")).toHaveText("010-0000-0001");
     await expect(page.locator("[data-cu-contact-on]")).toHaveText("11. 19. · 2일 전");
     const titles = await page.locator(".cu-block__title").evaluateAll((nodes) => nodes.map((node) => node.firstChild.textContent.trim()));
-    expect(titles).toEqual(["기본 정보", "거래·일정", "메모", "사진"]);
+    expect(titles).toEqual(["기본 정보", "다시 연락할 날", "거래·일정", "메모", "사진"]);
     const deals = page.locator(".cu-deal");
     await expect(deals).toHaveCount(2);
     await expect(page.locator("[data-cu-deals-count]")).toHaveText("2건");

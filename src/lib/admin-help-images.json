@@ -3,13 +3,13 @@
   "figures": {
     "contract-copy": {
       "route": "/admin/work/customers/detail/",
-      "sources": "3368ae68d4a1ba2cf8357c6c96ade49935205b47dacb45fc5cf09e35afd2dd7d",
+      "sources": "83b84b7c8251dbeef5e5989ecd0b146d425e18a94fa041ffbe513653a822ea16",
       "shots": {
         "contract-phone-1-panel": {
           "width": 712,
           "height": 868,
-          "bytes": 21814,
-          "sha256": "84b0be1bea95874a735fbdddb7e51000b0680816ac64af007483d6fa8563ddf7",
+          "bytes": 22234,
+          "sha256": "eec0a3bfed036a52542ce1812af0a3efb0d252f3773a0ca2b50b52ad36744913",
           "marks": [
             [
               0.0337,
@@ -74,8 +74,8 @@
         "contract-phone-4-done": {
           "width": 712,
           "height": 1102,
-          "bytes": 28356,
-          "sha256": "f7d3822a13e55819fce889284d4356e89f905b00a7061d5d987e479e78bc0f39",
+          "bytes": 28616,
+          "sha256": "60cd20f5aa873d6a855a41b101cc78b8de24ce89cb0a654a97c42ab66004456e",
           "marks": [
             [
               0.0337,
@@ -88,8 +88,8 @@
         "contract-wide-1-panel": {
           "width": 1444,
           "height": 664,
-          "bytes": 26088,
-          "sha256": "b779860981ae31b9c8ee0aa00049e7834be21d527286a5bd1fe24c3a41fceafd",
+          "bytes": 26112,
+          "sha256": "e42c98c551902de0cb374f30627b822da73686f7ba916b5be0dbf3ec73a2b81d",
           "marks": [
             [
               0.0166,
@@ -154,8 +154,8 @@
         "contract-wide-4-done": {
           "width": 1444,
           "height": 814,
-          "bytes": 33798,
-          "sha256": "db59da5e15003cc9ebc0e0379c4d016e9ce366a63e310583eb44a6ba2c06676a",
+          "bytes": 33858,
+          "sha256": "cfcd543eca44c45d36ad0ca6685f06787578a4ffe162ed0852572d6d8699c390",
           "marks": [
             [
               0.0166,
@@ -337,13 +337,13 @@
     },
     "contract-ai-box": {
       "route": "/admin/work/customers/detail/",
-      "sources": "62cdf94ffa24cb6521085b9eaaab590be8c3ac78938723fbf960f7d6f823f35c",
+      "sources": "07657423a7345cb60193574dbc0fd6a8fba2123a3eaea92ecdb15413cbcd5191",
       "shots": {
         "aibox-phone-1-start": {
           "width": 712,
           "height": 1840,
-          "bytes": 53564,
-          "sha256": "8ff9a93fa0cb53e5b45d827c0fae6fdad1f2ddd0c81cfd3cf068a8c6a4388610",
+          "bytes": 53132,
+          "sha256": "ae3aee5d7da6056099f97be4cbd54d12e820e2f17890dc35399dae618daf74c4",
           "marks": [
             [
               0.0758,
@@ -368,8 +368,8 @@
         "aibox-phone-2-ready": {
           "width": 712,
           "height": 544,
-          "bytes": 11152,
-          "sha256": "bbf57bc0944f0daad42ed65c2665befbe5755242cbe5071d957c74c5ab7e8d93",
+          "bytes": 10772,
+          "sha256": "1bb49d544d84315cdd68ccd88a6c4ac25a8c553c7e2ae5abe136b397c8ae0d9e",
           "marks": [
             [
               0.0758,
@@ -382,8 +382,8 @@
         "aibox-wide-1-start": {
           "width": 1444,
           "height": 1274,
-          "bytes": 63620,
-          "sha256": "568d78af38665c4487da0a9aaf06c0cbb1d250dc74682f5bea37ed7c0cbcbc30",
+          "bytes": 63368,
+          "sha256": "1aec54aecd1faff842cf40794ab8fb28231783cee5b30584c565c67f227c20ff",
           "marks": [
             [
               0.0374,
@@ -408,8 +408,8 @@
         "aibox-wide-2-ready": {
           "width": 1444,
           "height": 440,
-          "bytes": 12368,
-          "sha256": "61b52d07a2315cbcbb41a612a45ac1b71c415739622a07bdca8120a4c4b2b571",
+          "bytes": 12972,
+          "sha256": "147dce920b2f2e0ddc82d0f3ab50f720b31b6b7ed1881e21f8c8ac4605a2862a",
           "marks": [
             [
               0.0374,
@@ -423,7 +423,7 @@
       "files": {
         "src/lib/work-ai-section.ts": "61f2f691aba1d09ca2672f069d503f46f0e170ae8d11d1c8ec3ba1ee9165f06c",
         "src/lib/work/contract-ai-view.mjs": "3c78fa23c782c42f3b124b79699b05123cd6340fff75a1c3e6b6d6f4dd6650f1",
-        "src/pages/admin/work/customers/detail.astro": "12efc8f5a5fb219561d78d6dc60a3200542d043d52b521c51a47602a2a9c0e0a"
+        "src/pages/admin/work/customers/detail.astro": "66ef419564cd1868743475ebdec82f2cd383ae211ba94eeb4364474b136ee3db"
       }
     },
     "contract-ai-review": {

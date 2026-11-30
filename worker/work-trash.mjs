@@ -35,7 +35,8 @@ export const TRASH_COLUMNS = Object.freeze({
   deal_parties: Object.freeze(["deal_id", "customer_id", "role"]),
   deal_events: Object.freeze(["id", "deal_id", "kind", "due_on", "title", "alarm_offsets", "source", "done_at", "version", "created_at", "updated_at"]),
   notes: Object.freeze(["id", "customer_id", "deal_id", "body", "source", "file_id", "version", "created_at", "updated_at"]),
-  tasks: Object.freeze(["id", "title", "deal_id", "due_on", "repeat_rule", "repeat_day", "done_at", "next_task_id", "version", "created_at", "updated_at"]),
+  // customer_id는 0010. 그 전에 지운 묶음의 row_json에는 없어 되살리면 NULL이다.
+  tasks: Object.freeze(["id", "title", "deal_id", "due_on", "repeat_rule", "repeat_day", "done_at", "next_task_id", "version", "created_at", "updated_at", "customer_id"]),
   ledger_entries: Object.freeze([
     "id", "kind", "deal_id", "payer_role", "label", "entry_on", "amount_won", "vat_won", "received_won", "received_on", "snap_contract_on",
     "snap_balance_on", "memo", "version", "created_at", "updated_at",
@@ -286,8 +287,11 @@ const SQL = Object.freeze({
     deal_id: "CASE WHEN " + existsIn("deals", "deal_id") + " AND (NOT " + existsIn("customers", "customer_id") + " OR " + PARTY_OF_NOTE + ") THEN " + J("deal_id") + " END",
     file_id: "CASE WHEN " + existsIn("files", "file_id") + " THEN " + J("file_id") + " END",
   }, " AND NOT EXISTS (SELECT 1 FROM notes x WHERE x.id = " + J("id") + ")"),
-  // 할 일: 거래가 없으면 deal_id NULL(next_task_id는 REFERENCES가 없어 그대로).
-  restoreTasks: restoreInsertSql("tasks", { deal_id: "CASE WHEN " + existsIn("deals", "deal_id") + " THEN " + J("deal_id") + " END" }),
+  // 할 일: 거래·손님이 없으면 그 칸만 NULL(next_task_id는 REFERENCES가 없어 그대로). 손님 칸은 0010.
+  restoreTasks: restoreInsertSql("tasks", {
+    deal_id: "CASE WHEN " + existsIn("deals", "deal_id") + " THEN " + J("deal_id") + " END",
+    customer_id: "CASE WHEN " + existsIn("customers", "customer_id") + " THEN " + J("customer_id") + " END",
+  }),
   // 장부 줄: 거래가 없으면 deal_id NULL, snap_*·빈 label을 지울 때 적어 둔 거래 값(deal_snap)으로 채운다(LEDGER_DETACH_SET과 같은 값).
   restoreLedger: restoreInsertSql("ledger_entries", {
     deal_id: "CASE WHEN " + existsIn("deals", "deal_id") + " THEN " + J("deal_id") + " END",

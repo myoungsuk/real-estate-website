@@ -106,7 +106,7 @@ test("T2-122 POST /work/tasks 입력: 제목 0·81자, 날짜 형식·없는 날
   const monthly = await makeTask(env, { title: `  가상\n  관리비   확인 ${"가".repeat(60)}`, dueOn: "2027-01-31", repeat: "monthly", dealId: deal.id });
   assert.deepEqual(monthly, {
     id: monthly.id, title: `가상 관리비 확인 ${"가".repeat(60)}`, dueOn: "2027-01-31", repeat: "monthly", repeatDay: 31, doneAt: null, version: 1,
-    deal: { id: deal.id, title: "가상 계약 거래", status: "open" },
+    deal: { id: deal.id, title: "가상 계약 거래", status: "open" }, customer: null,
   });
   const plain = await makeTask(env, { title: "가".repeat(80) });
   assert.deepEqual([plain.dueOn, plain.repeat, plain.repeatDay, plain.deal], [null, "none", null, null]);
@@ -205,7 +205,7 @@ test("T2-124 PATCH: 버전 409, 날짜 지우기, 거래 떼기·바꾸기, 끝�
   assert.deepEqual([stale.status, stale.json.error.code], [409, "VERSION_CONFLICT"]);
   const cleared = await patchTask(env, task.id, { version: 1, dueOn: null, dealId: null, title: "가상 서류 받기 고침" });
   assert.equal(cleared.status, 200, JSON.stringify(cleared.json));
-  assert.deepEqual(cleared.json.data, { task: { id: task.id, title: "가상 서류 받기 고침", dueOn: null, repeat: "none", repeatDay: null, doneAt: null, version: 2, deal: null }, next: null });
+  assert.deepEqual(cleared.json.data, { task: { id: task.id, title: "가상 서류 받기 고침", dueOn: null, repeat: "none", repeatDay: null, doneAt: null, version: 2, deal: null, customer: null }, next: null });
   const moved = await patchTask(env, task.id, { version: 2, dealId: other.id });
   assert.deepEqual(moved.json.data.task.deal, { id: other.id, title: "가상 거래 2", status: "completed" });
   for (const [body, fields] of [
@@ -261,9 +261,9 @@ test("T2-125 끝내기 + 매주: 다음 줄 하나(같은 제목·거래), 끝�
   const weekly = await makeTask(env, { title: "가상 광고 올리기", dueOn: "2026-11-01", repeat: "weekly", dealId: deal.id });
   const done = await patchTask(env, weekly.id, { version: 1, done: true }, { now: NOV21 });
   assert.equal(done.status, 200, JSON.stringify(done.json));
-  assert.deepEqual(done.json.data.task, { id: weekly.id, title: "가상 광고 올리기", dueOn: "2026-11-01", repeat: "none", repeatDay: null, doneAt: at(NOV21), version: 2, deal: { id: deal.id, title: "가상 광고 거래", status: "open" } });
+  assert.deepEqual(done.json.data.task, { id: weekly.id, title: "가상 광고 올리기", dueOn: "2026-11-01", repeat: "none", repeatDay: null, doneAt: at(NOV21), version: 2, deal: { id: deal.id, title: "가상 광고 거래", status: "open" }, customer: null });
   const next = done.json.data.next;
-  assert.deepEqual(next, { id: next.id, title: "가상 광고 올리기", dueOn: "2026-11-22", repeat: "weekly", repeatDay: null, doneAt: null, version: 1, deal: { id: deal.id, title: "가상 광고 거래", status: "open" } },
+  assert.deepEqual(next, { id: next.id, title: "가상 광고 올리기", dueOn: "2026-11-22", repeat: "weekly", repeatDay: null, doneAt: null, version: 1, deal: { id: deal.id, title: "가상 광고 거래", status: "open" }, customer: null },
     "11-08·11-15는 건너뛰고 11-21(한국 날짜) 이후 첫 날");
   assert.equal(taskRows(database).length, 2);
 
@@ -506,7 +506,7 @@ test("끝낸 줄의 날짜를 지우면(dueOn: null) 끝낸 시각·반복 '없�
   assert.equal(finished.status, 200, JSON.stringify(finished.json));
   const cleared = await patchTask(env, task.id, { version: 2, dueOn: null }, { now: NOV21 + 60_000 });
   assert.equal(cleared.status, 200, JSON.stringify(cleared.json));
-  assert.deepEqual(cleared.json.data, { task: { id: task.id, title: "가상 끝낸 서류", dueOn: null, repeat: "none", repeatDay: null, doneAt: at(NOV21), version: 3, deal: null }, next: null });
+  assert.deepEqual(cleared.json.data, { task: { id: task.id, title: "가상 끝낸 서류", dueOn: null, repeat: "none", repeatDay: null, doneAt: at(NOV21), version: 3, deal: null, customer: null }, next: null });
   assert.deepEqual(taskRows(database).map((row) => [row.due_on, row.done_at, row.repeat_rule]), [[null, at(NOV21), "none"]]);
   const done = await work(env, "/tasks?status=done");
   assert.deepEqual(done.json.data.items.map((item) => [item.id, item.dueOn]), [[task.id, null]]);

@@ -9,6 +9,8 @@ export type TaskRepeat = "none" | "weekly" | "monthly";
 
 // 목록 줄의 거래는 제목과 지금 상태만(손님 이름은 싣지 않음)
 export interface TaskDeal { id: string; title: string; status: string }
+// 할 일을 붙인 손님(0010). 이름은 화면에만 보이고 주소에는 손님 UUID만 싣는다.
+export interface TaskCustomer { id: string; displayName: string }
 export interface Task {
   id: string;
   title: string;
@@ -18,9 +20,11 @@ export interface Task {
   doneAt: string | null;
   version: number;
   deal: TaskDeal | null;
+  // 옛 응답(0010 전)에는 없을 수 있다.
+  customer?: TaskCustomer | null;
 }
 export interface TaskPage { items: Task[]; nextCursor: string | null }
-export interface TaskInput { title?: string; dueOn?: string | null; dealId?: string | null; repeat?: TaskRepeat; done?: boolean }
+export interface TaskInput { title?: string; dueOn?: string | null; dealId?: string | null; customerId?: string | null; repeat?: TaskRepeat; done?: boolean }
 // next: 끝내며 만든 다음 할 일(반복일 때), 또는 다시 열 때 그때 만든 다음 할 일이 아직 있으면 그 줄. 그 밖에는 null.
 export interface TaskSaved { task: Task; next: Task | null }
 export interface DealPick { id: string; title: string; status: string }
