@@ -141,6 +141,62 @@ import { MESSAGE_DEAL_TYPES, MESSAGE_TEMPLATES, MESSAGE_VARIANTS } from "../../.
               <small>최대 300자</small>
             </div>
           </div>
+          {/* 저장한 문구(중개날개 대조표 12위, 사용자 답 2026-11-30 11:28:46 "안내 문자 화면 안"). 처음에는 접혀 있고, 열 때만 서버를 부른다. */}
+          <div class="ms-box" data-ms-root>
+            <button class="work-secondary-button ms-toggle" type="button" aria-expanded="false" aria-controls="ms-panel" data-ms-toggle><span data-ms-toggle-label>저장한 문구 열기</span><span data-ms-toggle-count></span></button>
+            <p class="admin-form-status ms-status" role="status" aria-live="polite" data-ms-status></p>
+            <div class="ms-panel" id="ms-panel" data-ms-panel hidden>
+              <p class="cu-soft" role="status" data-ms-boot>저장한 문구를 불러오고 있습니다…</p>
+              <div data-ms-state hidden>
+                <p data-ms-state-text></p>
+                <button class="work-secondary-button" type="button" data-ms-retry hidden>다시 불러오기</button>
+              </div>
+              <div data-ms-ready hidden>
+                <p class="ms-note">자주 쓰는 특약·안내문을 사무소 문구로 저장해 둡니다. 손님 이름·전화번호·주민등록번호는 넣지 마세요.</p>
+                <div class="ms-bar">
+                  <div class="ms-filter" role="group" aria-label="문구 종류 거르기">
+                    <button class="ms-filter__go" type="button" aria-pressed="true" data-ms-filter="all">전체</button>
+                    <button class="ms-filter__go" type="button" aria-pressed="false" data-ms-filter="clause">특약</button>
+                    <button class="ms-filter__go" type="button" aria-pressed="false" data-ms-filter="notice">안내문</button>
+                  </div>
+                  <span class="ms-count" data-ms-count></span>
+                </div>
+                <p class="cu-soft" data-ms-empty></p>
+                <ul class="ms-list" data-ms-list></ul>
+                <button class="work-secondary-button ms-new" type="button" aria-expanded="false" aria-controls="ms-editor" data-ms-new>새 문구 저장</button>
+                <section class="ms-editor" id="ms-editor" aria-labelledby="ms-editor-title" data-ms-editor hidden>
+                  <h4 class="ms-editor__title" id="ms-editor-title" data-ms-editor-title>새 문구</h4>
+                  <label class="ms-label" for="ms-kind">종류</label>
+                  <select id="ms-kind" autocomplete="off" data-cu-field="kind">
+                    <option value="clause">특약</option>
+                    <option value="notice">안내문</option>
+                  </select>
+                  <small class="cu-error" data-cu-error="kind"></small>
+                  <label class="ms-label" for="ms-title">제목</label>
+                  <input id="ms-title" type="text" maxlength="40" autocomplete="off" aria-describedby="ms-title-error" data-cu-field="title" />
+                  <span class="ms-counter" data-ms-title-count>0 / 40</span>
+                  <small class="cu-error" id="ms-title-error" data-cu-error="title"></small>
+                  <label class="ms-label" for="ms-body">본문</label>
+                  <textarea id="ms-body" rows="6" maxlength="2000" autocomplete="off" aria-describedby="ms-body-error" data-cu-field="body"></textarea>
+                  <span class="ms-counter" data-ms-body-count>0 / 2,000</span>
+                  <small class="cu-error" id="ms-body-error" data-cu-error="body"></small>
+                  <button class="work-secondary-button ms-from-memo" type="button" data-ms-from-memo>특약 메모 칸 글 가져오기</button>
+                  <div class="cu-actions">
+                    <button class="work-primary-button" type="button" data-ms-save>문구 저장</button>
+                    <button class="work-secondary-button" type="button" data-ms-cancel>그만두기</button>
+                    <button class="work-secondary-button cu-danger" type="button" aria-expanded="false" aria-controls="ms-confirm" data-ms-ask-delete hidden>이 문구 지우기</button>
+                  </div>
+                  <div class="cu-panel cu-panel--danger ms-confirm" id="ms-confirm" data-ms-confirm hidden>
+                    <p>지운 문구는 휴지통에 남지 않아 되살릴 수 없습니다.</p>
+                    <div class="cu-actions">
+                      <button class="work-primary-button cu-delete-go" type="button" data-ms-confirm-go>지우기</button>
+                      <button class="work-secondary-button" type="button" data-ms-confirm-cancel>그만두기</button>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -289,6 +345,24 @@ import { MESSAGE_DEAL_TYPES, MESSAGE_TEMPLATES, MESSAGE_VARIANTS } from "../../.
         });
         reset();
       }
+    }
+  </script>
+
+  <script>
+    // 저장한 문구 칸(중개날개 대조표 12위). 서버 요청은 work-message-snippets-client.ts 한 곳이고, 칸을 열 때만 부른다(위 계산 입력값은 보내지 않음).
+    import office from "../../../data/office.json";
+    import { mountMessageSnippets } from "../../../lib/work-message-snippets-section";
+
+    const snippetRoot = document.querySelector<HTMLElement>("[data-ms-root]");
+    const memoInput = document.querySelector<HTMLTextAreaElement>("#message-memo");
+    if (snippetRoot && memoInput) {
+      const snippets = mountMessageSnippets(snippetRoot, { memo: memoInput, office: { mobile: office.mobile, email: office.email } });
+      window.addEventListener("beforeunload", (event) => {
+        if (snippets.hasPending()) event.preventDefault();
+      });
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) snippets.reset();
+      });
     }
   </script>
 </AdminLayout>
