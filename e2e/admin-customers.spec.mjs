@@ -141,6 +141,9 @@ async function setup(page, { width = 390, enabled = true, filesEnabled = false, 
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       return route.fulfill(envelope({ items, nextCursor: null }));
     }
+    // 메모 창고 폴더·태그(폴더·태그 시험은 admin-notes.spec.mjs, 여기서는 빈 폴더·빈 태그만)
+    if (path === "/note-folders" && method === "GET") return route.fulfill(envelope({ items: [], unfiledCount: store.notes.filter((item) => !item.customerId && !item.dealId).length, max: 30 }));
+    if (path === "/note-tags" && method === "GET") return route.fulfill(envelope({ items: [] }));
     if (path === "/notes" && method === "POST") {
       const created = note(0, body.body, { id: uuid(nextId++), customerId: body.customerId ?? null, createdAt: "2026-11-21T03:00:00.000Z", updatedAt: "2026-11-21T03:00:00.000Z" });
       store.notes.push(created);
@@ -448,6 +451,12 @@ test("손님 카드: 주소의 id가 UUID가 아니면 서버에 묻지 않고, 
   assertNoErrors();
 });
 
+// 979px 이하는 빠른 메모가 '빠른 메모 쓰기' 한 줄로 접혀 있다. 접혀 있을 때만 펼친다(여러 번 불러도 됨).
+async function openQuickMemo(page) {
+  const toggle = page.locator("[data-nt-quick-toggle]");
+  if ((await toggle.isVisible()) && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
+
 for (const width of [360, 1280]) {
   test(`메모 창고 ${width}px: 손님과 잇지 않은 메모만, 빠른 메모는 손님 없이 저장하고 '손님에게 옮기기'는 찾은 손님을 골라 옮긴다`, async ({ page }) => {
     const assertNoErrors = collectErrors(page);
@@ -455,10 +464,11 @@ for (const width of [360, 1280]) {
     await page.goto("/admin/work/notes/");
     const memos = page.locator("[data-nt-list] > .cu-memo");
     await expect(memos).toHaveCount(2);
-    await expect(page.locator("[data-nt-count]")).toHaveText("메모 2개 · 최근 쓴 순");
-    expect(calls.all).toContain("GET /notes?inbox=1&limit=20");
+    await expect(page.locator("[data-nt-count]")).toHaveText("메모 2개");
+    expect(calls.all).toContain("GET /notes?inbox=1&sort=updated&limit=20");
     await expect(page.locator('.admin-subtabs a[aria-current="page"], .admin-menu a[aria-current="page"]')).toHaveCount(0);
 
+    await openQuickMemo(page);
     await page.locator("#nt-memo").fill("가상숲3단지 매물 문의 전화. 이름 못 물어봄.");
     await page.getByRole("button", { name: "메모 저장" }).click();
     await expect(page.locator("[data-nt-memo-status]")).toHaveText("✓ 메모를 저장했습니다.");
@@ -770,8 +780,10 @@ test("TU-10 이탈 경고: 쓰던 새 손님 칸·손님 카드 메모·열린 �
   await page.close();
 
   page = await fresh("/admin/work/notes/", inbox);
+  await openQuickMemo(page);
   await page.locator("#nt-memo").fill("가상 급한 메모");
   expect(await asksBeforeLeaving(page), "쓰던 빠른 메모").toBe(true);
+  await openQuickMemo(page);
   await page.locator("#nt-memo").fill("   ");
   expect(await asksBeforeLeaving(page), "공백만 남으면 묻지 않음").toBe(false);
 });
@@ -838,6 +850,7 @@ test("로그인 만료로 새 손님·메모 창고 빠른 메모 저장이 실�
   await failRequests(page, "POST", (path) => path === "/notes", csrfExpired);
   await page.goto("/admin/work/notes/");
   await expect(page.locator("[data-nt-list] > .cu-memo")).toHaveCount(2);
+  await openQuickMemo(page);
   await page.locator("#nt-memo").fill("가상 급한 메모: 59㎡ 전세 문의");
   await page.getByRole("button", { name: "메모 저장" }).click();
   await expect(page.locator("[data-nt-memo-status]")).toHaveText(`저장하지 못했습니다. ${CSRF_SAVE}`);
@@ -929,6 +942,7 @@ test("처음 불러올 때 업무 세션이 Access 302를 받으면 로그인 �
   await failRequests(page, "POST", (path) => path === "/notes", [accessRedirect]);
   await page.goto("/admin/work/notes/");
   await expect(page.locator("[data-nt-list] > .cu-memo")).toHaveCount(2);
+  await openQuickMemo(page);
   await page.locator("#nt-memo").fill("가상 급한 메모: 59㎡ 전세 문의");
   await page.getByRole("button", { name: "메모 저장" }).click();
   await expect(page.locator("[data-nt-memo-status]")).toHaveText(`저장하지 못했습니다. ${AUTH_SAVE}`);
