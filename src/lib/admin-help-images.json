@@ -876,7 +876,7 @@
     },
     "listing-paper": {
       "route": "/admin/work/listing-paper/",
-      "sources": "9f74c4eb1c2c89f733b7e3fde9a378f7d2f28f2d1138c1ed24785f556bffb186",
+      "sources": "aadf03af4e862c6ab9ff0fa35cad8488609453f9966a0e489a23844554b2b250",
       "shots": {
         "listing-phone-1-pick": {
           "width": 772,
@@ -919,22 +919,22 @@
           ]
         },
         "listing-phone-3-image": {
-          "width": 772,
-          "height": 1516,
-          "bytes": 57414,
-          "sha256": "fe7aa8e579536fd9f559dda93062c40ebc7286b16e15c2c721fab7c54de32cc4",
+          "width": 748,
+          "height": 974,
+          "bytes": 44422,
+          "sha256": "44fa7dbd53c3636967466b0f00bd8649e2181017002e2c7c26e4cd8847d08fcb",
           "marks": [
             [
-              0.3277,
-              0.033,
-              0.6722,
-              0.0646
+              0.0829,
+              0.1954,
+              0.6672,
+              0.252
             ],
             [
-              0.4139,
-              0.1116,
-              0.5861,
-              0.1433
+              0.5441,
+              0.9384,
+              0.984,
+              0.9877
             ]
           ]
         },
@@ -979,22 +979,22 @@
           ]
         },
         "listing-wide-3-image": {
-          "width": 1520,
-          "height": 931,
-          "bytes": 46558,
-          "sha256": "2a2238efa2191524f7f0b5b57a052f541c6fad86df7be9689b1c3a5f18f11c53",
+          "width": 1304,
+          "height": 1668,
+          "bytes": 69954,
+          "sha256": "22d4a0ae7c6b5796189871ee49455acc6ec0e1b891c752c8affb7c01ffb0895a",
           "marks": [
             [
-              0.0681,
-              0.0383,
-              0.1931,
-              0.0751
+              0.076,
+              0.1956,
+              0.6699,
+              0.2542
             ],
             [
-              0.3456,
-              0.0383,
-              0.4081,
-              0.0751
+              0.7385,
+              0.9641,
+              0.9908,
+              0.9928
             ]
           ]
         }

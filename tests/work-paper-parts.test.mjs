@@ -29,7 +29,8 @@ test("명시사항 표 글씨는 25px에서 20px까지만 줄인다", () => {
 test("가장 작은 글씨는 지금 매물 안내지 비교표의 가장 작은 글씨와 같다", async () => {
   const card = await readFile(new URL("../src/lib/work-listing-card.ts", import.meta.url), "utf8");
   assert.match(card, /Math\.round\(25 \* s\)/u, "비교표 값 글씨 25px × 비율");
-  assert.match(card, /for \(const s of \[1, 0\.95, 0\.9, 0\.85, 0\.8\]\)/u, "가장 작은 비율 0.8");
+  // 13위 PR 5부터 줄임 비율 목록은 편집 종이(composePaper)에 넘기는 상수 SCALES다.
+  assert.match(card, /const SCALES = \[1, 0\.95, 0\.9, 0\.85, 0\.8\];/u, "가장 작은 비율 0.8");
   assert.equal(DISCLOSURE_MIN_PX, Math.round(25 * 0.8));
   assert.match(card, /const FOOT_PX = 28;/u);
   assert.equal(OFFICE_FOOT_PX, 28, "사무소 아래 칸 글씨도 매물 안내지와 같게");

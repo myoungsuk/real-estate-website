@@ -14,20 +14,23 @@ export type PaperZone = { left: number; top: number; right: number; bottom: numb
 export type PaperPlace = { x: number; y: number; k: number };
 export type PaperPlaces = Record<string, PaperPlace>;
 export type PaperPartKind = "title" | "body" | "photo";
-export type PaperPartDef = { id: string; label: string; kind: PaperPartKind; pricedLabel?: string; zone?: string };
+// disclosure: 가격·면적처럼 명시 항목이 든 부품(사진이 덮으면 어느 종이에서도 만들지 않음). decor: 글이 아닌 부품(로고, 매물 안내지에서 사진이 덮어도 됨, 13위 PR 5).
+export type PaperPartDef = { id: string; label: string; kind: PaperPartKind; pricedLabel?: string; zone?: string; disclosure?: boolean; decor?: boolean };
 // 부품의 겉 네모(그림 px)와 배율, 가장 작은 글자(그림만 있으면 null). edited가 false면 손대지 않은 처음 자리다(꾸밈이 가장자리를 넘을 수 있어 자리 검사를 건너뜀).
-export type PaperPartBox = { id: string; label: string; kind: PaperPartKind; x: number; y: number; w: number; h: number; k: number; minPx: number | null; edited?: boolean; zone?: PaperZone; photo?: boolean };
+export type PaperPartBox = { id: string; label: string; kind: PaperPartKind; x: number; y: number; w: number; h: number; k: number; minPx: number | null; edited?: boolean; zone?: PaperZone; photo?: boolean; disclosure?: boolean; decor?: boolean };
 // 넣은 사진 한 장: 다시 그린 canvas(긴 변 2,000px까지)와 크기 배율 1의 종이 위 크기(긴 변 360px). 자리는 배치 덮어쓰기(places)의 같은 열쇠(pic1 …)에 있다.
 export type PaperPhoto = { id: string; label: string; image: CanvasImageSource; w: number; h: number };
 // 편집 종이: 한 번 준비한 뒤 배치만 바꿔 다시 그린다. '기본' 모양의 DonePaper(work-done-card.ts)도 같은 꼴이다.
 export type EditPaper = {
   lockTop: number;
+  // 잠금 칸 이름(편집기 알림 글). 없으면 '사무소 명시사항 띠'(거래 완료·대표 소개). 매물 안내지는 '명시사항 표'(13위 PR 5).
+  lockName?: string;
   overflow: boolean;
   // photos: 넣은 사진(자리가 places에 있는 것만 그림). 겉 네모 목록은 사진이 먼저(그리는 차례 = 손잡이 차례, 사진이 글 아래).
   measure: (places: PaperPlaces, photos?: readonly PaperPhoto[]) => PaperPartBox[];
   draw: (places: PaperPlaces, photos?: readonly PaperPhoto[]) => { parts: PaperPartBox[]; minPx: number };
 };
-// 모양 그리기 한 번의 결과: bottom·limit은 넘침 검사(원래 그대로), lockTop은 사무소 명시사항 칸 위 끝.
+// 모양 그리기 한 번의 결과: bottom·limit은 넘침 검사(원래 그대로), lockTop은 잠금 칸(사무소 명시사항, 매물 안내지는 명시사항 표) 위 끝.
 export type PaperLayout = { bottom: number; limit: number; lockTop: number };
 // zones: 그 모양이 그리는 중에 정한 색 칸(경계가 글 길이에 따라 바뀌므로 그리는 차례마다 다시 적음). 부품 목록(paper-layout.mjs SHAPE_PARTS)은 칸 열쇠만 들고 있다.
 export type Composer = { places: PaperPlaces; records: Map<string, PaperBox & { minPx: number | null }>; zones: Record<string, PaperZone> };
@@ -162,6 +165,7 @@ export function composePaper(options: {
   maxW: number;
   scales: readonly number[];
   maxDy: number;
+  lockName?: string;
   base: (ctx: CanvasRenderingContext2D) => void;
   run: (pen: Pen, cx: Composer, s: number) => PaperLayout;
 }): EditPaper {
@@ -195,10 +199,13 @@ export function composePaper(options: {
       minPx: first.minPx === null ? null : round2(first.minPx * k),
       edited: Boolean(place),
       ...(def.zone && cx.zones[def.zone] ? { zone: cx.zones[def.zone] } : {}),
+      ...(def.disclosure ? { disclosure: true } : {}),
+      ...(def.decor ? { decor: true } : {}),
     }];
   })];
   return {
     lockTop: layout.lockTop,
+    ...(options.lockName ? { lockName: options.lockName } : {}),
     overflow: layout.bottom > layout.limit,
     measure,
     draw: (places, photos) => {

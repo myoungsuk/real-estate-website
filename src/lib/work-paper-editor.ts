@@ -253,9 +253,10 @@ export function createPaperEditor(host: HTMLElement, onChange: (change: PaperEdi
     const result = fit(id, nudgePlace({ x: box.x, y: box.y, k: box.k }, direction, big));
     if (!result) return;
     if (result.place.x === box.x && result.place.y === box.y) {
+      const lockName = paper?.lockName ?? PAPER_EDIT_RULES.lockName;
       line.textContent = box.zone
-        ? `'${box.label}' 부품은 더 옮길 수 없습니다. ${box.zone.name} 안에서, 종이 가장자리와 사무소 명시사항 띠 위 16px까지만 갑니다.`
-        : `'${box.label}' 부품은 더 옮길 수 없습니다. 종이 가장자리와 사무소 명시사항 띠 위 16px까지만 갑니다.`;
+        ? `'${box.label}' 부품은 더 옮길 수 없습니다. ${box.zone.name} 안에서, 종이 가장자리와 ${lockName} 위 16px까지만 갑니다.`
+        : `'${box.label}' 부품은 더 옮길 수 없습니다. 종이 가장자리와 ${lockName} 위 16px까지만 갑니다.`;
       return;
     }
     const before = copyOverrides(overrides);

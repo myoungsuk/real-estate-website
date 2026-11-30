@@ -23,7 +23,16 @@ export const PAPER_EDIT_RULES = Object.freeze({
   // 넣은 사진(13위 PR 4)의 크기 배율: 처음 긴 변 360px의 40% ~ 280%(144 ~ 1,008px). 사진에는 글자 하한이 없다.
   photoMinRatio: 0.4,
   photoMaxRatio: 2.8,
+  // 잠금 칸 이름(알림 글에 씀). 매물 안내지는 LISTING_EDIT_RULES가 바꾼다.
+  lockName: "사무소 명시사항 띠",
 });
+
+// 매물 안내지·비교표 편집(대조표 13위 PR 5): 잠금 칸은 '매물 표시·광고 명시사항' 표부터 아래 전부(사무소 명시사항 포함)다.
+// 13위 결정 4 "사진이 글을 덮어도 될까요? … 매물 안내지는 막습니다": 넣은 사진이 글 부품과 겹치면 그림을 만들지 않는다.
+// 글이 아닌 부품(decor: 로고)은 막지 않고 거래 완료와 같은 차례(꾸밈 → 사진 → 글)로 사진 아래에 둔다(날개대장 2026-11-30, 승인 기준을 넓히지 않음). 그 밖의 기준(24px·60%·75%·160%·20단계)은 같다.
+/** @typedef {Omit<typeof PAPER_EDIT_RULES, "photoOverText" | "lockName"> & { photoOverText: boolean; lockName: string }} PaperEditRules */
+/** @type {Readonly<PaperEditRules>} */
+export const LISTING_EDIT_RULES = Object.freeze({ ...PAPER_EDIT_RULES, photoOverText: false, lockName: "명시사항 표" });
 
 // 거래 완료 '기본' 모양의 움직이는 부품. 차례는 그리는 차례(뒤에 그린 것이 위)이자 Tab 차례다.
 // 사무소 명시사항 띠는 부품이 아니라 배경과 함께 그린다(고를 수도 없음). 가격을 켜면 가격 + 보호 문장이 안내 글과 한 덩어리다.
@@ -74,6 +83,43 @@ export const SHAPE_PARTS = Object.freeze({
   "intro:white": Object.freeze([partDef("photo", "대표 사진", "title"), partDef("line", "한 줄 글", "title")]),
   "intro:green": Object.freeze([partDef("photo", "대표 사진", "title"), partDef("line", "한 줄 글", "title", { zone: "green" })]),
   "intro:photo": Object.freeze([partDef("line", "한 줄 글", "title", { zone: "photo" }), partDef("photo", "대표 사진", "title")]),
+  // 매물 안내지·비교표(13위 PR 5). 명시사항 표 위의 칸만 움직인다. disclosure는 가격·면적·층·방향(명시 항목)이 든 부품이다.
+  // '기본' 1건 안내지와 비교표는 상담 칸·매물번호 줄이 표 아래에 있어 잠금 칸에 든다. 매물 칸은 담은 수만큼만 나온다(entry1 ~ entry3).
+  "listing:basic": Object.freeze([
+    partDef("logo", "로고", "title", { decor: true }),
+    partDef("title", "머리 줄 제목", "body"),
+    partDef("chip", "거래·종류", "body"),
+    partDef("name", "매물 이름", "title"),
+    partDef("price", "가격", "title", { disclosure: true }),
+    partDef("boxes", "면적·층·방향 칸", "body", { disclosure: true }),
+    partDef("summary", "소개 한 줄", "body"),
+  ]),
+  "listing:compare": Object.freeze([
+    partDef("logo", "로고", "title", { decor: true }),
+    partDef("title", "머리 줄 제목", "body"),
+    partDef("heading", "제목·확인일", "title"),
+  ]),
+  "listing:white": Object.freeze([
+    partDef("logo", "로고", "title", { decor: true }),
+    partDef("heading", "제목·확인일", "title"),
+    ...[1, 2, 3].map((n) => partDef(`entry${n}`, `매물 ${n}`, "body", { disclosure: true })),
+    partDef("call", "상담 줄", "body"),
+  ]),
+  "listing:green": Object.freeze([
+    partDef("heading", "제목·확인일", "title"),
+    ...[1, 2, 3].map((n) => partDef(`entry${n}`, `매물 ${n}`, "body", { disclosure: true })),
+    partDef("call", "상담 줄", "body"),
+  ]),
+  "listing:night": Object.freeze([
+    partDef("heading", "제목·확인일", "title"),
+    ...[1, 2, 3].map((n) => partDef(`entry${n}`, `매물 ${n}`, "body", { disclosure: true })),
+    partDef("call", "상담 줄", "body"),
+  ]),
+  "listing:photo": Object.freeze([
+    partDef("heading", "제목·확인일", "title", { zone: "photo" }),
+    ...[1, 2, 3].map((n) => partDef(`entry${n}`, `매물 ${n}`, "body", { disclosure: true })),
+    partDef("call", "상담 줄", "body"),
+  ]),
 });
 /** @param {string} key */
 export const shapeParts = (key) => SHAPE_PARTS[key] ?? [];
@@ -170,8 +216,9 @@ const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h
 const fail = (code, part, message) => ({ ok: /** @type {const} */ (false), error: { code, partId: part?.id ?? null, message } });
 
 // 마지막 검사(그림 만들기 직전): ① 모두 종이 안 ② 잠금 띠와 겹치지 않음 ③ 글자 하한 ④ 명시 글이 사진에 덮이지 않음 ⑤ 색 칸이 있는 부품은 제 칸 안(13위 PR 3).
-// layout = { lockTop, parts: [{ id, label, kind, x, y, w, h, k, minPx, edited?, zone?, photo?, disclosure? }] }. 하나라도 어긋나면 까닭 한 줄을 돌려준다.
+// layout = { lockTop, parts: [{ id, label, kind, x, y, w, h, k, minPx, edited?, zone?, photo?, disclosure?, decor? }] }. 매물 안내지는 rules에 LISTING_EDIT_RULES를 넘긴다. 하나라도 어긋나면 까닭 한 줄을 돌려준다.
 // edited가 false인 부품은 손대지 않은 처음 자리라 ①·②·③·⑤를 건너뛴다(계약서 그림의 도장처럼 처음부터 가장자리를 넘는 꾸밈이 있음). 값이 없으면('기본' 모양) 지금처럼 모두 본다.
+/** @param {PaperEditRules} [rules] */
 export function checkPaperLayout(layout, rules = PAPER_EDIT_RULES) {
   const parts = layout?.parts ?? [];
   const moved = parts.filter((part) => part.edited !== false);
@@ -182,7 +229,7 @@ export function checkPaperLayout(layout, rules = PAPER_EDIT_RULES) {
       return fail("PAPER_OUTSIDE", part, `'${part.label}' 자리가 종이 밖이라 그림을 만들지 않았습니다. 종이 안으로 옮겨 주세요.`);
     }
     if (part.y + part.h > bottom + tol) {
-      return fail("PAPER_LOCK_OVERLAP", part, `'${part.label}' 자리가 사무소 명시사항 띠에 닿아 그림을 만들지 않았습니다. 위로 옮기거나 작게 해 주세요.`);
+      return fail("PAPER_LOCK_OVERLAP", part, `'${part.label}' 자리가 ${rules.lockName}에 닿아 그림을 만들지 않았습니다. 위로 옮기거나 작게 해 주세요.`);
     }
     const zone = part.zone;
     if (zone && (part.x < zone.left - tol || part.y < zone.top - tol || part.x + part.w > zone.right + tol || part.y + part.h > zone.bottom + tol)) {
@@ -199,7 +246,7 @@ export function checkPaperLayout(layout, rules = PAPER_EDIT_RULES) {
   for (const photo of parts.filter((part) => part.photo)) {
     for (const part of parts) {
       if (part === photo || part.photo || !overlaps(photo, part)) continue;
-      if (part.disclosure || !rules.photoOverText) {
+      if (part.disclosure || (!rules.photoOverText && !part.decor)) {
         return fail("PAPER_TEXT_COVERED", part, `사진이 '${part.label}' 자리를 덮어 그림을 만들지 않았습니다. 사진을 옮기거나 작게 해 주세요.`);
       }
     }
@@ -253,4 +300,4 @@ export function redoStep(history, current, rules = PAPER_EDIT_RULES) {
 
 // 고른 것 한 줄(aria-live).
 export const selectionLine = (label) => (label ? `고른 것: ${label} — 화살표 10px, Shift+화살표 50px, + / − 크기` : "종이 위 글을 누르거나 Tab으로 고르면 옮길 수 있습니다.");
-export const pulledMessage = (labels) => `사무소 명시사항 띠 위·종이 안으로만 옮길 수 있어 ${labels.map((label) => `'${label}'`).join("·")} 자리를 칸 안으로 당겼습니다.`;
+export const pulledMessage = (/** @type {string[]} */ labels, /** @type {string} */ lockName = PAPER_EDIT_RULES.lockName) => `${lockName} 위·종이 안으로만 옮길 수 있어 ${labels.map((label) => `'${label}'`).join("·")} 자리를 칸 안으로 당겼습니다.`;

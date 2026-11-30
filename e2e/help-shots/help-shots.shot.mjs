@@ -434,11 +434,14 @@ for (const [device, width] of DEVICES) {
     await snap(page, `listing-${device}-2-fill`, { clip: [form.locator(".lp-form__title"), count, lp.row(page, first.id, "location"), lp.row(page, first.id, "violation")], fullWidth: device === "phone", pad: 4, targets: [lp.row(page, first.id, "location"), count] });
     const make = page.locator("[data-lp-make]");
     await make.click();
-    const image = page.locator("[data-lp-image]");
-    await expect(image).toHaveAttribute("src", /^data:image\/png;base64,/u);
-    await expect.poll(() => image.evaluate((node) => node.complete && node.naturalWidth)).toBeGreaterThan(0);
-    const download = page.locator("[data-lp-download]");
-    await snap(page, `listing-${device}-3-image`, { clip: [make, page.locator("[data-lp-status]"), image, download], targets: [{ text: make }, { text: download }] });
+    await expect(page.locator("[data-lp-image]")).toHaveAttribute("src", /^data:image\/png;base64,/u);
+    // 그림 자리는 편집 종이(13위 PR 5)다. 같은 그림을 그린 canvas와 손잡이가 보이고, 감춘 그림 칸에는 저장할 그림이 있다.
+    // 휴대폰은 만들기 단추와 편집 종이 사이에 저장 단추·편집 도구 줄이 있어 함께 찍으면 70KB를 넘는다. 그래서 편집 종이와 그 아래 잠금 줄만 찍는다(단추는 단계 글에 있음).
+    const paper = page.locator("[data-lp-preview] [data-edit-paper]");
+    const lock = page.locator("[data-lp-preview] [data-edit-lock]");
+    await expect(paper).toBeVisible();
+    await expect(page.locator("[data-lp-download]")).toBeVisible();
+    await snap(page, `listing-${device}-3-image`, { clip: [paper, lock], pad: 6, targets: [page.locator("[data-lp-preview] [data-edit-part='name']"), lock] });
   });
 
   test(`그림 찍기: 부동산뱅크 엑셀 가져오기 ${device}`, async ({ page }) => {
