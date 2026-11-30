@@ -428,7 +428,7 @@
     },
     "contract-ai-review": {
       "route": "/admin/work/ai/review/",
-      "sources": "359002e4afa221d9754dd086642224f3e2823c7e75eb2e5f613f4a71a065ce06",
+      "sources": "debd35e49ba6178437c0f66048cef5ce9a3dcfa4c672d15af98e6010f270ba53",
       "shots": {
         "aireview-phone-1-pick": {
           "width": 780,
@@ -524,7 +524,7 @@
         }
       },
       "files": {
-        "src/lib/work-ai-review.ts": "243fa71e174e554e399ccf5362daf2b1069dbf94989bcef42613bf670f65e69b",
+        "src/lib/work-ai-review.ts": "e612e9b1a9668855adb6fcddd95a6bdca93bfa8e53dca083c8e50b10495b56a8",
         "src/lib/work/contract-ai-view.mjs": "3c78fa23c782c42f3b124b79699b05123cd6340fff75a1c3e6b6d6f4dd6650f1",
         "src/lib/work/contract-compare.mjs": "310ec8d0bb88591e81d2fef2596a19108199afae6eac8588d6a2857c1494df88",
         "src/pages/admin/work/ai/review.astro": "d3bbc1c1ed94ee4da0c4aa84f2b8b22c124c5cdd4f64a4a488888a950168bbd2"

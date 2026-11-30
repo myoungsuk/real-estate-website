@@ -132,6 +132,6 @@ export const deleteCustomer = (id: string, confirmName: string) =>
 export const createDeal = (body: DealCreateInput) =>
   write<{ deal: { id: string; title: string; version: number }; parties: { customerId: string; role: string; displayName: string }[] }>("/deals", "POST", body);
 export const listNotes = (query: URLSearchParams) => read<Page<Note>>("/notes", query);
-export const createNote = (body: { body: string; customerId?: string | null }) => write<{ note: Note }>("/notes", "POST", body);
+export const createNote = (body: { body: string; customerId?: string | null; dealId?: string | null }) => write<{ note: Note }>("/notes", "POST", body);
 export const updateNote = (id: string, body: { version: number; body?: string; customerId?: string | null }) => write<{ note: Note }>(`/notes/${idPath(id)}`, "PATCH", body);
 export const deleteNote = (id: string) => write<{ deleted: boolean; trash?: TrashRef }>(`/notes/${idPath(id)}`, "DELETE", {});
