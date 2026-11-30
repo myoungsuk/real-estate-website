@@ -122,7 +122,7 @@ test("T2-211 메모 창고 순수 함수: 요청 조건(inbox·폴더·즐겨찾
   assert.deepEqual(noteFlagsOf({ title: "제목", folderId: FOLDER, starred: true, tags: ["매매"], hasBlocks: true, photoCount: 3 }), { title: "제목", folderId: FOLDER, starred: true, tags: ["매매"], hasBlocks: true, photoCount: 3 });
 });
 
-test("T2-212 메모 창고 원본: 서버 요청은 한 곳, 폴더·태그·제목은 화면 주소·브라우저 저장소·HTML 넣기에 쓰지 않고, 미리보기 사진은 아직 그리지 않는다", async () => {
+test("T2-212 메모 창고 원본: 서버 요청은 한 곳, 폴더·태그·제목은 화면 주소·브라우저 저장소·HTML 넣기에 쓰지 않고, 카드 미리보기 사진은 미리보기 사본만 쓴다", async () => {
   const [page, dom, view, client] = await Promise.all([
     readSource("src/pages/admin/work/notes.astro"),
     readSource("src/lib/work-notes-dom.ts"),
@@ -134,8 +134,11 @@ test("T2-212 메모 창고 원본: 서버 요청은 한 곳, 폴더·태그·제
     assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB|document\.cookie/u, `${name}: 브라우저 저장소 없음`);
     assert.doesNotMatch(source, /\b(?:pushState|replaceState)\b|\blocation(?:\.(?:href|hash|search))?\s*=(?!=)/u, `${name}: 화면 주소를 바꾸지 않음`);
     assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML/u, `${name}: 이름·태그는 글자로만 그림`);
-    assert.doesNotMatch(source, /coverFileId|files\/.*thumb/u, `${name}: 메모 사진이 켜지기 전이라 미리보기 사진을 부르지 않음`);
+    assert.doesNotMatch(source, /fileContentUrl|\/content\b/u, `${name}: 카드에서 사진 원본을 받지 않음(감사 file.download가 카드 수만큼 쌓이지 않게)`);
   }
+  // 메모 사진 PR 5(2026-11-30): 카드 미리보기는 coverFileId의 미리보기 사본(/thumb)만, 못 읽으면 그림 자리를 지움.
+  assert.match(dom, /cover\.src = fileThumbUrl\(note\.coverFileId\)/u);
+  assert.match(dom, /addEventListener\("error", \(\) => \{\s*cover\.remove\(\);/u);
   // 폴더·태그·flags 요청 경로
   assert.match(client, /write<\{ note: Note \}>\(`\/notes\/\$\{idPath\(id\)\}\/flags`, "PATCH", body\)/u);
   assert.match(client, /read<NoteFolderList>\("\/note-folders"\)/u);

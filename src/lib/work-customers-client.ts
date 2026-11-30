@@ -13,6 +13,8 @@ export interface CustomerSession {
   filesEnabled: boolean;
   // 계약서 AI 일정 뽑기가 켜졌는지(WORK_AI_ENABLED와 AI 설정). 옛 응답에는 없을 수 있다.
   aiEnabled?: boolean;
+  // 메모 창고 메모 사진 올리기가 켜졌는지(WORK_NOTE_PHOTOS_ENABLED, 0011). 옛 응답에는 없을 수 있다.
+  notePhotosEnabled?: boolean;
   administrator: string;
   csrfToken: string | null;
   schemaVersion: number | null;

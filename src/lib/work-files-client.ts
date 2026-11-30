@@ -52,6 +52,10 @@ export const uploadContractCopy = (blob: Blob, input: { dealId: string; sha256: 
     "X-Work-Owner": `deal:${input.dealId}`,
     "X-Work-Masked": "rrn=1",
   });
+// 메모 사진 올리기(대조표 11위 PR 5): 메모 창고 메모에 붙인다(X-Work-Owner note:{uuid}). 켜기 값 WORK_NOTE_PHOTOS_ENABLED가 없으면 503 NOTE_PHOTOS_DISABLED.
+// 종류는 손님 사진과 같은 property_photo·other. 블록에 그 ID를 적는 것은 화면의 '메모 저장'이다.
+export const uploadNotePhoto = (blob: Blob, input: { kind: PhotoKind; noteId: string; sha256: string }) =>
+  sendBytes<{ file: UploadedFile & { noteId?: string | null } }>("/files", "POST", blob, { "X-Work-File-Kind": input.kind, "X-Work-File-Sha256": input.sha256, "X-Work-Owner": `note:${input.noteId}` });
 // 미리보기 올리기(PUT /work/files/:id/thumb, 원본 201 뒤, 이미 있으면 덮어씀)
 export const uploadThumb = (id: string, blob: Blob, sha256: string) =>
   sendBytes<{ file: UploadedFile }>(`/files/${idPath(id)}/thumb`, "PUT", blob, { "X-Work-File-Sha256": sha256 });

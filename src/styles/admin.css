@@ -2462,6 +2462,8 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
 .nt-cards { gap: 10px; }
 .nt-card { gap: 6px; border-radius: var(--ad-radius); }
 .nt-card__head { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; align-items: start; }
+.nt-card__head--photo { grid-template-columns: 64px minmax(0, 1fr) 44px; }
+.nt-card__cover { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; background: var(--ds-paper-2); }
 .nt-card__text { display: grid; gap: 2px; min-width: 0; }
 .nt-card__title { margin: 0; color: var(--ds-navy); font-size: 1.0625rem; font-weight: 800; line-height: 1.4; overflow-wrap: anywhere; }
 .nt-card__body.is-clamped { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -2554,6 +2556,35 @@ textarea.ne-ed { overflow: hidden; }
 .ne-photo { padding: 10px 12px; border: 1.5px dashed var(--ds-field-edge); border-radius: var(--ad-radius); }
 .ne-photo p { margin: 0; }
 .ne-photo__n { color: var(--ds-navy); font-weight: 800; }
+/* 사진 블록 칸(메모 사진 PR 5): 미리보기 격자·사진마다 단추 줄·올릴 사진 확인·설명. 손님 사진 칸(.ph-*)과 같은 크기 규칙 */
+.ne-photo { display: grid; gap: 8px; }
+.ne-pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ne-pgrid--pend { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.ne-pgrid--side { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.ne-pitem { display: grid; gap: 4px; align-content: start; min-width: 0; }
+.ne-pthumb { display: grid; place-items: center; width: 100%; aspect-ratio: 1; min-height: 44px; padding: 0; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: var(--ds-paper-2); cursor: pointer; overflow: hidden; }
+.ne-pthumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ne-pthumb__none { padding: 6px; color: var(--ds-ink-soft); font-size: 1rem; text-align: center; }
+.ne-pitem__ctl { display: flex; flex-wrap: wrap; gap: 4px; }
+.ne-pitem__ctl .ne-btn { flex: 1 1 auto; padding: 0 8px; }
+.ne-pitem__ask { flex: 1 1 100%; margin: 0; font-size: 1rem; }
+.ne-pitem canvas { display: block; width: 100%; height: auto; border-radius: 6px; }
+.ne-pitem__state { font-size: 1rem; font-weight: 800; }
+.ne-pitem--fail .ne-pitem__state { color: var(--ds-stamp); }
+.ne-pend { display: grid; gap: 8px; padding: 10px; border-radius: var(--ad-radius); background: var(--ds-paper); }
+.ne-pend .ph-warn { margin: 0; }
+.ne-pend__btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.ne-pend__btns .ne-btn { flex: 1 1 auto; }
+.ne-photo__cap { border-color: var(--ds-field-edge); }
+.ne-photo__msg:empty { display: none; }
+.ne-side__photos { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ds-edge); }
+.ne-side__sub { margin: 0; color: var(--ds-navy); font-size: 1rem; font-weight: 800; }
+.ne-view { box-sizing: border-box; width: min(960px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 12px; border: 0; border-radius: var(--ad-radius); background: var(--ds-paper); }
+.ne-view::backdrop { background: rgb(0 0 0 / 0.6); }
+.ne-view__title { margin: 0 0 8px; color: var(--ds-navy); font-size: 1.0625rem; }
+.ne-view__img { display: block; max-width: 100%; max-height: calc(100dvh - 180px); margin: 0 auto; object-fit: contain; }
+.ne-view__wait { margin: 0; padding: 32px 12px; text-align: center; }
+.ne-view__meta { margin: 6px 0 8px; }
 .ne-savebar { position: fixed; inset: auto 0 calc(56px + env(safe-area-inset-bottom)) 0; z-index: 90; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; padding: 8px 14px; border-top: 2px solid var(--ds-navy); background: var(--ds-paper); }
 .ne-savebar__state { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: 700; }
 .ne-savebar .cu-save { flex: 0 0 auto; width: auto; }
