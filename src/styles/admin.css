@@ -1734,6 +1734,8 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
 .lp-item__reason { display: block; margin: 4px 2px 0; color: var(--ds-ink-soft); font-size: 0.875rem; }
 .lp-form { padding: 16px 0 4px; border-top: 1px solid var(--ds-edge); }
 .lp-form__title { margin: 0 0 8px; color: var(--ds-ink); font-size: 1.0625rem; font-weight: 800; overflow-wrap: anywhere; }
+.lp-form__copy { margin: 0 0 8px; }
+.lp-form__copy[hidden] { display: none; }
 /* 매물 접수지(대조표 13위 PR 1): A4 빈 양식. 크기는 모두 --mm의 배수다. 화면 견본은 칸 폭에 맞춰(최대 1mm = 3.2px) 줄이고, 인쇄는 1mm로 그린다. 가장 작은 글자 3mm(약 8.5pt). */
 .intake-stage { container-type: inline-size; margin: 12px 0 0; padding: 12px; border-radius: 8px; background: var(--ds-paper-2); }
 .intake-stage figcaption { margin-top: 8px; color: var(--ds-ink-soft); font-size: 1rem; }
