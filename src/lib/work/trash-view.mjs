@@ -160,6 +160,8 @@ function skipReasonText({ table, reason }) {
   if (reason === "deal_missing") return `함께였던 거래가 지금 없어(휴지통에 있을 수 있음) 남겨 두었습니다. 그 거래를 ${AGAIN}`;
   if (reason === "customer_missing") return `함께였던 손님이 지금 없어(휴지통에 있을 수 있음) 남겨 두었습니다. 그 손님을 ${AGAIN}`;
   if (reason === "note_missing") return `그 메모가 지금 없어(휴지통에 있을 수 있음) 연결을 남겨 두었습니다. 그 메모를 ${AGAIN}`;
+  if (reason === "note_full") return "그 메모에 사진이 이미 30장이라 남겨 두었습니다. 메모에서 쓰지 않는 사진을 지운 뒤 이 묶음에서 다시 '되살리기'를 누르세요.";
+  if (reason === "deal_full") return "그 거래에 계약서 사본이 이미 10장이라 남겨 두었습니다. 그 거래에서 쓰지 않는 사본을 지운 뒤 이 묶음에서 다시 '되살리기'를 누르세요.";
   if (reason === "entry_missing") return `그 장부 줄이 지금 없어(휴지통에 있을 수 있음) 연결을 남겨 두었습니다. 그 장부 줄을 ${AGAIN}`;
   return "되살리지 않고 그대로 두었습니다.";
 }
