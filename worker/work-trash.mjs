@@ -8,7 +8,7 @@
 //   R2 삭제가 실패하면 휴지통 행을 남긴다(D1에는 없는데 R2에 남은 파일을 만들지 않음). R2에 이미 없는 키는 성공으로 본다(R2 delete 동작).
 import { WorkApiError, hasR2 } from "./work-security.mjs";
 import { auditStatement, changesOf, loadThenAudit, runBatch } from "./work-audit.mjs";
-import { NOTE_PHOTOS_MAX, encodeCursor, invalid, isUuid, koreaDate, parseTrashPurge, parseTrashQuery } from "./work-input.mjs";
+import { FILE_CONTRACT_COPY_MAX_PER_DEAL, NOTE_PHOTOS_MAX, encodeCursor, invalid, isUuid, koreaDate, parseTrashPurge, parseTrashQuery } from "./work-input.mjs";
 
 export const TRASH_KEEP_DAYS = 7;
 export const TRASH_EXPIRE_PER_ROUND = 100;
@@ -235,17 +235,26 @@ const linkRow = (table, op, condition) => "EXISTS (SELECT 1 FROM trash_rows r WH
 const NOTE_GONE = "NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = trash_rows.row_id)";
 const ENTRY_GONE = "NOT EXISTS (SELECT 1 FROM ledger_entries e WHERE e.id = trash_rows.row_id)";
 const APPOINTMENT_GONE = "NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = trash_rows.row_id)";
-// 메모 사진(0011): 되살리면 그 메모 사진이 30장(NOTE_PHOTOS_MAX, 올리기 상한)을 넘게 되는 사진. 지금 그 메모의 사진 수 + 이 묶음에서 같은 메모로 넣을
-// 사진의 차례(올린 때·id 순, 이미 '있음'으로 건너뛴 줄은 세지 않음)가 30을 넘으면 note_full로 휴지통에 남긴다(사용자 답 2026-11-30 "넘으면 휴지통에 남김").
-// 같은 UPDATE 안에서 앞 줄에 붙인 note_full 표시도 차례에 넣어 세므로(문자 그대로 비교) 줄마다 차례가 바뀌지 않는다.
-const NOTE_FULL = T("note_id") + " IS NOT NULL AND (SELECT count(*) FROM files f WHERE f.note_id = " + T("note_id") + ")"
-  + " + (SELECT count(*) FROM trash_rows r2 WHERE r2.batch_id = trash_rows.batch_id AND r2.table_name = 'files' AND r2.op = 'row'"
-  + " AND (json_extract(r2.row_json, '$._skip') IS NULL OR json_extract(r2.row_json, '$._skip') = 'note_full')"
-  + " AND json_extract(r2.row_json, '$.note_id') = " + T("note_id")
-  + " AND (json_extract(r2.row_json, '$.created_at') < " + T("created_at")
-  + " OR (json_extract(r2.row_json, '$.created_at') = " + T("created_at") + " AND r2.row_id <= trash_rows.row_id))) > " + NOTE_PHOTOS_MAX;
+// 되살리면 올리기 상한을 넘게 되는 파일(사용자 답 2026-11-30 "넘으면 휴지통에 남김", 계약서 사본은 같은 날 "계약서 사본 10장도 같이 고쳐").
+// 지금 그 주인(메모·거래)의 파일 수 + 이 묶음에서 같은 주인으로 넣을 파일의 차례(올린 때·id 순, 이미 '있음'으로 건너뛴 줄은 세지 않음)가 상한을 넘으면
+// 그 까닭(reason)으로 휴지통에 남긴다. 같은 UPDATE 안에서 앞 줄에 붙인 같은 까닭 표시도 차례에 넣어 세므로(문자 그대로 비교) 줄마다 차례가 바뀌지 않는다.
+// kind가 있으면 그 종류만 센다(올리기 상한이 계약서 사본에만 있으므로 종류로 좁힘).
+function ownerFullSql(column, reason, max, kind) {
+  const kindHere = kind ? " AND " + T("kind") + " = '" + kind + "'" : "";
+  const kindFile = kind ? " AND f.kind = '" + kind + "'" : "";
+  const kindRow = kind ? " AND json_extract(r2.row_json, '$.kind') = '" + kind + "'" : "";
+  return T(column) + " IS NOT NULL" + kindHere + " AND (SELECT count(*) FROM files f WHERE f." + column + " = " + T(column) + kindFile + ")"
+    + " + (SELECT count(*) FROM trash_rows r2 WHERE r2.batch_id = trash_rows.batch_id AND r2.table_name = 'files' AND r2.op = 'row'"
+    + " AND (json_extract(r2.row_json, '$._skip') IS NULL OR json_extract(r2.row_json, '$._skip') = '" + reason + "')"
+    + " AND json_extract(r2.row_json, '$." + column + "') = " + T(column) + kindRow
+    + " AND (json_extract(r2.row_json, '$.created_at') < " + T("created_at")
+    + " OR (json_extract(r2.row_json, '$.created_at') = " + T("created_at") + " AND r2.row_id <= trash_rows.row_id))) > " + max;
+}
+// 메모 사진(0011): 메모 하나에 30장(NOTE_PHOTOS_MAX). 계약서 사본(K-a): 거래 하나에 10장(FILE_CONTRACT_COPY_MAX_PER_DEAL).
+const NOTE_FULL = ownerFullSql("note_id", "note_full", NOTE_PHOTOS_MAX);
+const DEAL_FULL = ownerFullSql("deal_id", "deal_full", FILE_CONTRACT_COPY_MAX_PER_DEAL, "contract_copy");
 
-// 까닭: 다 된 것(exists·relinked·changed)은 휴지통에서 지우고, 없는 대상(*_missing)과 메모 사진 30장(note_full)은 휴지통에 남긴다(R-2). 표 이름은 응답 이름.
+// 까닭: 다 된 것(exists·relinked·changed)은 휴지통에서 지우고, 없는 대상(*_missing)과 상한을 넘게 되는 파일(note_full·deal_full)은 휴지통에 남긴다(R-2). 표 이름은 응답 이름.
 // 앞(넣기 전)에 보는 것: 같은 행이 이미 있음, 끊었던 연결을 그사이 다시 붙임, 장부 줄을 그사이 고침.
 const SKIP_BEFORE = Object.freeze([
   ...ROW_TABLES.map((table) => ({ table: VIEW_KEY[table], reason: "exists", sql: markSql(table, "row", presentSql(table)) })),
@@ -255,8 +264,9 @@ const SKIP_BEFORE = Object.freeze([
     + " AND (e.deal_id IS NOT NULL OR e.version <> " + T("version_after") + "))") },
   { table: "appointmentSeries", reason: "changed", sql: markSql("appointments", "appt_series", "EXISTS (SELECT 1 FROM appointments a WHERE a.id = trash_rows.row_id"
     + " AND a.version <> " + T("version_after") + ")") },
-  // 메모 사진이 30장을 넘게 되는 줄(위 '있음' 표시 뒤에 본다).
+  // 메모 사진이 30장, 계약서 사본이 10장을 넘게 되는 줄(위 '있음' 표시 뒤에 본다).
   { table: "files", reason: "note_full", sql: markSql("files", "row", NOTE_FULL) },
+  { table: "files", reason: "deal_full", sql: markSql("files", "row", DEAL_FULL) },
 ]);
 // 뒤(넣은 뒤)에 보는 것: 넣지 못한 행. 앞 줄이 먼저 표시하므로 둘 다 없으면 앞 까닭(거래 없음·메모 없음)이 된다.
 const SKIP_AFTER = Object.freeze([

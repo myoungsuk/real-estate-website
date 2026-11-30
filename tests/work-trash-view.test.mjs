@@ -178,6 +178,9 @@ test("되살리기 결과: 일부 건너뜀은 까닭별 한 줄(relinked·chang
   assert.equal(full.lines[0].text, "그 메모에 사진이 이미 30장이라 남겨 두었습니다. 메모에서 쓰지 않는 사진을 지운 뒤 이 묶음에서 다시 '되살리기'를 누르세요.");
   assert.match(full.lines[0].subject, /2장$/u);
   assert.equal(full.remaining, true);
+  // 계약서 사본이 10장을 넘게 되어 남긴 사본(deal_full, 사용자 답 2026-11-30 "계약서 사본 10장도 같이 고쳐")
+  const dealFull = restoreResultText("가상 사본", { restored: { files: 0 }, skipped: [{ table: "files", reason: "deal_full", count: 1 }], remaining: 1 });
+  assert.equal(dealFull.lines[0].text, "그 거래에 계약서 사본이 이미 10장이라 남겨 두었습니다. 그 거래에서 쓰지 않는 사본을 지운 뒤 이 묶음에서 다시 '되살리기'를 누르세요.");
 });
 
 test("영구 삭제 글자 확인·결과·오류 글", () => {

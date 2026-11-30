@@ -790,6 +790,52 @@ test("K-a 거래 삭제(사본 2장): 사본이 거래와 함께 휴지통으로
   assert.equal(r2.objects.size, 1, "다른 거래의 사본은 R2에 그대로");
 });
 
+// 사용자 답 2026-11-30 "계약서 사본 10장도 같이 고쳐": 되살리면 한 거래의 계약서 사본이 10장(올리기 상한)을 넘게 되는 사본은 넣지 않고 휴지통에 남긴다(deal_full).
+const fillCopies = (database, dealId, count) => {
+  const insert = database.prepare("INSERT INTO files (id, r2_key, kind, mime_type, byte_size, sha256_hex, deal_id, rrn_masked, created_at) VALUES (?, ?, 'contract_copy', 'image/jpeg', 10, ?, ?, 1, ?)");
+  for (let index = 0; index < count; index += 1) insert.run(`copy-fill-${index}`, `work/contract_copy/2026/11/copy-fill-${index}.jpg`, "a".repeat(64), dealId, new Date(NOW).toISOString());
+};
+const copyCount = (database, dealId) => rows(database, "SELECT count(*) AS n FROM files WHERE deal_id = ? AND kind = 'contract_copy'", dealId)[0].n;
+
+test("K-a 사본 한 장을 지운 뒤 그 거래가 10장으로 차면 되살리기는 그 사본을 deal_full로 휴지통에 남기고, 한 장을 지운 뒤 다시 누르면 들어간다", async () => {
+  const { env, database } = filesSetup();
+  const dealId = await makeDeal(env);
+  const copy = (await uploadCopy(env, dealId, jpeg({ scanBytes: 50 }))).json.data.file;
+  const batchId = (await work(env, `/files/${copy.id}`, { method: "DELETE", body: {} })).json.data.trash.batchId;
+  fillCopies(database, dealId, 10);
+  assert.equal((await uploadCopy(env, dealId, jpeg({ scanBytes: 51 }))).status, 409, "올리기는 10장에서 막힘");
+
+  const full = await work(env, `/trash/${batchId}/restore`, { method: "POST", body: {} });
+  assert.equal(full.status, 200, JSON.stringify(full.json));
+  assert.deepEqual([full.json.data.restored.files, full.json.data.remaining, full.json.data.skipped], [0, 1, [{ table: "files", reason: "deal_full", count: 1 }]]);
+  assert.equal(copyCount(database, dealId), 10, "11장이 되지 않음");
+  assert.deepEqual(rows(database, "SELECT row_id, json_extract(row_json, '$._skip') AS skip FROM trash_rows WHERE batch_id = ? AND table_name = 'files'", batchId), [{ row_id: copy.id, skip: null }], "휴지통에 남고 표시는 지움");
+
+  database.prepare("DELETE FROM files WHERE id = 'copy-fill-0'").run();
+  const again = await work(env, `/trash/${batchId}/restore`, { method: "POST", body: {} });
+  assert.deepEqual([again.json.data.restored.files, again.json.data.remaining, again.json.data.skipped], [1, 0, []]);
+  assert.equal(copyCount(database, dealId), 10);
+  assert.equal(rows(database, "SELECT count(*) AS n FROM files WHERE id = ?", copy.id)[0].n, 1);
+});
+
+test("K-a 거래째 지운 묶음(사본 10장)은 10장을 모두 되살린다(상한 검사가 제 사본을 세지 않음). 손님 사진 되살리기는 deal_full을 보지 않는다", async () => {
+  const { env, database } = filesSetup();
+  const customerId = await makeCustomer(env, "가상 손님 상한");
+  const dealId = await makeDeal(env, { title: "가상 꽉 찬 거래", parties: [{ customerId, role: "buyer" }] });
+  for (let index = 0; index < 10; index += 1) assert.equal((await uploadCopy(env, dealId, jpeg({ scanBytes: 60 + index }))).status, 201);
+  const deleted = await work(env, `/deals/${dealId}`, { method: "DELETE", body: { confirmTitle: "가상 꽉 찬 거래" } });
+  assert.equal(deleted.json.data.deleted.files, 10);
+  const back = await work(env, `/trash/${deleted.json.data.trash.batchId}/restore`, { method: "POST", body: {} });
+  assert.equal(back.status, 200, JSON.stringify(back.json));
+  assert.deepEqual([back.json.data.restored.files, back.json.data.remaining, back.json.data.skipped], [10, 0, []]);
+  assert.equal(copyCount(database, dealId), 10);
+
+  const photo = (await upload(env, customerId, jpeg({ scanBytes: 80 }))).json.data.file;
+  const photoBatch = (await work(env, `/files/${photo.id}`, { method: "DELETE", body: {} })).json.data.trash.batchId;
+  const photoBack = await work(env, `/trash/${photoBatch}/restore`, { method: "POST", body: {} });
+  assert.deepEqual([photoBack.json.data.restored.files, photoBack.json.data.skipped], [1, []]);
+});
+
 test("K-a 손님 삭제: 단독 거래의 계약서 사본은 손님 사진과 함께 휴지통으로, 같이 하는 거래의 사본은 남는다. 되살리면 모두 돌아옴", async () => {
   const { env, database } = filesSetup();
   const x = await makeCustomer(env, "가상 손님 X");
