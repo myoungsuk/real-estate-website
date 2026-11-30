@@ -48,7 +48,7 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    padding: 0 0 104px;
+    padding: 0 0 40px;
     overflow: hidden;
     background: var(--hw-navy);
   }
@@ -155,9 +155,13 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
     text-wrap: balance;
   }
 
+  .hw__board-head {
+    margin: 0 0 12px;
+  }
+
   .hw__board-head h2 {
     margin: 0;
-    color: #ffffff;
+    color: var(--hw-navy);
     font-size: 1.25rem;
     font-weight: 900;
     letter-spacing: -0.02em;
@@ -165,7 +169,7 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
 
   .hw__board-head p {
     margin: 2px 0 0;
-    color: #ffffff;
+    color: var(--hw-ink-soft);
     font-weight: 700;
   }
 
@@ -174,15 +178,10 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
     display: inline-block;
   }
 
-  /* 매물 종이 칸: 정렬 줄과 종이 윗부분이 사진 아래 끝에 걸친다 */
   .hw__board {
     position: relative;
     z-index: 2;
-    margin-top: -96px;
-  }
-
-  .hw__board--empty {
-    margin-top: -64px;
+    padding-top: 28px;
   }
 
   /* 아래 세 덩이는 index.astro에서 넣는 매물 칸(슬롯) */
@@ -248,7 +247,7 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
   }
 
   .hw__intro {
-    margin: 0 0 28px;
+    margin: 0;
   }
 
   /* 대표 소개 항목(2026-11-27): 제목 굵게 + 설명 한 줄. 그림 문자는 화면 읽기 프로그램에서 숨긴다. */
@@ -410,14 +409,14 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
           <div><dt>등록번호</dt><dd>{office.registrationNumber}</dd></div>
         </dl>
       </div>
-      <div class="hw__board-head">
-        <h2 id="listing-heading">최근 등록 매물</h2>
-        <p class="hw__board-line">{boardLineParts.map((part, index) => <>{index > 0 && " "}<span>{part}{index < boardLineParts.length - 1 && " ·"}</span></>)}</p>
-      </div>
     </div>
   </div>
 
   <div class:list={["shell", "hw__board", listingCount === 0 && "hw__board--empty"]}>
+    <div class="hw__board-head">
+      <h2 id="listing-heading">최근 등록 매물</h2>
+      <p class="hw__board-line">{boardLineParts.map((part, index) => <>{index > 0 && " "}<span>{part}{index < boardLineParts.length - 1 && " ·"}</span></>)}</p>
+    </div>
     <slot />
     {listingCount === 0 && (
       <div class="hw__empty">
