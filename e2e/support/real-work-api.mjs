@@ -50,5 +50,6 @@ export async function setupRealWorkApi(page, { now }) {
     );
     await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
   });
-  return { calls, rows: (sql, ...values) => rows(database, sql, ...values) };
+  // run: 시험 자료를 메모리 DB에 바로 넣는다(화면으로 넣기 어려운 거래·일정 등. 지어낸 값만).
+  return { calls, rows: (sql, ...values) => rows(database, sql, ...values), run: (sql, ...values) => database.prepare(sql).run(...values) };
 }

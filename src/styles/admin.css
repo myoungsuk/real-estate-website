@@ -2144,6 +2144,24 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
 .cu-card__nophone { display: inline-flex; align-items: center; min-height: 44px; color: var(--ds-ink-soft); }
 .cu-more-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 0; color: var(--ds-ink-soft); }
 .cu-more { flex: 0 1 auto; width: auto; padding: 0 20px; }
+/* 한 칸 찾기(2026-11-30): 찾기 칸 아래 안내 한 줄, 손님 목록 위 '메모·일정도 찾음' 줄, 목록 아래 메모·일정 결과(줄 전체가 고리) */
+.cu-find { display: grid; gap: 4px; min-width: 0; }
+.cu-find__hint { margin: 0; color: var(--ds-ink-soft); font-size: 1rem; }
+.cu-found-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 6px 0 8px; color: var(--ds-ink); font-size: 1rem; }
+.cu-found-line--note { color: var(--ds-ink-soft); }
+.cu-found-line__jump { min-height: 44px; padding: 0; border: 0; color: var(--ds-navy); background: transparent; font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.cu-found-line__jump:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.cu-found { margin: 20px 0 0; }
+.cu-found h2:focus { outline: none; }
+.cu-found h2:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.cu-found__group { margin: 12px 0 0; }
+.cu-found__head { margin: 0 0 6px; color: var(--ds-navy); font-size: 1rem; }
+.cu-hits { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cu-hit__link { display: grid; gap: 2px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); color: var(--ds-ink); background: var(--ds-paper); text-decoration: none; }
+.cu-hit__link:hover { border-color: var(--ds-navy); }
+.cu-hit__link:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.cu-hit__head { color: var(--ds-navy); font-weight: 800; text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
+.cu-hit__sub { color: var(--ds-ink-soft); font-size: 1rem; overflow-wrap: anywhere; }
 
 .cu-detail__header h1 { overflow-wrap: anywhere; }
 .cu-block { padding: 16px 0; border-top: 2px solid var(--ds-navy); }

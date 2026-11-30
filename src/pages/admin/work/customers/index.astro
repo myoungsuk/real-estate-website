@@ -9,6 +9,8 @@ import { CUSTOMER_QUERY_MAX, CUSTOMER_STATUS_LABELS, CUSTOMER_STATUS_ORDER } fro
 // - 서버 요청은 work-customers-client.ts 한 곳. 업무 세션이 꺼져 있으면(enabled:false) 손님 자료를 부르지 않는다.
 // - 서버를 부르므로 탭 미리 그리기 prerender 목록에 넣지 않는다(AdminLayout prerenderPages).
 // - 찾는 말·상태는 이 화면 메모리에만 둔다(주소·브라우저 저장소에 넣지 않음). 손님 카드 주소에는 무작위 ID만 들어간다.
+// - 한 칸 찾기(2026-11-30): 찾기 칸 하나로 손님(목록 API)과 메모·일정(GET /search?types=notes,events,appointments)을 함께 찾는다.
+//   찾기 말이 한글 자음만이면(예 'ㅇㅎㅈ') 손님 이름 초성만 맞추고 메모·일정은 묻지 않는다. 일정은 달력의 그날(주소에는 날짜만)로 간다.
 const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
 ---
 
@@ -42,10 +44,13 @@ const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
 
     <div data-cu-main hidden>
       <div class="cu-top">
-        <div class="rt-find" role="search" aria-label="손님 찾기">
-          <label class="sr-only" for="cu-q">이름·찾는 조건·전화번호</label>
-          <input id="cu-q" type="search" maxlength={CUSTOMER_QUERY_MAX} placeholder="이름·찾는 조건·전화번호" enterkeyhint="search" autocomplete="off" data-cu-q />
-          <button class="rt-find__go" type="button" data-cu-q-go>찾기</button>
+        <div class="cu-find">
+          <div class="rt-find" role="search" aria-label="손님·메모·일정 찾기">
+            <label class="sr-only" for="cu-q">이름·전화번호·찾는 조건·메모·일정 제목, 또는 이름 초성</label>
+            <input id="cu-q" type="search" maxlength={CUSTOMER_QUERY_MAX} placeholder="이름·전화·조건·메모·일정" enterkeyhint="search" autocomplete="off" aria-describedby="cu-q-hint" data-cu-q />
+            <button class="rt-find__go" type="button" data-cu-q-go>찾기</button>
+          </div>
+          <p class="cu-find__hint" id="cu-q-hint">메모·일정도 함께 찾고, 'ㅇㅎㅈ'처럼 초성만 넣으면 손님 이름을 찾습니다.</p>
         </div>
         <button class="work-primary-button cu-new" type="button" aria-expanded="false" aria-controls="cu-new-panel" data-cu-new>
           <AdminIcon name="person" size={20} /><span>새 손님</span>
@@ -75,6 +80,8 @@ const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
           <div class="rt-strip__text"><h2 id="cu-count" data-cu-count>손님</h2></div>
           <button class="rt-strip__clear" type="button" data-cu-clear hidden>찾기·거르기 지우기</button>
         </div>
+        <p class="cu-found-line" data-cu-found-line hidden><span data-cu-found-text></span> <button class="cu-found-line__jump" type="button" data-cu-found-jump hidden>아래에서 보기 <span aria-hidden="true">↓</span></button></p>
+        <p class="cu-found-line cu-found-line--note" data-cu-scan-limited hidden></p>
         <ul class="cu-cards" data-cu-cards></ul>
         <section class="admin-panel rt-state cu-state" aria-labelledby="cu-empty-title" data-cu-empty hidden>
           <div class="admin-empty-state">
@@ -93,14 +100,33 @@ const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
           <button class="work-secondary-button cu-more" type="button" data-cu-list-retry hidden>다시 불러오기</button>
         </div>
       </section>
+
+      <section class="cu-found" aria-labelledby="cu-found-title" data-cu-found hidden>
+        <div class="rt-strip cu-strip"><h2 id="cu-found-title" tabindex="-1" data-cu-found-title>메모·일정에서 찾은 것</h2></div>
+        <div class="cu-more-line">
+          <p class="admin-form-status" role="status" aria-live="polite" data-cu-found-status></p>
+          <button class="work-secondary-button cu-more" type="button" data-cu-found-retry hidden>다시 찾기</button>
+        </div>
+        <div class="cu-found__group" data-cu-found-group="notes" hidden>
+          <h3 class="cu-found__head" data-cu-found-head="notes">메모</h3>
+          <ul class="cu-hits" data-cu-found-list="notes"></ul>
+        </div>
+        <div class="cu-found__group" data-cu-found-group="events" hidden>
+          <h3 class="cu-found__head" data-cu-found-head="events">일정</h3>
+          <ul class="cu-hits" data-cu-found-list="events"></ul>
+        </div>
+      </section>
     </div>
   </div>
 
   <script>
-    import { WorkApiError, createCustomer, getCustomerSession, listCustomers, type Customer } from "../../../../lib/work-customers-client";
-    import { customerCard, fillFields, readFields, setStatus, showFieldErrors } from "../../../../lib/work-customers-dom";
+    import { WorkApiError, createCustomer, getCustomerSession, listCustomers, searchWork, type Customer, type SearchResult } from "../../../../lib/work-customers-client";
+    import { customerCard, fillFields, readFields, searchHit, setStatus, showFieldErrors } from "../../../../lib/work-customers-dom";
     import { todayInKorea } from "../../../../lib/work/legal-dates.mjs";
     import { checkCustomerInput, cleanQuery, customerCountText, customerErrorText, customerHref, customerListQuery, customerSaveErrorText, isRetryable } from "../../../../lib/work/customers-view.mjs";
+    import {
+      appointmentLines, calendarDayHref, eventLines, foundSummaryText, groupTitle, isInitialsSearch, noteMetaText, noteSnippet, noteTarget, otherSearchQuery, scanLimitedText,
+    } from "../../../../lib/work/search-view.mjs";
 
     const root = document.querySelector<HTMLElement>("[data-cu-list-page]");
     if (root) {
@@ -127,6 +153,14 @@ const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
       const more = pick<HTMLButtonElement>("[data-cu-more]");
       const listStatus = pick("[data-cu-list-status]");
       const listRetry = pick<HTMLButtonElement>("[data-cu-list-retry]");
+      const foundLine = pick("[data-cu-found-line]");
+      const foundText = pick("[data-cu-found-text]");
+      const foundJump = pick<HTMLButtonElement>("[data-cu-found-jump]");
+      const scanLimited = pick("[data-cu-scan-limited]");
+      const found = pick("[data-cu-found]");
+      const foundTitle = pick("[data-cu-found-title]");
+      const foundStatus = pick("[data-cu-found-status]");
+      const foundRetry = pick<HTMLButtonElement>("[data-cu-found-retry]");
       // 목록 읽기가 실패했을 때 '다시 불러오기'가 같은 요청(처음 목록 또는 더 보기)을 다시 한다.
       let lastAppend = false;
 
@@ -179,7 +213,7 @@ const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
         if (items.length === 0) {
           pick("[data-cu-empty-title]").textContent = filtered ? "찾는 손님이 없습니다" : "아직 손님이 없습니다";
           pick("[data-cu-empty-body]").textContent = filtered
-            ? "이름·찾는 조건·전화번호(숫자 3자리 이상)로 찾습니다. 찾는 말이나 상태 거르기를 지우고 다시 보세요."
+            ? "손님은 이름·찾는 조건·전화번호(숫자 3자리 이상)·이름 초성(예: ㅇㅎㅈ)으로 찾습니다. 찾는 말이나 상태 거르기를 지우고 다시 보세요."
             : "손님을 넣으면 이름·찾는 조건·마지막 연락이 여기에 쌓입니다. 이름은 '가상 손님 1'처럼 줄여 써도 됩니다.";
           pick("[data-cu-empty-new]").hidden = filtered;
           pick("[data-cu-empty-clear]").hidden = !filtered;
@@ -198,6 +232,10 @@ const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
           if (mine !== loadToken) return;
           items = append ? [...items, ...page.items] : page.items;
           cursor = page.nextCursor;
+          if (!append) {
+            scanLimited.textContent = page.scanLimited ? scanLimitedText() : "";
+            scanLimited.hidden = !page.scanLimited;
+          }
           setStatus(listStatus, "", "idle");
           renderList();
         } catch (error) {
@@ -214,10 +252,77 @@ const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
         }
       }
 
+      // ── 한 칸 찾기: 메모·일정(손님은 위 목록이 찾음) ──
+      let foundToken = 0;
+      let foundQuery = "";
+      function hideFound() {
+        foundToken += 1;
+        foundQuery = "";
+        found.hidden = true;
+        foundLine.hidden = true;
+        foundJump.hidden = true;
+        scanLimited.hidden = true;
+        for (const list of root!.querySelectorAll("[data-cu-found-list]")) list.replaceChildren();
+      }
+      function showGroup(key: string, title: string, hits: HTMLElement[]) {
+        pick(`[data-cu-found-head="${key}"]`).textContent = title;
+        pick(`[data-cu-found-list="${key}"]`).replaceChildren(...hits);
+        pick(`[data-cu-found-group="${key}"]`).hidden = hits.length === 0;
+      }
+      function renderFound(q: string, result: SearchResult) {
+        const notes = result.notes.map((note) => searchHit(noteTarget(note).href, noteSnippet(note.body, q), noteMetaText(note, today)));
+        // 거래 일정과 거래 없는 일정은 '일정' 하나로 묶어 날짜가 늦은 것부터 보인다.
+        const events = [
+          ...result.events.map((event) => ({ on: event.dueOn, lines: eventLines(event, today) })),
+          ...result.appointments.map((appointment) => ({ on: appointment.on, lines: appointmentLines(appointment, today) })),
+        ].sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0))
+          .map(({ on, lines }) => searchHit(calendarDayHref(on), lines.head, lines.sub));
+        showGroup("notes", groupTitle("메모", notes.length, result.more.notes), notes);
+        showGroup("events", groupTitle("일정", events.length, result.more.events || result.more.appointments), events);
+        const total = notes.length + events.length;
+        setStatus(foundStatus, total === 0 ? "메모·일정에서는 찾은 것이 없습니다." : "", "idle");
+        foundText.textContent = foundSummaryText({ initials: false, notes: notes.length, events: events.length });
+        foundJump.hidden = total === 0;
+        foundLine.hidden = false;
+      }
+      async function loadFound(q: string) {
+        hideFound();
+        if (!q) return;
+        if (isInitialsSearch(q)) {
+          foundText.textContent = foundSummaryText({ initials: true });
+          foundLine.hidden = false;
+          return;
+        }
+        const mine = foundToken;
+        foundQuery = q;
+        found.hidden = false;
+        foundRetry.hidden = true;
+        for (const group of root!.querySelectorAll<HTMLElement>("[data-cu-found-group]")) group.hidden = true;
+        setStatus(foundStatus, "메모·일정을 찾고 있습니다…", "saving");
+        try {
+          const result = await searchWork(otherSearchQuery(q));
+          if (mine !== foundToken) return;
+          renderFound(q, result);
+        } catch (error) {
+          if (mine !== foundToken) return;
+          const code = errorCode(error);
+          setStatus(foundStatus, `메모·일정을 찾지 못했습니다. ${customerErrorText(code)}`, "error");
+          foundRetry.hidden = !isRetryable(code);
+        }
+      }
+      foundRetry.addEventListener("click", () => {
+        if (foundQuery) void loadFound(foundQuery);
+      });
+      foundJump.addEventListener("click", () => {
+        found.scrollIntoView({ block: "start" });
+        foundTitle.focus({ preventScroll: true });
+      });
+
       function applySearch() {
         query.value = cleanQuery(query.value);
         applied = { ...applied, q: query.value };
         void loadList();
+        void loadFound(applied.q);
       }
       pick("[data-cu-q-go]").addEventListener("click", applySearch);
       query.addEventListener("keydown", (event) => {
@@ -235,6 +340,7 @@ const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
       const clearAll = () => {
         query.value = "";
         applied = { q: "", status: "" };
+        hideFound();
         void loadList();
       };
       clear.addEventListener("click", clearAll);
@@ -285,6 +391,7 @@ const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
           // 새 손님이 맨 위에 보이게 찾기·거르기를 지우고 다시 불러온다.
           query.value = "";
           applied = { q: "", status: "" };
+          hideFound();
           await loadList();
           doneLink.focus();
         } catch (error) {
@@ -333,6 +440,7 @@ const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
         items = [];
         cursor = null;
         cards.replaceChildren();
+        hideFound();
         openNew(false);
         done.hidden = true;
         fillFields(newPanel, null);

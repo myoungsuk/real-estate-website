@@ -246,6 +246,7 @@ const alarms = APPOINTMENT_ALARMS as Record<string, { label: string; timedOnly: 
     import { todayInKorea } from "../../../lib/work/legal-dates.mjs";
     import { APPOINTMENT_DATE_EXPIRED_MESSAGE, appointmentCutoffDate } from "../../../lib/work/appointment-rules.mjs";
     import { customerErrorText, isRetryable } from "../../../lib/work/customers-view.mjs";
+    import { calendarDayFromSearch } from "../../../lib/work/search-view.mjs";
     import {
       APPOINTMENT_MAX_ALARMS,
       APPOINTMENT_TITLE_MAX,
@@ -874,10 +875,11 @@ const alarms = APPOINTMENT_ALARMS as Record<string, { label: string; timedOnly: 
       pick("[data-cal-state-retry]").addEventListener("click", () => void start());
 
       // 열 때마다(뒤로 가기 캐시 복원 포함) 창·거르기를 비우고 오늘이 있는 달을 다시 불러온다.
+      // 손님 화면 한 칸 찾기의 일정 고리(?on=YYYY-MM-DD)로 들어오면 그날이 있는 달·그날을 고른다(주소는 읽기만 하고 쓰지 않음).
       const reset = () => {
         today = todayInKorea();
-        month = monthOf(today);
-        selected = today;
+        selected = calendarDayFromSearch(location.search) ?? today;
+        month = monthOf(selected);
         families = new Set();
         items = [];
         busy = false;
