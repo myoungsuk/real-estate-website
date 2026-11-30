@@ -412,7 +412,7 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
     </div>
   </div>
 
-  <div class:list={["shell", "hw__board", listingCount === 0 && "hw__board--empty"]}>
+  <div class="shell hw__board">
     <div class="hw__board-head">
       <h2 id="listing-heading">최근 등록 매물</h2>
       <p class="hw__board-line">{boardLineParts.map((part, index) => <>{index > 0 && " "}<span>{part}{index < boardLineParts.length - 1 && " ·"}</span></>)}</p>
