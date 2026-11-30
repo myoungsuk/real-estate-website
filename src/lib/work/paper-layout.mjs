@@ -1,0 +1,189 @@
+// 홍보 종이 끌어 옮기기(대조표 13위 PR 2, 사용자 결정 2026-11-30 "11·13 추천대로"): 배치·당기기·검사·되돌리기 순수 함수.
+// 좌표는 그림 크기(1080×1350) 기준 px이고, 부품 자리는 겉 네모의 왼쪽 위(x, y)와 크기 배율 k(처음 크기 = 1)다.
+// 서버 요청·저장·주소·브라우저 저장소를 쓰지 않는다. 화면 부품은 src/lib/work-paper-editor.ts, 그리기는 src/lib/work-done-card.ts.
+
+export const PAPER_EDIT_RULES = Object.freeze({
+  width: 1080,
+  height: 1350,
+  // 움직이는 부품은 종이 가장자리 24px 안쪽, 잠금 띠(사무소 명시사항) 위 16px까지만 간다.
+  margin: 24,
+  lockGap: 16,
+  // 글자 하한: 제목류는 처음 크기의 60%, 본문류는 75%까지만 줄이고, 어떤 경우에도 24px 밑으로 내려가지 않는다.
+  minTextPx: 24,
+  minRatio: Object.freeze({ title: 0.6, body: 0.75 }),
+  maxRatio: 1.6,
+  // 되돌리기 20단계(매출장부 표와 같은 수). 0.6초 안에 이어 누른 화살표는 1단계로 묶는다.
+  undoLimit: 20,
+  mergeMs: 600,
+  nudge: 10,
+  nudgeBig: 50,
+  scaleStep: 0.05,
+  // 거래 완료 알림은 사진이 글을 덮어도 된다(사진은 늘 글 뒤에 그림, 13위 결정 4). 명시 글은 어떤 경우에도 덮지 못한다.
+  photoOverText: true,
+});
+
+// 거래 완료 '기본' 모양의 움직이는 부품. 차례는 그리는 차례(뒤에 그린 것이 위)이자 Tab 차례다.
+// 사무소 명시사항 띠는 부품이 아니라 배경과 함께 그린다(고를 수도 없음). 가격을 켜면 가격 + 보호 문장이 안내 글과 한 덩어리다.
+export const DONE_PARTS = Object.freeze([
+  Object.freeze({ id: "logo", label: "로고", kind: "title" }),
+  Object.freeze({ id: "title", label: "머리 줄 제목", kind: "title" }),
+  Object.freeze({ id: "stamp", label: "도장", kind: "title" }),
+  Object.freeze({ id: "name", label: "단지 이름", kind: "title" }),
+  Object.freeze({ id: "fact", label: "면적·거래 종류", kind: "body" }),
+  Object.freeze({ id: "message", label: "안내 글", kind: "body" }),
+  Object.freeze({ id: "call", label: "상담 칸", kind: "body" }),
+]);
+export const DONE_PRICED_MESSAGE_LABEL = "가격·안내 글";
+
+/** @param {string} id @param {boolean} priced */
+export function donePartLabel(id, priced = false) {
+  if (id === "message" && priced) return DONE_PRICED_MESSAGE_LABEL;
+  return DONE_PARTS.find((part) => part.id === id)?.label ?? id;
+}
+
+const round3 = (value) => Math.round(value * 1000) / 1000;
+
+// 부품이 갈 수 있는 네모. lockTop은 잠금 띠의 위 끝.
+export function freeArea(lockTop, rules = PAPER_EDIT_RULES) {
+  return { left: rules.margin, top: rules.margin, right: rules.width - rules.margin, bottom: lockTop - rules.lockGap };
+}
+
+// 칸 밖으로 나간 부품을 칸 안으로 당긴다. 크기는 그대로 두고 자리만 옮긴다. fits가 false면 칸보다 커서 다 들어갈 수 없다.
+export function clampPlace(box, area) {
+  const fitsW = box.w <= area.right - area.left + 0.5;
+  const fitsH = box.h <= area.bottom - area.top + 0.5;
+  let x = box.x;
+  let y = box.y;
+  if (x + box.w > area.right) x = Math.floor(area.right - box.w);
+  if (y + box.h > area.bottom) y = Math.floor(area.bottom - box.h);
+  if (x < area.left) x = area.left;
+  if (y < area.top) y = area.top;
+  return { x, y, pulled: x !== box.x || y !== box.y, fits: fitsW && fitsH };
+}
+
+// 크기 배율의 아래·위 끝. part.minPx는 지금 배율 k에서 그 부품의 가장 작은 글자(px, 그림만 있으면 null).
+// 24px 하한은 글자가 배율에 비례한다고 보고 어림하므로, 화면은 줄인 뒤 다시 재어 24px 밑이면 되돌린다.
+export function scaleLimits(part, rules = PAPER_EDIT_RULES) {
+  const ratio = rules.minRatio[part.kind] ?? rules.minRatio.body;
+  const byPx = part.minPx ? (rules.minTextPx * part.k) / part.minPx : 0;
+  return { min: round3(Math.max(ratio, byPx)), max: rules.maxRatio };
+}
+
+// '+'·'−'·'크게'·'작게': 5%씩. 끝에 닿으면 limited.
+export function stepScale(k, direction, limits, rules = PAPER_EDIT_RULES) {
+  const want = round3(direction > 0 ? k * (1 + rules.scaleStep) : k / (1 + rules.scaleStep));
+  const next = Math.min(limits.max, Math.max(limits.min, want));
+  return { k: next, limited: next !== want };
+}
+
+// 화살표·단추 옮기기: 10px, Shift는 50px. direction은 "up" | "down" | "left" | "right".
+export function nudgePlace(place, direction, big = false, rules = PAPER_EDIT_RULES) {
+  const step = big ? rules.nudgeBig : rules.nudge;
+  const dx = direction === "left" ? -step : direction === "right" ? step : 0;
+  const dy = direction === "up" ? -step : direction === "down" ? step : 0;
+  return { x: Math.round(place.x + dx), y: Math.round(place.y + dy), k: place.k };
+}
+
+// 끌기: 누른 때의 자리에서 그림 px만큼 옮긴다(자리는 정수 px).
+export function dragPlace(start, dx, dy) {
+  return { x: Math.round(start.x + dx), y: Math.round(start.y + dy), k: start.k };
+}
+
+// 모서리 손잡이: 끄는 가로 거리만큼 배율을 바꾸고 반대쪽 모서리를 그 자리에 둔다. corner는 "nw" | "ne" | "sw" | "se".
+export function resizePlace(start, corner, dx, limits) {
+  const sign = corner.includes("e") ? 1 : -1;
+  const want = (start.k * (start.w + sign * dx)) / start.w;
+  const k = round3(Math.min(limits.max, Math.max(limits.min, want)));
+  const ratio = k / start.k;
+  const w = start.w * ratio;
+  const h = start.h * ratio;
+  return {
+    x: Math.round(corner.includes("w") ? start.x + start.w - w : start.x),
+    y: Math.round(corner.includes("n") ? start.y + start.h - h : start.y),
+    k,
+    limited: k !== round3(want),
+  };
+}
+
+const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const fail = (code, part, message) => ({ ok: /** @type {const} */ (false), error: { code, partId: part?.id ?? null, message } });
+
+// 마지막 검사(그림 만들기 직전): ① 모두 종이 안 ② 잠금 띠와 겹치지 않음 ③ 글자 하한 ④ 명시 글이 사진에 덮이지 않음.
+// layout = { lockTop, parts: [{ id, label, kind, x, y, w, h, k, minPx, photo?, disclosure? }] }. 하나라도 어긋나면 까닭 한 줄을 돌려준다.
+export function checkPaperLayout(layout, rules = PAPER_EDIT_RULES) {
+  const parts = layout?.parts ?? [];
+  const tol = 0.5;
+  const bottom = layout.lockTop - rules.lockGap;
+  for (const part of parts) {
+    if (part.x < rules.margin - tol || part.y < rules.margin - tol || part.x + part.w > rules.width - rules.margin + tol || part.y + part.h > rules.height - rules.margin + tol) {
+      return fail("PAPER_OUTSIDE", part, `'${part.label}' 자리가 종이 밖이라 그림을 만들지 않았습니다. 종이 안으로 옮겨 주세요.`);
+    }
+    if (part.y + part.h > bottom + tol) {
+      return fail("PAPER_LOCK_OVERLAP", part, `'${part.label}' 자리가 사무소 명시사항 띠에 닿아 그림을 만들지 않았습니다. 위로 옮기거나 작게 해 주세요.`);
+    }
+  }
+  for (const part of parts) {
+    if (part.photo) continue;
+    const limits = scaleLimits(part, rules);
+    if ((part.minPx !== null && part.minPx !== undefined && part.minPx < rules.minTextPx) || part.k < limits.min - 0.0005 || part.k > limits.max + 0.0005) {
+      return fail("PAPER_TEXT_SIZE", part, `'${part.label}' 글자 크기가 정한 범위를 벗어나 그림을 만들지 않았습니다. '처음 배치로'를 누르거나 크기를 다시 맞춰 주세요.`);
+    }
+  }
+  for (const photo of parts.filter((part) => part.photo)) {
+    for (const part of parts) {
+      if (part === photo || part.photo || !overlaps(photo, part)) continue;
+      if (part.disclosure || !rules.photoOverText) {
+        return fail("PAPER_TEXT_COVERED", part, `사진이 '${part.label}' 자리를 덮어 그림을 만들지 않았습니다. 사진을 옮기거나 작게 해 주세요.`);
+      }
+    }
+  }
+  return { ok: /** @type {const} */ (true) };
+}
+
+// 부품 자리 덮어쓰기(고친 부품만 { [id]: { x, y, k } }). 손대지 않은 부품은 그림 함수의 처음 자리를 쓴다. 비면 처음 배치다.
+export function copyOverrides(overrides) {
+  /** @type {Record<string, { x: number; y: number; k: number }>} */
+  const out = {};
+  for (const [id, place] of Object.entries(overrides ?? {})) out[id] = { x: place.x, y: place.y, k: place.k };
+  return out;
+}
+export const isFirstLayout = (overrides) => Object.keys(overrides ?? {}).length === 0;
+
+// 되돌리기 기록(화면 메모리에만). 기록마다 배치 덮어쓰기 한 벌을 둔다(사진은 그림 대신 번호만 — PR 4).
+/** @typedef {Record<string, { x: number; y: number; k: number }>} PaperOverrides */
+/** @typedef {{ undo: PaperOverrides[]; redo: PaperOverrides[]; lastKey: string | null; lastAt: number }} PaperHistory */
+/** @returns {PaperHistory} */
+export function emptyHistory() {
+  return { undo: [], redo: [], lastKey: null, lastAt: Number.NEGATIVE_INFINITY };
+}
+
+// 한 단계 남기기. before는 바꾸기 전 배치. key가 같고 앞 단계와 0.6초 안이면(이어 누른 화살표) 앞 단계에 묶는다.
+/** @param {PaperHistory} history @param {PaperOverrides} before @param {{ key?: string | null; at?: number }} [step] @returns {PaperHistory} */
+export function recordStep(history, before, { key = null, at = 0 } = {}, rules = PAPER_EDIT_RULES) {
+  if (key && history.lastKey === key && at - history.lastAt <= rules.mergeMs && history.undo.length > 0) {
+    return { ...history, lastAt: at };
+  }
+  return { undo: [...history.undo, copyOverrides(before)].slice(-rules.undoLimit), redo: [], lastKey: key, lastAt: at };
+}
+
+// 되돌리기: 지금 배치를 '다시' 쪽에 넣고 앞 배치를 돌려준다. 없으면 null.
+/** @param {PaperHistory} history @param {PaperOverrides} current @returns {{ history: PaperHistory; overrides: PaperOverrides } | null} */
+export function undoStep(history, current, rules = PAPER_EDIT_RULES) {
+  if (history.undo.length === 0) return null;
+  return {
+    history: { undo: history.undo.slice(0, -1), redo: [...history.redo, copyOverrides(current)].slice(-rules.undoLimit), lastKey: null, lastAt: Number.NEGATIVE_INFINITY },
+    overrides: copyOverrides(history.undo.at(-1)),
+  };
+}
+/** @param {PaperHistory} history @param {PaperOverrides} current @returns {{ history: PaperHistory; overrides: PaperOverrides } | null} */
+export function redoStep(history, current, rules = PAPER_EDIT_RULES) {
+  if (history.redo.length === 0) return null;
+  return {
+    history: { undo: [...history.undo, copyOverrides(current)].slice(-rules.undoLimit), redo: history.redo.slice(0, -1), lastKey: null, lastAt: Number.NEGATIVE_INFINITY },
+    overrides: copyOverrides(history.redo.at(-1)),
+  };
+}
+
+// 고른 것 한 줄(aria-live).
+export const selectionLine = (label) => (label ? `고른 것: ${label} — 화살표 10px, Shift+화살표 50px, + / − 크기` : "종이 위 글을 누르거나 Tab으로 고르면 옮길 수 있습니다.");
+export const pulledMessage = (labels) => `사무소 명시사항 띠 위·종이 안으로만 옮길 수 있어 ${labels.map((label) => `'${label}'`).join("·")} 자리를 칸 안으로 당겼습니다.`;
