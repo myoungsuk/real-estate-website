@@ -86,8 +86,14 @@ export const ledgerEntry = (n, body = {}) => ({
   snapContractOn: "2026-11-02", snapBalanceOn: "2026-12-20", memo: "", version: 1, createdAt: "2026-11-23T05:00:00.000Z", updatedAt: "2026-11-23T05:00:00.000Z", unpaidWon: 1_540_000, basisOn: "2026-12-20", ...body,
 });
 
+// 거래에 넣은 뒤 '손님 메모에 계약 요약 넣기' 칸(2026-11-30)이 받는 메모(POST /notes, camelCase, 가상 값)
+export const noteOf = (n, body = {}) => ({
+  id: uuid(1100 + n), customerId: body.customerId ?? null, dealId: body.dealId ?? null, body: body.body ?? "", source: "manual", fileId: null,
+  version: 1, createdAt: "2026-11-23T05:00:00.000Z", updatedAt: "2026-11-23T05:00:00.000Z",
+});
+
 // 가짜 업무 API. ai: { enabled, list, groups(Map id → 차례대로 돌려줄 묶음 응답 배열, 마지막 것을 계속), estimate(pages), create(body), cancel, confirm(body),
-//   ledger: { list(searchParams), create(body) }(없으면 장부 줄 0개·만들기 201) }
+//   ledger: { list(searchParams), create(body) }(없으면 장부 줄 0개·만들기 201), notes: { create(body) }(없으면 201, "abort"면 답 없이 끊음) }
 export async function setup(page, { width = 390, aiEnabled = true, copiesA = 2, dealStatus = "contracted", ai = {} } = {}) {
   await page.addInitScript(() => {
     window.__blobUrls = 0;
@@ -161,6 +167,12 @@ export async function setup(page, { width = 390, aiEnabled = true, copiesA = 2, 
     if (path === "/ledger" && method === "POST") {
       const body = request.postDataJSON();
       return route.fulfill(ai.ledger?.create ? ai.ledger.create(body) : envelope({ entry: ledgerEntry(calls.writes.length, body), warnings: [] }, 201));
+    }
+    if (path === "/notes" && method === "POST") {
+      const body = request.postDataJSON();
+      const answer = ai.notes?.create?.(body);
+      if (answer === "abort") return route.abort("failed");
+      return route.fulfill(answer ?? envelope({ note: noteOf(calls.writes.length, body) }, 201));
     }
     const content = path.match(/^\/files\/([^/]+)\/content$/u);
     if (content) return route.fulfill({ status: 200, contentType: "image/png", body: PNG });

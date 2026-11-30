@@ -16,6 +16,7 @@ import { element, setStatus } from "./work-customers-dom";
 import { confirmAiGroup, readAiDeal, readAiGroup, type AiConfirmResult, type AiDeal, type AiDealDetail, type AiGroupView, type AiJob } from "./work-ai-client";
 import { fileContentUrl } from "./work-files-client";
 import { aiLedgerSection } from "./work-ai-ledger";
+import { aiMemoSection } from "./work-ai-memo";
 import {
   AI_CHANGE_TEXT,
   AI_COPY_TRASHED_TEXT,
@@ -115,6 +116,8 @@ export function mountAiReview(page: HTMLElement) {
   let done: AiConfirmResult | null = null;
   // 거래에 넣은 뒤 한 번만 만드는 장부 칸. 다시 그려도 같은 마디를 붙여 장부 목록을 다시 읽지 않는다.
   let ledgerBox: HTMLElement | null = null;
+  // 거래에 넣은 뒤 한 번만 만드는 손님 메모 칸(계약 요약). 다시 그려도 같은 마디를 붙여 고친 글이 남는다.
+  let memoBox: HTMLElement | null = null;
   const images = new Map<number, HTMLImageElement>();
 
   const jobOf = (runIndex: number): AiJob | undefined => view?.jobs.find((job) => job.runIndex === runIndex);
@@ -732,6 +735,7 @@ export function mountAiReview(page: HTMLElement) {
     try {
       done = await confirmAiGroup(groupId, aiConfirmBody(comparison, choices, detail.deal.version));
       ledgerBox = aiLedgerSection(done.deal as unknown as Parameters<typeof aiLedgerSection>[0], detail.parties.map((party) => party.role));
+      memoBox = aiMemoSection(done.deal as unknown as Parameters<typeof aiMemoSection>[0], done.events, detail.parties, from);
       busy = false;
       step = "done";
       setStatus(status, "", "idle");
@@ -896,6 +900,7 @@ export function mountAiReview(page: HTMLElement) {
         nodes.push(evts);
       }
       if (ledgerBox) nodes.push(ledgerBox);
+      if (memoBox) nodes.push(memoBox);
       const go = element("a", "work-primary-button axr-done-go", "손님 카드로 돌아가기");
       go.href = back.href;
       const act = element("div", "ax-act");
@@ -966,6 +971,7 @@ export function mountAiReview(page: HTMLElement) {
     manualDrafts = {};
     done = null;
     ledgerBox = null;
+    memoBox = null;
     images.clear();
     void start();
   });
