@@ -6,6 +6,7 @@ import {
   REALPRICE_MAJOR_DAYS,
   REALPRICE_MAJOR_TOP,
   REALPRICE_RANGE_DEFAULT_MONTHS,
+  REALPRICE_TRADE_SORTS,
   REALPRICE_TRADES_LIMIT_MAX,
   REALPRICE_RANGE_MAX_MONTHS,
   REALPRICE_TRADES_LIMIT_DEFAULT,
@@ -17,6 +18,18 @@ import {
   DEFAULT_REALPRICE_FILTERS,
   DONG_GU_UMD_NAMES,
   REALPRICE_LAWD_OPTIONS,
+  REALPRICE_MAJOR_GROUPS,
+  REALPRICE_SORT_DEFAULT,
+  REALPRICE_SORT_OPTIONS,
+  isRealpriceSort,
+  listCaption,
+  majorAreaRange,
+  majorGroupCount,
+  majorGroups,
+  majorQueries,
+  majorUnique,
+  sortLabel,
+  sortNote,
   REALPRICE_PERIODS,
   REALPRICE_VIEW_HIGH_PAGE_SIZE,
   REALPRICE_VIEW_MAJOR_DAYS,
@@ -266,10 +279,10 @@ test("P1-f 거르기 단추 글자와 '켜짐' 줄", () => {
   assert.deepEqual(chipText("price", ""), { text: "금액", set: false });
   assert.equal(activeFilterLine(DEFAULT_REALPRICE_FILTERS), "거르기 없음 · 해제 거래 뺌");
   assert.equal(activeFilterLine({ ...DEFAULT_REALPRICE_FILTERS, q: "가상숲", area: "middle", highOnly: true, excludeCancelled: false }), "켜짐: '가상숲' · 60 ~ 85㎡ · 신고가만 · 해제 포함");
-  assert.equal(activeFilterLine(DEFAULT_REALPRICE_FILTERS, { major: true }), "최근 30일 매매 신고가 + 금액 상위 10건");
+  assert.equal(activeFilterLine(DEFAULT_REALPRICE_FILTERS, { major: true }), "최근 30일 매매 신고가·금액·84㎡대·59㎡대 TOP 10");
   assert.equal(
     activeFilterLine({ ...DEFAULT_REALPRICE_FILTERS, period: "36", kind: "presale", price: "over7" }, { major: true }),
-    "최근 30일 매매 신고가 + 금액 상위 10건 · 켜짐: 7억 초과",
+    "최근 30일 매매 신고가·금액·84㎡대·59㎡대 TOP 10 · 켜짐: 7억 초과",
     "주요 거래는 서버가 정한 기간·종류를 켜짐 줄에 쓰지 않음",
   );
 });
@@ -311,4 +324,80 @@ test("TK-144 구 거르기(0008): 단추는 전체 + 5개 구, 처음 값 전체
     tradeRegionText({ umdName: "천동" }), tradeRegionText({ lawdCd: "30200", umdName: "" }),
   ], ["서구 · 갈마동", "동구 · 천동", "천동", "유성구"]);
   assert.equal(usageView({ today: { apiCalls: 400, callBudget: 8_000 } }).calls, "400회 / 예산 8,000회");
+});
+
+test("정렬(2026-11-30): 서버 sort 값과 같고, 계약일순이면 요청 주소가 정렬을 더하기 전과 같다. 다른 정렬은 커서 앞에 sort를 싣는다", () => {
+  assert.deepEqual(REALPRICE_SORT_OPTIONS.map((option) => option.value), [...REALPRICE_TRADE_SORTS], "worker REALPRICE_TRADE_SORTS와 같은 값·순서");
+  assert.equal(REALPRICE_SORT_DEFAULT, REALPRICE_TRADE_SORTS[0]);
+  assert.deepEqual(REALPRICE_SORT_OPTIONS.map((option) => option.label), ["계약일순", "올라온 순", "높은 가격순"]);
+  assert.deepEqual(["date", "received", "price", "area", "", undefined].map(isRealpriceSort), [true, true, true, false, false, false]);
+  assert.equal(sortLabel("received"), "올라온 순");
+  assert.equal(sortLabel("nope"), "계약일순", "모르는 값은 첫 선택지");
+  const base = tradesQuery(DEFAULT_REALPRICE_FILTERS, { todayKst: TODAY });
+  assert.equal(tradesQuery(DEFAULT_REALPRICE_FILTERS, { todayKst: TODAY, sort: "date" }), base, "계약일순은 sort를 보내지 않음");
+  assert.equal(tradesQuery(DEFAULT_REALPRICE_FILTERS, { todayKst: TODAY, sort: "nope" }), base, "모르는 정렬도 보내지 않음");
+  assert.equal(tradesQuery(DEFAULT_REALPRICE_FILTERS, { todayKst: TODAY, sort: "price", cursor: "c1" }), "sort=price&cursor=c1");
+  assert.equal(tradesQuery(DEFAULT_REALPRICE_FILTERS, { todayKst: TODAY, sort: "received" }), "sort=received");
+  assert.equal(tradesQuery(DEFAULT_REALPRICE_FILTERS, { todayKst: TODAY, major: true, sort: "price" }), "view=major", "주요 거래는 정렬을 보내지 않음(서버가 정함)");
+});
+
+test("높은 가격순 기준 한 줄: 종류 '전체'는 매매·전월세 기준을 함께, 전월세만이면 보증금 기준, 매매·분양권만이거나 다른 정렬이면 빈 글. 표 이름은 정렬·주요 거래에 맞춤", () => {
+  assert.equal(sortNote("price", "all"), "높은 가격순: 매매는 매매가(분양권은 거래 금액), 전월세는 보증금 기준입니다. 월세는 세지 않습니다.");
+  assert.equal(sortNote("price", "rent"), "높은 가격순: 보증금 기준입니다. 월세는 세지 않습니다.");
+  assert.equal(sortNote("price", "sale"), "");
+  assert.equal(sortNote("price", "presale"), "");
+  assert.equal(sortNote("date", "all"), "");
+  assert.equal(sortNote("received", "rent"), "");
+  assert.equal(listCaption(), "실거래 목록(계약일 최근순)");
+  assert.equal(listCaption({ sort: "received" }), "실거래 목록(올라온 순(처음 받은 때 최근순))");
+  assert.equal(listCaption({ sort: "price" }), "실거래 목록(높은 가격순)");
+  assert.equal(listCaption({ sort: "price", major: true }), "주요 거래 목록(묶음마다 금액 높은 순)");
+});
+
+test("주요 거래 묶음(2026-11-30): 신고가·금액은 '전체' 응답 하나로, 84㎡대(전용 80 ~ 85㎡)·59㎡대(전용 55 ~ 60㎡)는 면적을 좁힌 요청으로. 고른 평형과 겹치지 않는 면적 묶음은 부르지 않음", () => {
+  assert.deepEqual(REALPRICE_MAJOR_GROUPS.map((group) => [group.key, group.label]), [["high", "신고가 TOP 10"], ["top", "금액 TOP 10"], ["m84", "84㎡대 TOP 10"], ["m59", "59㎡대 TOP 10"]]);
+  const [, , m84, m59] = REALPRICE_MAJOR_GROUPS;
+  assert.deepEqual(majorAreaRange(DEFAULT_REALPRICE_FILTERS, m84), { min: "80", max: "85" });
+  assert.deepEqual(majorAreaRange(DEFAULT_REALPRICE_FILTERS, m59), { min: "55", max: "60" });
+  assert.deepEqual(majorAreaRange({ ...DEFAULT_REALPRICE_FILTERS, area: "small" }, m59), { min: "55", max: "60" });
+  assert.equal(majorAreaRange({ ...DEFAULT_REALPRICE_FILTERS, area: "small" }, m84), null, "60㎡ 이하와 80 ~ 85㎡는 겹치지 않음");
+  assert.equal(majorAreaRange({ ...DEFAULT_REALPRICE_FILTERS, area: "middle" }, m59), null, "60㎡ 초과(60.01부터)와 55 ~ 60㎡는 겹치지 않음");
+  assert.deepEqual(majorAreaRange({ ...DEFAULT_REALPRICE_FILTERS, area: "middle" }, m84), { min: "80", max: "85" });
+  assert.equal(majorAreaRange({ ...DEFAULT_REALPRICE_FILTERS, area: "large" }, m84), null);
+  assert.deepEqual(majorQueries(DEFAULT_REALPRICE_FILTERS, { todayKst: TODAY }), [
+    { source: "all", query: "view=major" },
+    { source: "m84", query: "view=major&areaMin=80&areaMax=85" },
+    { source: "m59", query: "view=major&areaMin=55&areaMax=60" },
+  ]);
+  assert.deepEqual(majorQueries({ ...DEFAULT_REALPRICE_FILTERS, area: "small", q: "가상숲" }, { todayKst: TODAY, watch: true }).map((entry) => entry.source), ["all", "m59"]);
+  const [, small59] = majorQueries({ ...DEFAULT_REALPRICE_FILTERS, area: "small", q: "가상숲" }, { todayKst: TODAY, watch: true });
+  const params = new URLSearchParams(small59.query);
+  assert.deepEqual([params.get("view"), params.get("q"), params.get("watch"), params.get("areaMin"), params.get("areaMax")], ["major", "가상숲", "1", "55", "60"], "찾는 말·관심 단지는 그대로, 면적만 바꿈");
+});
+
+test("주요 거래 묶음 나누기: 묶음마다 금액 높은 순 10건, 신고가가 10건보다 많으면 '몇 건 가운데', 신고가 판정 전이면 신고가 묶음은 비고, 같은 거래는 한 번만 센다", () => {
+  const row = (n, extra = {}) => ({ tradeKey: `sale:202611:${String(n).padStart(20, "0")}:0`, kind: "sale", dealDate: "2026-11-10", priceWon: 300_000_000 + n * 1_000_000, recordHigh: false, ...extra });
+  const highs = Array.from({ length: 14 }, (_, n) => row(n + 1, { recordHigh: true }));
+  const all = [...highs, row(40), row(41, { priceWon: 999_000_000 })];
+  const m84 = [row(41, { priceWon: 999_000_000 }), row(50)];
+  const groups = majorGroups({ all, m84, m59: [] });
+  assert.deepEqual(groups.map((group) => [group.key, group.items.length]), [["high", 10], ["top", 10], ["m84", 2], ["m59", 0]]);
+  assert.equal(groups[0].items[0].tradeKey, row(14).tradeKey, "신고가 묶음은 금액 높은 신고가부터");
+  assert.ok(groups[0].items.every((item) => item.recordHigh === true));
+  assert.equal(groups[1].items[0].tradeKey, row(41).tradeKey, "금액 묶음은 신고가 여부와 상관없이 금액 순");
+  assert.equal(majorGroupCount(groups[0]), "신고가 14건 가운데 금액 높은 10건");
+  assert.equal(majorGroupCount(groups[1]), "10건");
+  assert.equal(majorGroupCount(groups[2]), "2건");
+  assert.equal(majorGroupCount(groups[3]), "거래 없음");
+  const same = majorGroups({ all: [row(1, { dealDate: "2026-11-01" }), row(2, { priceWon: 301_000_000, dealDate: "2026-11-05" })] });
+  assert.deepEqual(same[1].items.map((item) => item.dealDate), ["2026-11-05", "2026-11-01"], "금액이 같으면 계약일이 늦은 것 먼저");
+  assert.deepEqual(majorGroups({ all: [row(1)] }).map((group) => group.key), ["high", "top"], "부르지 않은 면적 묶음은 두지 않음");
+  const notReady = majorGroups({ all }, { showHigh: false });
+  assert.equal(notReady[0].items.length, 0, "신고가 판정 전이면 신고가 묶음은 빔");
+  assert.equal(notReady[1].items.length, 10);
+  const highOnly = majorGroups({ all, m84 }, { highOnly: true });
+  assert.deepEqual(highOnly.map((group) => group.items.length), [10, 10, 0], "'신고가만'이면 묶음마다 신고가만");
+  const unique = majorUnique(groups);
+  assert.equal(new Set(unique.map((item) => item.tradeKey)).size, unique.length);
+  assert.equal(unique.length, 13, "신고가 10 + 금액 묶음에만 있는 2(가장 비싼 거래·신고가 아닌 거래) + 84㎡대에만 있는 1, 겹친 거래는 한 번");
 });

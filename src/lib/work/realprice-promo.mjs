@@ -31,6 +31,26 @@ export const PROMO_STYLES = Object.freeze([
 ]);
 export const PROMO_STYLE_DEFAULT = "basic";
 export const isPromoStyle = (value) => PROMO_STYLES.some(([key]) => key === value);
+// 담는 방식 3가지(3위 일, 2026-11-30 대장 지시 "표·한 곳씩"): 모아 보기(지금 그림 그대로, 4건까지 한 장) · 표 한 장(담은 거래 모두를 표 한 장에) ·
+// 한 건씩(거래마다 그림 한 장). 카드 모양 4가지(색)와 따로 고르고, 고른 값은 화면 메모리에만 둔다.
+export const PROMO_LAYOUTS = Object.freeze([
+  ["group", "모아 보기"],
+  ["table", "표 한 장"],
+  ["each", "한 건씩"],
+]);
+export const PROMO_LAYOUT_DEFAULT = "group";
+export const isPromoLayout = (value) => PROMO_LAYOUTS.some(([key]) => key === value);
+// 넣을 것: 그래프(흐름선, 처음 켬 = 지금 그림 그대로)·최근 거래(같은 단지·같은 전용면적의 최근 매매, 처음 끔).
+/** @type {Readonly<{ chart: boolean, recent: boolean }>} */
+export const PROMO_PARTS_DEFAULT = Object.freeze({ chart: true, recent: false });
+// 미리보기 칸의 접힌 '담는 방식·넣을 것' 줄에 보이는 지금 고른 값(예: "모아 보기 · 그래프"). 넣을 것을 다 끄면 담는 방식만.
+/** @param {string | undefined} layout @param {{ chart?: boolean, recent?: boolean }} parts */
+export function promoLookSummary(layout, parts) {
+  const name = (PROMO_LAYOUTS.find(([key]) => key === layout) ?? PROMO_LAYOUTS[0])[1];
+  return [name, parts.chart !== false ? "그래프" : "", parts.recent === true ? "최근 거래" : ""].filter(Boolean).join(" · ");
+}
+// 최근 거래는 거래마다 3건까지(해제·직거래·그 거래 자신은 뺌). 단지 상세 응답(realprice/complex)의 recent[](최근 20건)에서 고른다.
+export const PROMO_RECENT_MAX = 3;
 
 // 지역 말(0008, 대전 5개 구): 그 전에 '대전 동구'로 고정돼 있던 자리만 고른 거래의 구로 바꾼다. 구 이름을 새 자리에 넣지는 않는다
 // (2026-11-25 사용자 결정 "홍보물에는 안 넣어도 돼"). 고른 거래가 모두 한 구면 '대전 서구'처럼, 여러 구가 섞이면 '대전'만 쓴다.
@@ -116,6 +136,32 @@ export function takeButtonView(visible, pickedKeys, max = PROMO_IDS_MAX) {
 export function takeResultText(added, skippedCancelled, total) {
   const skipped = skippedCancelled > 0 ? ` 해제 거래 ${skippedCancelled}건은 건너뛰었습니다.` : "";
   return `${added}건을 담았습니다.${skipped} ${selectionText(total)}.`;
+}
+
+// 주요 거래 묶음의 '다 담기'(2026-11-30): 묶음 이름을 붙인 단추 글자와, 자리가 모자라 못 담는 건수(over). 담기 상한은 그대로 PROMO_IDS_MAX건이다.
+// 묶음 안 거래가 남은 자리보다 많으면 위(금액 높은 순)에서 남은 자리만큼 담고, 못 담는 건수를 단추 옆에 미리 알린다.
+// 다 찼을 때(2026-11-30 사용자 결정 "'자리 없음'으로"): 그 묶음에서 담은 것이 있으면 'n건 담음', 없으면 '자리 없음'.
+// 담은 것이 없는 묶음에 '6건 담음'이 보이면 그 묶음을 담은 것처럼 읽혀서다. 해제 거래만 있는 묶음은 그대로 '담을 거래 없음'.
+export function takeGroupView(short, visible, pickedKeys, max = PROMO_IDS_MAX) {
+  const room = max - pickedKeys.size;
+  const candidates = visible.filter((item) => isPromoSelectable(item) && !pickedKeys.has(item.tradeKey)).length;
+  const pickedHere = visible.filter((item) => pickedKeys.has(item.tradeKey)).length;
+  if (room <= 0 && (candidates > 0 || pickedHere > 0)) return { text: pickedHere > 0 ? `${pickedHere}건 담음` : "자리 없음", disabled: true, over: candidates };
+  if (candidates === 0) return { text: visible.some((item) => pickedKeys.has(item.tradeKey)) ? `${short} 다 담음` : "담을 거래 없음", disabled: true, over: 0 };
+  const count = Math.min(room, candidates);
+  return { text: candidates <= room ? `${short} ${count}건 다 담기` : `${short} 위에서 ${count}건 담기`, disabled: false, over: candidates - count };
+}
+
+// 묶음 '다 담기' 단추 옆 한 줄: 자리가 모자라 못 담는 건수. 없으면 빈 글.
+export function takeGroupNote(over, max = PROMO_IDS_MAX) {
+  return over > 0 ? `${over}건은 자리가 없어 담지 못합니다(최대 ${max}건).` : "";
+}
+
+// 묶음 '다 담기' 뒤 알림(화면 읽기 프로그램에도 읽힘): 담은 건수·건너뛴 해제 거래·넘친 건수·지금 담은 수.
+export function takeGroupResultText(short, added, skippedCancelled, over, total, max = PROMO_IDS_MAX) {
+  const skipped = skippedCancelled > 0 ? ` 해제 거래 ${skippedCancelled}건은 건너뛰었습니다.` : "";
+  const left = over > 0 ? ` ${over}건은 자리가 없어 담지 못했습니다(최대 ${max}건).` : "";
+  return `${short} 묶음에서 ${added}건을 담았습니다.${skipped}${left} ${selectionText(total)}.`;
 }
 
 // ── 서버 응답 → 쓸 거래·알림 ──
@@ -345,6 +391,20 @@ const cardItem = (item, insight) => ({
   flow: itemFlow(item, insight),
 });
 
+// 최근 거래 한 줄들: 단지 상세 응답의 고른 면적(area)이 그 거래의 전용면적과 같을 때만, 해제·직거래·그 거래 자신을 빼고 계약일 최근순 max건.
+// 돌려주는 값: ["11.2 5억 2,000 · 12층", …]. 매매가 아니거나 면적이 다르면(단지 상세가 다른 면적을 골랐을 때) 빈 배열.
+export function promoRecentLines(item, area, max = PROMO_RECENT_MAX) {
+  if (item?.kind !== "sale" || !area || !Array.isArray(area.recent) || Number(area.areaM2) !== Number(item.areaM2)) return [];
+  return area.recent
+    .filter((row) => row && row.cancelled !== true && row.dealingGbn !== "direct" && row.tradeKey !== item.tradeKey && Number.isSafeInteger(row.priceWon) && /^\d{4}-\d{2}-\d{2}$/u.test(row.dealDate ?? ""))
+    .sort((a, b) => (a.dealDate === b.dealDate ? (a.tradeKey < b.tradeKey ? 1 : -1) : (a.dealDate < b.dealDate ? 1 : -1)))
+    .slice(0, max)
+    .map((row) => {
+      const floor = floorText(row.floor);
+      return `${shortDay(row.dealDate, row.dealDate.slice(0, 4) !== item.dealDate.slice(0, 4))} ${shortAmount(row.priceWon)}${floor ? ` · ${floor}` : ""}`;
+    });
+}
+
 // 장 나누기: 4건까지 한 장, 5 ~ 6건은 3건씩 두 장(5건은 3 + 2). 담는 최대 건수(PROMO_IDS_MAX)를 넘는 거래는 넣지 않는다.
 export function promoPages(items) {
   const list = items.slice(0, PROMO_IDS_MAX);
@@ -372,15 +432,29 @@ export function promoUpText(item) {
 // 신고가 판정 기준은 그림에도 넣지 않는다(P1-e 받은 시각 막기는 그대로). 2026-11-27부터 글 4가지에는 출처·흐름 기준·명시사항 5항목을 넣지 않으므로
 // 이 셋은 그림 아래 칸에만 있다(글 끝에는 상호·연락처 한 줄만, 2026-11-27 사용자 답 15:54:03).
 // insights: 거래 ID → 거래 흐름 응답 한 개(없거나 못 받았으면 빈 값). basis는 그 장에 실제로 그린 흐름 항목만 적는다.
-export function promoCards({ items, receivedAt, office, insights = {}, style = PROMO_STYLE_DEFAULT }) {
+// layout(담는 방식): group 지금 장 나누기 · table 담은 거래 모두 한 장(표) · each 거래마다 한 장(제목은 그 거래 하나로, 장 번호를 붙이지 않음).
+// parts(넣을 것): chart가 false면 흐름선만 빼고 직전 거래·최고가 대비·3개월 칸은 그대로, recent가 true면 recent(거래 ID → 단지 상세 고른 면적)의 최근 거래 줄을 넣는다.
+// 처음 값(group·그래프 켬·최근 거래 끔)이면 카드 자료는 이 칸을 더하기 전과 같다(layout·recent 칸을 넣지 않음).
+export function promoCards({ items, receivedAt, office, insights = {}, style = PROMO_STYLE_DEFAULT, layout = PROMO_LAYOUT_DEFAULT, parts = PROMO_PARTS_DEFAULT, recent = {} }) {
   if (promoBlockReason({ items, receivedAt, office })) return [];
-  const pages = promoPages(items);
+  const shape = isPromoLayout(layout) ? layout : PROMO_LAYOUT_DEFAULT;
+  const list = items.slice(0, PROMO_IDS_MAX);
+  const pages = shape === "table" ? (list.length ? [list] : []) : shape === "each" ? list.map((item) => [item]) : promoPages(items);
   const title = promoTitle(items);
+  const chart = parts?.chart !== false;
+  const withRecent = parts?.recent === true;
   return pages.map((pageItems, index) => {
-    const cardItems = pageItems.map((item) => cardItem(item, insights[item.tradeKey] ?? null));
+    const cardItems = pageItems.map((item) => {
+      const base = cardItem(item, insights[item.tradeKey] ?? null);
+      if (!chart && base.flow) base.flow = { ...base.flow, chart: false };
+      if (withRecent) base.recent = promoRecentLines(item, recent[item.tradeKey] ?? null);
+      return base;
+    });
+    const pageTitle = shape === "each" ? promoTitle(pageItems) : pages.length > 1 ? `${title} · ${index + 1}/${pages.length}장` : title;
     return {
-      title: pages.length > 1 ? `${title} · ${index + 1}/${pages.length}장` : title,
-      allHigh: pages.length === 1 && allHigh(pageItems), // 한 장에 모두 신고가면 제목에 "신고가"가 있어 줄마다 표를 달지 않음
+      ...(shape === "group" ? {} : { layout: shape }),
+      title: pageTitle,
+      allHigh: (pages.length === 1 || shape === "each") && allHigh(pageItems), // 한 장에 모두 신고가면 제목에 "신고가"가 있어 줄마다 표를 달지 않음
       areaLabel: promoAreaLabel(items),
       range: dealRange(pageItems),
       items: cardItems,

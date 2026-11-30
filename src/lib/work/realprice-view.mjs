@@ -121,9 +121,10 @@ export function shiftMonth(dateText, delta) {
 // 거르기 → GET /work/realprice/trades 매개변수. 끝 달(to)은 보내지 않아 서버의 이번 달(한국 시각)을 쓴다.
 // 기본 기간(3개월)은 시작 달도 보내지 않는다(서버 기본값과 같음). todayKst: "YYYY-MM-DD"(legal-dates.mjs todayInKorea).
 // 찾는 말(q)은 있을 때만, '신고가만'은 서버에 보내지 않고 쪽 크기만 100건으로 키운다(P1-f).
-// major(주요 거래): view=major와 찾는 말·면적·금액·법정동·관심 단지만 보낸다(기간·종류·해제·직거래·커서는 서버가 정함).
-/** @param {Record<string, string | boolean>} filters @param {{ watch?: boolean, cursor?: string | null, todayKst: string, major?: boolean }} options */
-export function tradesQuery(filters, { watch = false, cursor = null, todayKst, major = false }) {
+// major(주요 거래): view=major와 찾는 말·면적·금액·법정동·관심 단지만 보낸다(기간·종류·해제·직거래·커서·정렬은 서버가 정함).
+// sort(정렬, 2026-11-30): 계약일순(date)이면 보내지 않는다(서버 기본과 같고 요청 주소가 정렬을 더하기 전과 같음). 고른 정렬은 화면 메모리에만 둔다.
+/** @param {Record<string, string | boolean>} filters @param {{ watch?: boolean, cursor?: string | null, todayKst: string, major?: boolean, sort?: string }} options */
+export function tradesQuery(filters, { watch = false, cursor = null, todayKst, major = false, sort = REALPRICE_SORT_DEFAULT }) {
   const params = new URLSearchParams();
   const q = cleanComplexQuery(filters.q);
   if (major) {
@@ -156,8 +157,105 @@ export function tradesQuery(filters, { watch = false, cursor = null, todayKst, m
   if (filters.excludeDirect) params.set("direct", "exclude");
   if (q) params.set("q", q);
   if (filters.highOnly === true) params.set("limit", String(REALPRICE_VIEW_HIGH_PAGE_SIZE));
+  if (isRealpriceSort(sort) && sort !== REALPRICE_SORT_DEFAULT) params.set("sort", sort);
   if (cursor) params.set("cursor", cursor);
   return params.toString();
+}
+
+// ── 정렬(2026-11-30, 중개날개 대조표 7.1절 '정렬') ──
+// 서버 trades의 sort와 같은 값(tests/work-realprice-view.test.mjs가 worker REALPRICE_TRADE_SORTS와 대조한다).
+export const REALPRICE_SORT_DEFAULT = "date";
+export const REALPRICE_SORT_OPTIONS = Object.freeze([
+  { value: "date", label: "계약일순", caption: "계약일 최근순" },
+  { value: "received", label: "올라온 순", caption: "올라온 순(처음 받은 때 최근순)" },
+  { value: "price", label: "높은 가격순", caption: "높은 가격순" },
+]);
+export const isRealpriceSort = (value) => REALPRICE_SORT_OPTIONS.some((option) => option.value === value);
+export const sortLabel = (sort) => optionOf(REALPRICE_SORT_OPTIONS, sort).label;
+
+// 높은 가격순의 기준 한 줄. 종류가 '전체'면 매매·분양권과 전월세의 기준이 달라 늘 보이고, 전월세만이면 보증금 기준만 알린다. 그 밖에는 빈 글.
+export function sortNote(sort, kind) {
+  if (sort !== "price") return "";
+  if (kind === "all") return "높은 가격순: 매매는 매매가(분양권은 거래 금액), 전월세는 보증금 기준입니다. 월세는 세지 않습니다.";
+  if (kind === "rent") return "높은 가격순: 보증금 기준입니다. 월세는 세지 않습니다.";
+  return "";
+}
+
+// 목록 표 이름(화면 읽기용 caption).
+export function listCaption({ sort = REALPRICE_SORT_DEFAULT, major = false } = {}) {
+  if (major) return "주요 거래 목록(묶음마다 금액 높은 순)";
+  return `실거래 목록(${optionOf(REALPRICE_SORT_OPTIONS, sort).caption})`;
+}
+
+// ── 주요 거래 묶음(2026-11-30, 대조표 7.1절 '주요 거래') ──
+// 서버 view=major(최근 30일 매매, 해제·직거래 뺌, 신고가 전부 + 금액 상위 10건)를 면적만 바꿔 부르고, 받은 거래를 묶음마다 금액 높은 순 10건으로 나눈다.
+// '전체' 응답 하나로 신고가 TOP 10과 금액 TOP 10을, 면적을 좁힌 응답으로 84㎡대·59㎡대 TOP 10을 만든다(서버의 금액 상위 10건이 그 면적 안 상위 10건).
+// 59㎡대 = 전용 55 ~ 60㎡, 84㎡대 = 전용 80 ~ 85㎡(서버는 아래·위 값을 모두 포함해 비교). 사용자가 고른 평형과는 겹치는 곳만 보고, 겹치지 않으면 그 묶음을 두지 않는다.
+export const REALPRICE_MAJOR_GROUP_TOP = REALPRICE_VIEW_MAJOR_TOP;
+export const REALPRICE_MAJOR_GROUPS = Object.freeze([
+  { key: "high", source: "all", label: "신고가 TOP 10", short: "신고가" },
+  { key: "top", source: "all", label: "금액 TOP 10", short: "금액" },
+  { key: "m84", source: "m84", label: "84㎡대 TOP 10", short: "84㎡대", min: 80, max: 85, range: "전용 80 ~ 85㎡" },
+  { key: "m59", source: "m59", label: "59㎡대 TOP 10", short: "59㎡대", min: 55, max: 60, range: "전용 55 ~ 60㎡" },
+]);
+
+// 고른 평형과 묶음 면적이 겹치는 곳. 겹치지 않으면 null.
+export function majorAreaRange(filters, group) {
+  const option = optionOf(REALPRICE_AREA_OPTIONS, filters.area);
+  const min = Math.max(group.min, option.min ? Number(option.min) : -Infinity);
+  const max = Math.min(group.max, option.max ? Number(option.max) : Infinity);
+  return min > max ? null : { min: String(min), max: String(max) };
+}
+
+// 부를 주요 거래 요청: '전체'(고른 평형 그대로) 하나와, 고른 평형과 겹치는 면적 묶음마다 하나. 돌려주는 값: [{ source, query }].
+/** @param {Record<string, string | boolean>} filters @param {{ watch?: boolean, todayKst: string }} options */
+export function majorQueries(filters, { watch = false, todayKst }) {
+  const base = tradesQuery(filters, { watch, todayKst, major: true });
+  const list = [{ source: "all", query: base }];
+  for (const group of REALPRICE_MAJOR_GROUPS) {
+    if (group.source === "all") continue;
+    const range = majorAreaRange(filters, group);
+    if (!range) continue;
+    const params = new URLSearchParams(base);
+    params.set("areaMin", range.min);
+    params.set("areaMax", range.max);
+    list.push({ source: group.source, query: params.toString() });
+  }
+  return list;
+}
+
+// 금액 높은 순(같으면 계약일이 늦은 것, 그다음 거래 ID가 큰 것 먼저: 서버 pickMajorRows와 같은 순서).
+const byPriceDesc = (a, b) => Number(b.priceWon ?? 0) - Number(a.priceWon ?? 0)
+  || (a.dealDate === b.dealDate ? (a.tradeKey < b.tradeKey ? 1 : a.tradeKey > b.tradeKey ? -1 : 0) : (a.dealDate < b.dealDate ? 1 : -1));
+
+// 받은 응답(source → 거래 목록)을 묶음으로 나눈다. 부르지 않은 면적 묶음은 넣지 않는다.
+// highOnly('신고가만')는 묶음마다 신고가만 남기고, showHigh가 거짓(신고가 판정 준비 전·조회가 많은 날)이면 신고가 묶음과 '신고가만'은 비운다.
+// total: 신고가 묶음만, 10건이 넘게 있었으면 몇 건 가운데였는지 알린다(금액·면적 묶음의 응답은 전체 거래가 아니라 세지 않음).
+export function majorGroups(responses, { highOnly = false, showHigh = true } = {}) {
+  const groups = [];
+  for (const group of REALPRICE_MAJOR_GROUPS) {
+    const source = responses[group.source];
+    if (!Array.isArray(source)) continue;
+    let pool = group.key === "high" ? (showHigh ? source.filter((item) => item.recordHigh === true) : []) : source;
+    if (highOnly) pool = showHigh ? pool.filter((item) => item.recordHigh === true) : [];
+    const items = [...pool].sort(byPriceDesc).slice(0, REALPRICE_MAJOR_GROUP_TOP);
+    groups.push({ key: group.key, label: group.label, short: group.short, range: group.range ?? "", items, total: group.key === "high" ? pool.length : items.length });
+  }
+  return groups;
+}
+
+// 묶음 머리 줄의 건수 글. 신고가가 10건보다 많으면 "신고가 14건 가운데 금액 높은 10건".
+export function majorGroupCount(group) {
+  if (group.items.length === 0) return "거래 없음";
+  if (group.total > group.items.length) return `${group.short} ${group.total.toLocaleString("ko-KR")}건 가운데 금액 높은 ${group.items.length}건`;
+  return `${group.items.length}건`;
+}
+
+// 여러 묶음에 같은 거래가 나오면 한 번만 센다(보는 건수·흐름 묻기·담기 칸 찾기). 묶음 순서를 지킨다.
+export function majorUnique(groups) {
+  const seen = new Map();
+  for (const group of groups) for (const item of group.items) if (!seen.has(item.tradeKey)) seen.set(item.tradeKey, item);
+  return [...seen.values()];
 }
 
 // ── 거르기 단추·켜짐 줄(P1-f D안) ──
@@ -193,7 +291,7 @@ export function activeFilterParts(filters, { major = false } = {}) {
 /** @param {Record<string, string | boolean>} filters @param {{ major?: boolean }} [options] */
 export function activeFilterLine(filters, { major = false } = {}) {
   const parts = activeFilterParts(filters, { major });
-  const head = major ? `최근 ${REALPRICE_VIEW_MAJOR_DAYS}일 매매 신고가 + 금액 상위 ${REALPRICE_VIEW_MAJOR_TOP}건` : "";
+  const head = major ? `최근 ${REALPRICE_VIEW_MAJOR_DAYS}일 매매 ${REALPRICE_MAJOR_GROUPS.map((group) => group.short).join("·")} TOP ${REALPRICE_MAJOR_GROUP_TOP}` : "";
   if (parts.length === 0) return major ? head : "거르기 없음 · 해제 거래 뺌";
   return major ? `${head} · 켜짐: ${parts.join(" · ")}` : `켜짐: ${parts.join(" · ")}`;
 }

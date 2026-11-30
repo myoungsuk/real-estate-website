@@ -69,6 +69,14 @@ export const secondPage = Array.from({ length: 5 }, (_, index) => trade(index + 
 export const cancelledTrade = trade(99, { cancelled: true, cancelledOn: "2026-11-15" });
 
 export const envelope = (data) => ({ json: { ok: true, data, requestId: "test" } });
+// 주요 거래 묶음(2026-11-30)은 면적 묶음마다 areaMin·areaMax를 실어 부른다. 가짜 서버도 그 면적(양끝 포함)만 돌려준다.
+export const inArea = (params) => (item) => {
+  const min = params.get("areaMin");
+  const max = params.get("areaMax");
+  return (min === null || item.areaM2 >= Number(min)) && (max === null || item.areaM2 <= Number(max));
+};
+// 주요 거래를 부른 요청 글(동시에 여러 번 부르므로 순서와 상관없이 비교하려고 정렬).
+export const majorCalls = (calls) => calls.trades.filter((query) => new URLSearchParams(query).get("view") === "major").slice(-3).sort();
 // 거래 흐름(보드 63번) 가짜 응답: 첫 거래는 앞선 최고 3억 9,500만(신고가 101.5%), 넷째 거래(가상숲4단지)는 첫 거래·한 달만, 나머지는 평범한 흐름.
 export function insightOf(id) {
   const item = [...firstPage, ...secondPage].find((trade) => trade.tradeKey === id);
@@ -147,7 +155,8 @@ export async function setup(page, { width = 390, session = { realpriceEnabled: t
     if (trades) return route.fulfill(trades(params, calls.trades.length));
     const all = params.get("cursor") === "c2" ? secondPage : params.get("cancelled") === "include" ? [cancelledTrade, ...firstPage] : firstPage;
     const lawd = params.get("lawd");
-    const items = lawd ? all.filter((item) => item.lawdCd === lawd) : all;
+    const byLawd = lawd ? all.filter((item) => item.lawdCd === lawd) : all;
+    const items = params.get("view") === "major" ? byLawd.filter(inArea(params)) : byLawd;
     return route.fulfill(envelope({ items, nextCursor: params.get("cursor") ? null : "c2", recordHighReady: true, coverage: {}, warnings: [] }));
   });
   await page.route(`${WORK}/realprice/insights**`, (route) => {
@@ -200,9 +209,9 @@ export const overflowOf = (page) => page.evaluate(() => document.documentElement
 export const rows = (page) => page.locator("[data-rt-rows] > tr");
 
 // 누르는 곳 44px: 거르기 단추 6개·찾기·다 담기·첫 줄 담기 칸(찾기칸은 48px). 담기 칸은 글자 없는 체크칸이라 '담기 칸'으로 부른다.
-export const tapSizes = (page) => page.evaluate(() => [...document.querySelectorAll(".rt-chip, .rt-find__go, .rt-take, [data-rt-rows] > tr:first-child .rt-pick-button")]
+export const tapSizes = (page) => page.evaluate(() => [...document.querySelectorAll(".rt-chip, .rt-find__go, .rt-strip__sort, .rt-take, [data-rt-rows] > tr:first-child .rt-pick-button")]
   .filter((element) => element.getClientRects().length > 0)
-  .map((element) => { const box = element.getBoundingClientRect(); return { name: (element.querySelector("[data-rt-chip-text], [data-rt-region-text]") ?? element).textContent.trim() || "담기 칸", width: box.width, height: box.height }; }));
+  .map((element) => { const box = element.getBoundingClientRect(); return { name: (element.querySelector("[data-rt-chip-text], [data-rt-region-text], [data-rt-sort-text]") ?? element).textContent.trim() || "담기 칸", width: box.width, height: box.height }; }));
 // 담기 체크칸이 보이는 모양: 담음 "✓"(남색 네모 안 흰 ✓), 빈칸, 잠김(해제·다 참). 진짜 체크 칸 상태와 보이는 네모가 같아야 한다.
 export const pickState = (row) => row.locator(".rt-pick-button").evaluate((label) => {
   const input = label.querySelector("input");

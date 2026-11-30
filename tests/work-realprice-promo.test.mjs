@@ -8,6 +8,10 @@ import { REALPRICE_START_MONTHS } from "../worker/realprice-store.mjs";
 import {
   PROMO_COMPARE_FROM,
   PROMO_IDS_MAX,
+  PROMO_LAYOUTS,
+  PROMO_LAYOUT_DEFAULT,
+  PROMO_PARTS_DEFAULT,
+  PROMO_RECENT_MAX,
   PROMO_LIMITS,
   PROMO_NOTICE_SHORT,
   PROMO_ONE_CARD_MAX,
@@ -16,6 +20,12 @@ import {
   PROMO_STYLE_DEFAULT,
   disclosureProblems,
   isPromoStyle,
+  isPromoLayout,
+  promoRecentLines,
+  takeGroupNote,
+  takeGroupResultText,
+  takeGroupView,
+  promoLookSummary,
   priceSplit,
   promoPages,
   promoUpText,
@@ -396,4 +406,88 @@ test("TK-146 대전 5개 구(0008): 고정돼 있던 '대전 동구' 자리만 �
   }
   assert.deepEqual(promoTexts(input(THREE)), promoTexts(input(THREE.map((item) => ({ ...item, lawdCd: "30110" })))), "동구 거래는 구 코드가 없을 때와 같은 글");
   assert.deepEqual([promoCards(input(seo))[0].areaLabel, promoCards(input(mix))[0].areaLabel], ["대전 서구 아파트 실거래가", "대전 아파트 실거래가"]);
+});
+
+test("묶음 '다 담기'(주요 거래, 2026-11-30): 단추에 묶음 이름, 자리가 모자라면 위에서 남은 자리만큼 담고 못 담는 건수를 옆에 알린다. 상한 6건 그대로", () => {
+  const trades = Array.from({ length: 10 }, (_, n) => sale({ tradeKey: key("sale", "202611", 60 + n), aptName: `가상숲${n}단지`, umdName: "천동", areaM2: 84.97, floor: 3, dealDate: "2026-11-10", priceWon: 500_000_000 - n * 1_000_000 }));
+  const none = new Set();
+  assert.deepEqual(takeGroupView("84㎡대", trades, none), { text: "84㎡대 위에서 6건 담기", disabled: false, over: 4 });
+  assert.equal(takeGroupNote(4), "4건은 자리가 없어 담지 못합니다(최대 6건).");
+  assert.equal(takeGroupNote(0), "");
+  assert.deepEqual(takeGroupView("신고가", trades.slice(0, 3), none), { text: "신고가 3건 다 담기", disabled: false, over: 0 });
+  const four = new Set(trades.slice(0, 4).map((item) => item.tradeKey));
+  assert.deepEqual(takeGroupView("금액", trades.slice(0, 5), four), { text: "금액 1건 다 담기", disabled: false, over: 0 }, "이미 담은 4건은 빼고 남은 1건");
+  assert.deepEqual(takeGroupView("금액", trades, four), { text: "금액 위에서 2건 담기", disabled: false, over: 4 });
+  assert.deepEqual(takeGroupView("금액", trades.slice(0, 4), four), { text: "금액 다 담음", disabled: true, over: 0 });
+  const full = new Set(trades.slice(0, 6).map((item) => item.tradeKey));
+  assert.deepEqual(takeGroupView("59㎡대", trades, full), { text: "6건 담음", disabled: true, over: 4 }, "다 차면 꺼지고 남은 4건을 못 담는다고 알림");
+  // 다 찼을 때(사용자 결정 2026-11-30 "'자리 없음'으로"): 그 묶음에서 담은 것이 없으면 '자리 없음', 있으면 그 묶음에서 담은 건수
+  const other = Array.from({ length: 3 }, (_, n) => sale({ tradeKey: key("sale", "202611", 90 + n), aptName: `가상들${n}단지`, umdName: "천동", areaM2: 59.98, floor: 3, dealDate: "2026-11-10", priceWon: 300_000_000 }));
+  assert.deepEqual(takeGroupView("59㎡대", other, full), { text: "자리 없음", disabled: true, over: 3 }, "담은 것이 없는 묶음은 '6건 담음'이 아니라 '자리 없음'");
+  assert.deepEqual(takeGroupView("신고가", [trades[0], ...other], full), { text: "1건 담음", disabled: true, over: 3 }, "다른 묶음에서 담은 같은 거래도 이 묶음 건수로 셈");
+  assert.deepEqual(takeGroupView("신고가", trades.slice(0, 2), full), { text: "2건 담음", disabled: true, over: 0 }, "묶음을 다 담았고 다 찼으면 담은 건수");
+  assert.deepEqual(takeGroupView("59㎡대", [{ ...other[0], cancelled: true }], full), { text: "담을 거래 없음", disabled: true, over: 0 }, "해제 거래만 있으면 다 차도 '담을 거래 없음'");
+  assert.deepEqual(takeGroupView("59㎡대", [{ ...trades[0], cancelled: true }], none), { text: "담을 거래 없음", disabled: true, over: 0 }, "해제 거래만 있으면 꺼짐");
+  assert.deepEqual(takeGroupView("59㎡대", [], none), { text: "담을 거래 없음", disabled: true, over: 0 });
+  assert.equal(takeGroupResultText("84㎡대", 6, 0, 4, 6), "84㎡대 묶음에서 6건을 담았습니다. 4건은 자리가 없어 담지 못했습니다(최대 6건). 담은 거래 6건(최대 6건).");
+  assert.equal(takeGroupResultText("신고가", 2, 1, 0, 3), "신고가 묶음에서 2건을 담았습니다. 해제 거래 1건은 건너뛰었습니다. 담은 거래 3건.");
+});
+
+test("담는 방식(2026-11-30, 이름은 카드 모양과 겹치지 않게): 모아 보기(처음, 지금 장 나누기)·표 한 장·한 건씩. 처음 값이면 카드 자료는 더하기 전과 같다", () => {
+  assert.deepEqual(PROMO_LAYOUTS.map(([value]) => value), ["group", "table", "each"]);
+  assert.deepEqual(PROMO_LAYOUTS.map(([, label]) => label), ["모아 보기", "표 한 장", "한 건씩"]);
+  assert.ok(PROMO_LAYOUTS.every(([, label]) => !PROMO_STYLES.some(([, style]) => style === label)), "카드 모양 이름과 겹치지 않음");
+  assert.equal(PROMO_LAYOUT_DEFAULT, "group");
+  assert.deepEqual(["group", "table", "each", "grid", undefined].map(isPromoLayout), [true, true, true, false, false]);
+  assert.deepEqual(PROMO_PARTS_DEFAULT, { chart: true, recent: false });
+  const six = [HIGH, HIGH2, PLAIN, MONTHLY, JEONSE, PRESALE];
+  const plain = promoCards(input(six));
+  assert.deepEqual(promoCards(input(six, { layout: "group", parts: { chart: true, recent: false } })), plain, "처음 값은 layout·recent 칸 없이 같음");
+  assert.deepEqual(promoCards(input(six, { layout: "grid" })), plain, "모르는 방식은 모아 보기");
+  assert.ok(plain.every((card) => !("layout" in card) && card.items.every((item) => !("recent" in item))));
+  const table = promoCards(input(six, { layout: "table" }));
+  assert.equal(table.length, 1, "표 한 장은 6건도 한 장");
+  assert.equal(table[0].layout, "table");
+  assert.equal(table[0].items.length, 6);
+  assert.equal(table[0].title, plain[0].title.replace(/ · 1\/2장$/u, ""), "장 번호 없음");
+  const each = promoCards(input(THREE, { layout: "each" }));
+  assert.deepEqual(each.map((card) => [card.layout, card.items.length]), [["each", 1], ["each", 1], ["each", 1]]);
+  assert.ok(each.every((card) => !/장$/u.test(card.title)), "한 건씩은 장 번호를 붙이지 않음");
+  assert.equal(each[0].title, promoTitle([HIGH]));
+  assert.ok(each.every((card) => card.source.length === 2 && card.office.name === office.legalName), "장마다 출처·사무소 명시사항");
+});
+
+test("넣을 것(2026-11-30): 그래프를 끄면 흐름선만 빼고 직전 거래·최고가 대비·3개월 칸은 그대로, 최근 거래는 매매만 같은 단지·같은 전용면적에서 해제·직거래·그 거래를 빼고 3건까지", () => {
+  const flow = FLOW(HIGH.tradeKey);
+  const on = promoCards(input([HIGH], { insights: { [HIGH.tradeKey]: flow } }))[0].items[0];
+  const off = promoCards(input([HIGH], { insights: { [HIGH.tradeKey]: flow }, parts: { chart: false, recent: false } }))[0].items[0];
+  assert.equal(on.flow.chart, true, "처음에는 흐름선을 그림");
+  assert.equal(off.flow.chart, false, "그래프를 끄면 흐름선만 꺼짐");
+  assert.deepEqual({ ...off.flow, chart: true }, on.flow, "다른 흐름 칸(직전 거래·최고가 대비·3개월)은 그대로");
+  const area = { areaM2: 84.97, recent: [
+    { tradeKey: HIGH.tradeKey, dealDate: "2026-11-12", priceWon: 520_000_000, floor: 15 },
+    { tradeKey: "r1", dealDate: "2026-10-03", priceWon: 495_000_000, floor: 7 },
+    { tradeKey: "r2", dealDate: "2026-09-03", priceWon: 490_000_000, floor: 3, cancelled: true },
+    { tradeKey: "r3", dealDate: "2026-08-03", priceWon: 480_000_000, floor: 2, dealingGbn: "direct" },
+    { tradeKey: "r4", dealDate: "2025-12-30", priceWon: 470_000_000, floor: -1 },
+    { tradeKey: "r5", dealDate: "2025-11-30", priceWon: 465_000_000, floor: null },
+    { tradeKey: "r6", dealDate: "2025-10-30", priceWon: 460_000_000, floor: 9 },
+  ] };
+  assert.equal(PROMO_RECENT_MAX, 3);
+  assert.deepEqual(promoRecentLines(HIGH, area), ["10.3 4억 9,500 · 7층", "25.12.30 4억 7,000 · 지하 1층", "25.11.30 4억 6,500"], "해의 다른 거래만 연도를 붙임");
+  assert.deepEqual(promoRecentLines(HIGH, { ...area, areaM2: 59.98 }), [], "고른 면적이 다르면 넣지 않음");
+  assert.deepEqual(promoRecentLines(MONTHLY, area), [], "전월세는 넣지 않음");
+  assert.deepEqual(promoRecentLines(PRESALE, area), [], "분양권은 넣지 않음");
+  assert.deepEqual(promoRecentLines(HIGH, null), []);
+  const card = promoCards(input([HIGH, MONTHLY], { parts: { chart: true, recent: true }, recent: { [HIGH.tradeKey]: area } }))[0];
+  assert.deepEqual(card.items.map((item) => item.recent), [promoRecentLines(HIGH, area), []]);
+  const text = JSON.stringify(card.items.map((item) => item.recent));
+  for (const pattern of FORBIDDEN) assert.doesNotMatch(text, pattern, "최근 거래 줄에도 동·호수·지번 없음");
+});
+
+test("미리보기 칸 접힌 줄의 지금 고른 값: 담는 방식 이름 + 켠 넣을 것, 모르는 방식은 모아 보기", () => {
+  assert.equal(promoLookSummary(PROMO_LAYOUT_DEFAULT, PROMO_PARTS_DEFAULT), "모아 보기 · 그래프");
+  assert.equal(promoLookSummary("table", { chart: true, recent: true }), "표 한 장 · 그래프 · 최근 거래");
+  assert.equal(promoLookSummary("each", { chart: false, recent: false }), "한 건씩");
+  assert.equal(promoLookSummary("grid", { chart: false, recent: true }), "모아 보기 · 최근 거래");
 });
