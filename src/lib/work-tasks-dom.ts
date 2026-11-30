@@ -17,7 +17,18 @@ function dealBadge(task: Task, link: boolean) {
   return box;
 }
 
-// 열린 할 일 한 줄: 끝냄 체크 단추 | 제목·날짜·반복·거래 | 고치기
+// 붙인 손님(0010): 손님 카드로 가는 고리. 주소에는 손님 UUID만 싣고 이름은 글자로만 그린다.
+function customerLink(task: Task) {
+  const customer = task.customer;
+  if (!customer) return null;
+  const link = element("a", "tk-customer");
+  link.href = `/admin/work/customers/detail/?id=${encodeURIComponent(customer.id)}`;
+  link.append(element("span", "tk-customer__tag", "손님"), element("span", "tk-customer__name", customer.displayName));
+  link.setAttribute("aria-label", `손님 카드 열기: ${customer.displayName}`);
+  return link;
+}
+
+// 열린 할 일 한 줄: 끝냄 체크 단추 | 제목·날짜·반복·거래·손님 | 고치기
 export function taskRow(task: Task, today: string, { fresh = false, dealLink = true } = {}) {
   const item = element("li", `tk-row${fresh ? " tk-row--fresh" : ""}`);
   item.dataset.tkTask = task.id;
@@ -43,6 +54,8 @@ export function taskRow(task: Task, today: string, { fresh = false, dealLink = t
   if (repeat) meta.append(element("span", "tk-repeat", `↻ ${repeat}`));
   const deal = dealBadge(task, dealLink);
   if (deal) meta.append(deal);
+  const customer = customerLink(task);
+  if (customer) meta.append(customer);
   if (meta.childNodes.length > 0) body.append(meta);
   const edit = element("button", "admin-text-link cu-linkbtn tk-edit", "고치기");
   edit.type = "button";
@@ -52,7 +65,7 @@ export function taskRow(task: Task, today: string, { fresh = false, dealLink = t
   return item;
 }
 
-// 끝낸 할 일 한 줄: ✓ | 제목·끝낸 날·날짜·거래 | 다시 열기
+// 끝낸 할 일 한 줄: ✓ | 제목·끝낸 날·날짜·거래·손님 | 다시 열기
 export function doneRow(task: Task) {
   const item = element("li", "tk-row tk-row--done");
   item.dataset.tkTask = task.id;
@@ -67,6 +80,8 @@ export function doneRow(task: Task) {
   if (task.dueOn) meta.append(element("span", "tk-date tk-date--soft", `날짜 ${taskDateText(task.dueOn)}`));
   const deal = dealBadge(task, false);
   if (deal) meta.append(deal);
+  const customer = customerLink(task);
+  if (customer) meta.append(customer);
   if (meta.childNodes.length > 0) body.append(meta);
   const reopen = element("button", "work-secondary-button tk-reopen", "다시 열기");
   reopen.type = "button";

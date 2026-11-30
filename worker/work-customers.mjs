@@ -26,6 +26,7 @@ import {
 // 초성 찾기(2026-11-30) 읽기 상한(hangul-initials.mjs, 화면 안내 글과 같은 값).
 export { INITIALS_SCAN_LIMIT };
 const DETAIL_NOTE_LIMIT = 50;
+const DETAIL_TASK_LIMIT = 20;
 
 // 손님 X의 단독 거래(그 순간 기준): X가 참여자이고 다른 손님 참여자가 없는 거래. 값 없이 ? 두 개(X, X)만 받는 고정 SQL 조각이다.
 // 손님 삭제 batch의 문장마다 이 조건을 batch 안에서 다시 계산한다(미리 읽은 뒤 다른 관리자가 참여자를 더해도 그 거래는 남는다, PR-B 메모 1).
@@ -52,6 +53,8 @@ const W = Object.freeze({
   exclusiveDealOnlyNotes: "customer_id IS NULL AND " + IN_EXCLUSIVE_DEALS,
   notesByCustomer: "customer_id = ?",
   inExclusiveDeals: IN_EXCLUSIVE_DEALS,
+  // 할 일: 이 손님에 붙인 할 일(0010)과 단독 거래의 할 일. 두 조건을 한 WHERE로 묶어 같은 행을 두 번 옮겨 적지 않는다(trash_rows 기본 키). ? 셋(손님 ×3).
+  customerOrExclusiveDealTasks: "(customer_id = ? OR " + IN_EXCLUSIVE_DEALS + ")",
   exclusiveDeals: "id IN (" + EXCLUSIVE_DEALS_OF + ")",
   customerParties: "customer_id = ?",
   customer: "id = ?",
@@ -88,6 +91,10 @@ const SQL = Object.freeze({
   customerDealEvents:
     "SELECT id, deal_id, kind, due_on, title, alarm_offsets, source, done_at, version, created_at, updated_at FROM deal_events"
     + " WHERE deal_id IN (SELECT deal_id FROM deal_parties WHERE customer_id = ?) ORDER BY due_on, id",
+  // 손님 카드 '다시 연락할 날' 칸(0010): 이 손님에 붙인 열린 할 일. 순서는 할 일 화면 열린 목록과 같다(날짜 빠른 순, 날짜 없는 줄은 맨 뒤).
+  customerTasks:
+    "SELECT id, title, due_on, repeat_rule, deal_id, version FROM tasks WHERE customer_id = ? AND done_at IS NULL"
+    + " ORDER BY (due_on IS NULL), coalesce(due_on, ''), created_at, id LIMIT ?",
   customerNotes:
     "SELECT id, customer_id, deal_id, body, source, file_id, version, created_at, updated_at FROM notes WHERE customer_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
   customerFiles:
@@ -124,8 +131,9 @@ const SQL = Object.freeze({
   // 다른 손님과 함께인 거래는 지우지 않으므로 그 장부 줄은 그대로다.
   exclusiveDealLedgerDetach: LEDGER_DETACH_SET + " WHERE " + W.inExclusiveDeals,
   // 지우는 단독 거래의 할 일은 함께 지운다(U-4, 거래 삭제와 같음). ON DELETE CASCADE가 없으므로 exclusiveDealsDelete 앞에 둔다.
-  // 다른 손님과 함께인 거래는 지우지 않으므로 그 할 일은 그대로다.
-  exclusiveDealTasksDelete: "DELETE FROM tasks WHERE " + W.inExclusiveDeals,
+  // 이 손님에 붙인 할 일(0010)도 함께 지운다(처리방침 7항). tasks.customer_id도 ON DELETE 동작이 없어 customerDelete 앞이어야 한다.
+  // 다른 손님과 함께인 거래는 지우지 않으므로 그 거래의 할 일은 이 손님에 붙지 않았으면 그대로다.
+  exclusiveDealTasksDelete: "DELETE FROM tasks WHERE " + W.customerOrExclusiveDealTasks,
   exclusiveDealsDelete: "DELETE FROM deals WHERE " + W.exclusiveDeals,
   customerPartiesDelete: "DELETE FROM deal_parties WHERE " + W.customerParties,
   // 손님 사진: 0001 files.customer_id가 ON DELETE SET NULL이라 이 문장을 빠뜨리거나 손님 행 삭제 뒤에 두면 오류 없이 주인 없는 사진이 남는다(1절 2번, T2-137d).
@@ -140,7 +148,7 @@ const SQL = Object.freeze({
   trashNotesByCustomer: trashRowsSql("notes", W.notesByCustomer),
   trashExclusiveDealEvents: trashRowsSql("deal_events", W.inExclusiveDeals),
   trashExclusiveDealLedger: trashLinksSql("ledger_deal", W.inExclusiveDeals),
-  trashExclusiveDealTasks: trashRowsSql("tasks", W.inExclusiveDeals),
+  trashExclusiveDealTasks: trashRowsSql("tasks", W.customerOrExclusiveDealTasks),
   // 단독 거래를 지우면 그 거래의 참여자 줄은 0001의 ON DELETE CASCADE로 함께 지워진다(D1도 외래 키를 검사함). 이 손님의 참여자 줄 지우기를
   // 거래 지우기 앞으로 옮기면 EXCLUSIVE_DEALS_OF가 바뀌므로, 연쇄로 사라질 줄을 거래 지우기 바로 앞에서 따로 옮겨 적는다(T2-92b).
   trashExclusiveDealParties: trashRowsSql("deal_parties", W.inExclusiveDeals),
@@ -291,6 +299,7 @@ async function getCustomer(ctx, id) {
     const deals = await all(ctx.db.prepare(SQL.customerDeals).bind(id));
     const events = await all(ctx.db.prepare(SQL.customerDealEvents).bind(id));
     const notes = await all(ctx.db.prepare(SQL.customerNotes).bind(id, DETAIL_NOTE_LIMIT));
+    const tasks = await all(ctx.db.prepare(SQL.customerTasks).bind(id, DETAIL_TASK_LIMIT));
     const files = await all(ctx.db.prepare(SQL.customerFiles).bind(id));
     const dealFiles = await all(ctx.db.prepare(SQL.customerDealFiles).bind(id));
     const fileView = (file) => ({ id: file.id, kind: file.kind, mimeType: file.mime_type, byteSize: file.byte_size, caption: file.caption, dealId: file.deal_id, createdAt: file.created_at });
@@ -313,6 +322,8 @@ async function getCustomer(ctx, id) {
       })),
       notes: notes.map(noteView),
       files: files.map(fileView),
+      // 이 손님에 붙인 열린 할 일(0010, 최대 20개). 거래 제목은 싣지 않고 dealId만(거래 칸에서 짝지음).
+      tasks: tasks.map((task) => ({ id: task.id, title: task.title, dueOn: task.due_on, repeat: task.repeat_rule, dealId: task.deal_id, version: task.version })),
     };
   }, () => auditBase(ctx, "customer.view", { targetType: "customer", targetId: id }));
   if (!data) throw notFound();
@@ -410,8 +421,8 @@ async function deleteCustomer(ctx, id) {
     ["exclusiveDealEventsDelete", prepare(SQL.exclusiveDealEventsDelete).bind(id, id)],
     ["trashExclusiveDealLedger", prepare(SQL.trashExclusiveDealLedger).bind(b, id, id)],
     ["exclusiveDealLedgerDetach", prepare(SQL.exclusiveDealLedgerDetach).bind(at, id, id)],
-    ["trashExclusiveDealTasks", prepare(SQL.trashExclusiveDealTasks).bind(b, id, id)],
-    ["exclusiveDealTasksDelete", prepare(SQL.exclusiveDealTasksDelete).bind(id, id)],
+    ["trashExclusiveDealTasks", prepare(SQL.trashExclusiveDealTasks).bind(b, id, id, id)],
+    ["exclusiveDealTasksDelete", prepare(SQL.exclusiveDealTasksDelete).bind(id, id, id)],
     ["trashExclusiveDealParties", prepare(SQL.trashExclusiveDealParties).bind(b, id, id)],
     ["trashExclusiveDeals", prepare(SQL.trashExclusiveDeals).bind(b, id, id)],
     ["exclusiveDealsDelete", prepare(SQL.exclusiveDealsDelete).bind(id, id)],
@@ -433,7 +444,7 @@ async function deleteCustomer(ctx, id) {
   const kept = n("sharedDealNotesDetach") + n("exclusiveDealOtherNotesDetach");
   const notes = n("exclusiveDealOnlyNotesDelete") + n("notesDeleteByCustomer");
   // kept.ledger: 지운 단독 거래에서 연결만 끊고 남긴 장부 줄 수(거래 삭제와 같은 꼴, 감사 reason 꼴은 그대로).
-  // deleted.tasks: 지운 단독 거래의 할 일 수. trash: 되살릴 묶음(7일 뒤 영구 삭제).
+  // deleted.tasks: 지운 할 일 수(이 손님에 붙인 할 일 + 단독 거래의 할 일, 0010). trash: 되살릴 묶음(7일 뒤 영구 삭제).
   return {
     data: {
       deleted: { customers: 1, deals: n("exclusiveDealsDelete"), notes, files: n("filesDeleteByCustomer") + n("exclusiveDealFilesDelete"), tasks: n("exclusiveDealTasksDelete") },

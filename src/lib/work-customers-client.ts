@@ -70,7 +70,9 @@ export interface Note {
 }
 
 export interface CustomerFile { id: string; kind: string; mimeType: string; byteSize: number; caption: string; dealId: string | null; createdAt: string }
-export interface CustomerDetail { customer: Customer; deals: CustomerDeal[]; notes: Note[]; files: CustomerFile[] }
+// 손님에 붙인 열린 할 일(0010, 날짜 빠른 순·날짜 없는 줄 맨 뒤, 20개까지). 옛 응답에는 없을 수 있다.
+export interface CustomerTask { id: string; title: string; dueOn: string | null; repeat: string; dealId: string | null; version: number }
+export interface CustomerDetail { customer: Customer; deals: CustomerDeal[]; notes: Note[]; files: CustomerFile[]; tasks?: CustomerTask[] }
 export interface Page<T> { items: T[]; nextCursor: string | null }
 // 손님 목록을 초성(예 'ㅇㅎㅈ')으로 찾으면 서버가 최근 고친 손님만 읽었는지(scanLimited)를 함께 준다.
 export interface CustomerPage extends Page<Customer> { scanLimited?: boolean }

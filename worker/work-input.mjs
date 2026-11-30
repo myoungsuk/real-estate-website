@@ -714,7 +714,7 @@ export function parseDealListQuery(params) {
 // 반복은 없음·매주·매월만(TASK_REPEAT_RULES). 매월 기준일(repeatDay)은 입력으로 받지 않고 날짜의 '일'로 정한다(T-6).
 export const TASK_STATUSES = Object.freeze(["open", "done"]);
 export const TASK_LIST_LIMIT_DEFAULT = 50;
-const TASK_CREATE_FIELDS = Object.freeze(["title", "dueOn", "dealId", "repeat"]);
+const TASK_CREATE_FIELDS = Object.freeze(["title", "dueOn", "dealId", "customerId", "repeat"]);
 
 function readTaskTitle(body, { required }) {
   if (!("title" in body) || body.title === undefined) {
@@ -738,12 +738,13 @@ export function parseTaskCreate(body) {
   const title = readTaskTitle(body, { required: true });
   const dueOn = readDate(body, "dueOn") ?? null;
   const dealId = readOptionalId(body, "dealId") ?? null;
+  const customerId = readOptionalId(body, "customerId") ?? null;
   const repeat = readEnum(body, "repeat", TASK_REPEAT_RULES) ?? "none";
   if (repeat !== "none" && dueOn === null) throw invalid(["dueOn"]);
-  return { task: { title: title.text, dueOn, dealId, repeat, repeatDay: taskRepeatDay(repeat, dueOn) }, rrnMasked: title.count };
+  return { task: { title: title.text, dueOn, dealId, customerId, repeat, repeatDay: taskRepeatDay(repeat, dueOn) }, rrnMasked: title.count };
 }
 
-// 고치기: 보낸 칸만 돌려준다. dueOn·dealId는 null이면 지움·뗌. done은 true(끝냄)·false(다시 열기).
+// 고치기: 보낸 칸만 돌려준다. dueOn·dealId·customerId(0010)는 null이면 지움·뗌. done은 true(끝냄)·false(다시 열기).
 // 최종 상태(저장된 줄 + 고칠 값)의 앞뒤는 work-tasks.mjs가 본다(반복인데 날짜 없음, 끝낸 채로 남는 줄에 반복).
 export function parseTaskPatch(body) {
   if (!isPlainObject(body)) throw invalid(["body"]);
@@ -760,6 +761,8 @@ export function parseTaskPatch(body) {
   if (dueOn !== undefined) changes.dueOn = dueOn;
   const dealId = readOptionalId(body, "dealId");
   if (dealId !== undefined) changes.dealId = dealId;
+  const customerId = readOptionalId(body, "customerId");
+  if (customerId !== undefined) changes.customerId = customerId;
   const repeat = readEnum(body, "repeat", TASK_REPEAT_RULES);
   if (repeat !== undefined) changes.repeat = repeat;
   if ("done" in body && body.done !== undefined) {

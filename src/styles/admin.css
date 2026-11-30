@@ -2453,6 +2453,21 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
 .tk-deal .tk-deal__name { text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
 .tk-deal--plain { min-height: 0; cursor: default; }
 .tk-deal--plain .tk-deal__name { text-decoration: none; }
+.tk-customer { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-height: 44px; max-width: 100%; color: var(--ds-ink); }
+.tk-customer__tag { display: inline-flex; align-items: center; min-height: 26px; padding: 0 7px; border: 1px solid var(--ds-field-edge); border-radius: var(--ad-radius); color: var(--ds-ink-soft); font-size: 1rem; font-weight: 700; white-space: nowrap; }
+.tk-customer__name { text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
+/* 손님 카드 '다시 연락할 날' 칸(0010). 빠른 날짜 단추는 aria-pressed로 고른 것을 알리고, 고른 단추는 글자 ✓와 남색 바탕(색만으로 알리지 않음). */
+.rc-list { display: grid; gap: 0; margin: 4px 0 8px; padding: 0; list-style: none; }
+.rc-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--ds-field-edge); }
+.rc-row__date { color: var(--ds-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rc-row__date--late { color: var(--ds-stamp); font-weight: 800; }
+.rc-row__title { min-width: 0; color: var(--ds-ink); font-weight: 800; overflow-wrap: anywhere; }
+.rc-note { margin: 4px 0 8px; color: var(--ds-ink-soft); }
+.rc-go { margin: 0 0 8px; }
+.rc-go .admin-text-link { display: inline-flex; align-items: center; min-height: 44px; }
+.rc-pick { display: block; margin: 8px 0 4px; color: var(--ds-ink-soft); font-size: 1rem; }
+.work-ui .rc-quick .work-choice[aria-pressed="true"] { border-color: var(--ds-navy); color: var(--ds-paper); background: var(--ds-navy); font-weight: 800; }
+.work-ui .rc-quick .work-choice[aria-pressed="true"]::before { content: "✓"; font-weight: 900; }
 .tk-status { display: inline-flex; align-items: center; min-height: 26px; padding: 0 7px; border: 1px solid var(--ds-field-edge); border-radius: var(--ad-radius); font-size: 1rem; font-weight: 800; white-space: nowrap; }
 .tk-status--open { border-color: var(--ds-navy); color: var(--ds-navy); }
 .tk-status--contracted { border-color: var(--ds-navy); background: var(--ds-navy); color: var(--ds-paper); }

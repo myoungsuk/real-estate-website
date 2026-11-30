@@ -25,9 +25,11 @@ import {
 } from "../../../../lib/work/customers-view.mjs";
 import { PHOTO_CAPTION_MAX, PHOTO_GO_LABEL, PHOTO_KIND_LABELS, PHOTO_PAGE_SIZE, PHOTO_PICK_MAX } from "../../../../lib/work/photo-view.mjs";
 import { TRASH_MOVE_NOTICE } from "../../../../lib/work/trash-view.mjs";
+import { TASK_NAME_HELP, TASK_TITLE_MAX } from "../../../../lib/work/tasks-view.mjs";
+import { RECONTACT_SHOWN_MAX } from "../../../../lib/work/recontact-view.mjs";
 
 // 손님 카드(단계 2, 사용자 선택 2026-11-21 02:26:01 "A 차례대로", "손님 상세에 일정 함께 담기").
-// - 차례: 기본 정보 → 거래·일정 → 메모 → 사진(설계서 7.1, 바로 찍기 시안 2026-11-22 15:39:08 — 휴대폰 하단 막대에 '사진 찍기'). PC(980px 이상)는 왼쪽에 기본 정보를 붙이고 오른쪽에 나머지를 둔다.
+// - 차례: 기본 정보 → 다시 연락할 날(0010) → 거래·일정 → 메모 → 사진(설계서 7.1, 바로 찍기 시안 2026-11-22 15:39:08 — 휴대폰 하단 막대에 '사진 찍기'). PC(980px 이상)는 왼쪽에 기본 정보를 붙이고 오른쪽에 나머지를 둔다(왼쪽 칸은 1100px 이상에서 화면에 붙어 따라오므로 키가 큰 칸을 넣지 않는다).
 // - 주소의 ?id=는 무작위 UUID만 받는다. 이름·전화는 주소·제목(title)·브라우저 저장소에 넣지 않는다.
 // - 서버를 부르므로 탭 미리 그리기 prerender 목록에 넣지 않는다. 업무 세션이 꺼져 있으면 손님 자료를 부르지 않는다.
 // - 지운 손님은 휴지통으로 간다(7일 보관, 시안 2026-11-22 14:42:41). 이름 넣기 확인은 그대로다.
@@ -100,7 +102,7 @@ const roleLabels = PARTY_ROLE_LABELS as Record<string, string>;
 
           <section class="cu-form cu-panel cu-panel--danger" id="cu-delete-panel" aria-labelledby="cu-delete-title" data-cu-delete-panel hidden>
             <h3 id="cu-delete-title" class="cu-panel__title">손님 지우기</h3>
-            <p><strong>{TRASH_MOVE_NOTICE}</strong> 이 손님의 메모·사진과, 이 손님만 참여한 거래·일정·할 일·계약서 사본이 함께 옮겨집니다. 다른 손님과 함께인 거래는 남깁니다.</p>
+            <p><strong>{TRASH_MOVE_NOTICE}</strong> 이 손님의 메모·사진·다시 연락할 날(이 손님에 붙인 할 일)과, 이 손님만 참여한 거래·일정·할 일·계약서 사본이 함께 옮겨집니다. 다른 손님과 함께인 거래는 남깁니다.</p>
             <p>지운 거래에 이은 장부 줄은 매출장부에 남습니다(거래 연결만 끊김, 되살리면 그 줄을 고치지 않았을 때 다시 이음). 거래 제목이 그 줄의 물건 표시로 남아 있을 수 있으니 손님 이름이 들어 있으면 매출장부에서 고쳐 주세요.</p>
             <div class="work-row">
               <label class="work-row__label" for="cu-delete-confirm">확인하려면 손님 이름 <strong data-cu-delete-name></strong>을(를) 그대로 넣으세요</label>
@@ -118,6 +120,38 @@ const roleLabels = PARTY_ROLE_LABELS as Record<string, string>;
       </div>
 
       <div class="cu-two__main">
+        <!-- 다시 연락할 날(중개날개 대조표 6위, 0010 tasks.customer_id): 이 손님에 붙인 열린 할 일(읽기만)과 날짜를 골라 할 일로 넣는 칸.
+             만든 할 일은 할 일 화면·대시보드·휴대폰 캘린더 구독에 그대로 뜨고, 손님을 지우면 함께 휴지통으로 간다. 서버 요청은 work-recontact-section.ts. -->
+        <section class="cu-block rc-block" id="cu-recontact" aria-labelledby="cu-recontact-title" data-rc-root>
+          <h2 id="cu-recontact-title" class="cu-block__title">다시 연락할 날 <span class="cu-block__n" data-rc-count></span></h2>
+          <ul class="rc-list" data-rc-list></ul>
+          <p class="rc-note" data-rc-empty>아직 없음. 날짜를 고르고 '할 일로 넣기'를 누르면 할 일 화면·대시보드·휴대폰 캘린더에도 뜹니다.</p>
+          <p class="rc-note" data-rc-more hidden>{RECONTACT_SHOWN_MAX}개까지만 보입니다. 나머지는 할 일 화면에서 보세요.</p>
+          <p class="rc-go"><a class="admin-text-link" href="/admin/work/tasks/">할 일 화면에서 끝내기·고치기</a></p>
+          <div class="work-row">
+            <span class="work-row__label" id="rc-due-label">날짜</span>
+            <div class="work-row__control">
+              <div class="work-segment rc-quick" role="group" aria-labelledby="rc-due-label" data-rc-quick></div>
+              <label class="rc-pick" for="rc-due">달력에서 고르기</label>
+              <input id="rc-due" type="date" autocomplete="off" aria-describedby="rc-due-error" data-cu-field="dueOn" />
+              <small class="cu-error" id="rc-due-error" data-cu-error="dueOn"></small>
+            </div>
+          </div>
+          <div class="work-row">
+            <label class="work-row__label" for="rc-title">제목</label>
+            <div class="work-row__control">
+              <input id="rc-title" type="text" maxlength={TASK_TITLE_MAX} autocomplete="off" aria-describedby="rc-title-error rc-title-help" data-cu-field="title" />
+              <span class="tk-count" data-rc-title-count>0 / {TASK_TITLE_MAX}</span>
+              <small class="cu-error" id="rc-title-error" data-cu-error="title"></small>
+              <small id="rc-title-help">{TASK_NAME_HELP}</small>
+            </div>
+          </div>
+          <div class="cu-actions">
+            <button class="work-primary-button cu-save" type="button" data-rc-save>할 일로 넣기</button>
+          </div>
+          <p class="admin-form-status" role="status" aria-live="polite" data-rc-status></p>
+        </section>
+
         <section class="cu-block" aria-labelledby="cu-deals-title">
           <h2 id="cu-deals-title" class="cu-block__title">거래·일정 <span class="cu-block__n" data-cu-deals-count></span></h2>
           <!-- 새 거래(2026-11-25): 이 손님을 참여자로 붙여 POST /work/deals로 만든 뒤 손님 카드를 다시 읽어 거래 칸(장부·계약서 사본)을 그린다.
@@ -424,6 +458,7 @@ const roleLabels = PARTY_ROLE_LABELS as Record<string, string>;
     import { mountContractCopies } from "../../../../lib/work-contract-copy-section";
     import { mountAiSection } from "../../../../lib/work-ai-section";
     import { mountPhotoSection } from "../../../../lib/work-photo-section";
+    import { mountRecontactSection } from "../../../../lib/work-recontact-section";
     import { dealLedgerItem } from "../../../../lib/work-ledger-dom";
     import legalRules from "../../../../data/work/legal-rules.json";
     import { todayInKorea } from "../../../../lib/work/legal-dates.mjs";
@@ -829,10 +864,13 @@ const roleLabels = PARTY_ROLE_LABELS as Record<string, string>;
       const aiBoxes = mountAiSection({ enabled: () => filesEnabled && aiEnabled, customerId: () => id });
       // 거래 칸의 계약서 사본 칸(단계 4 K-b). 손님 카드를 다시 읽으면 목록만 새로 채우고, 칠하던 사진·못 올린 사본은 그대로 둔다.
       const copies = mountContractCopies(pick("[data-kc-root]"), { enabled: () => filesEnabled, reload: () => load(), addon: { slot: aiBoxes.slot, opened: aiBoxes.opened } });
+      // 다시 연락할 날 칸(0010). 할 일을 넣으면 손님 카드를 다시 읽어 목록을 새로 그리고, 넣던 날짜·고친 제목은 그대로 둔다.
+      const recontact = mountRecontactSection(pick("[data-rc-root]"), { customerId: () => id, reload: async () => { await load(); return detail; } });
       async function load() {
         if (!id) return;
         detail = await readCustomer(id);
         renderBasic();
+        recontact.render(detail, today);
         renderDeals();
         renderNotes();
         renderFiles(filesEnabled);
@@ -1158,11 +1196,11 @@ const roleLabels = PARTY_ROLE_LABELS as Record<string, string>;
         }
       });
 
-      // 저장하지 않은 메모·고치기 칸·새 거래 칸, 아직 올리지 못한 사진·계약서 사본이 있으면 떠나기 전에 묻는다.
+      // 저장하지 않은 메모·고치기 칸·새 거래 칸·다시 연락할 날 칸, 아직 올리지 못한 사진·계약서 사본이 있으면 떠나기 전에 묻는다.
       window.addEventListener("beforeunload", (event) => {
         const editing = !editPanel.hidden;
         const dealing = !dealPanel.hidden && (dealTitle.value.trim() !== "" || dealPanel.querySelector("input:checked") !== null);
-        if (!memo.value.trim() && !editing && !dealing && !photos.hasPending() && !copies.hasPending()) return;
+        if (!memo.value.trim() && !editing && !dealing && !recontact.hasPending() && !photos.hasPending() && !copies.hasPending()) return;
         event.preventDefault();
       });
 
@@ -1210,6 +1248,7 @@ const roleLabels = PARTY_ROLE_LABELS as Record<string, string>;
         openDeal(false);
         setStatus(dealsStatus, "", "idle");
         dealsReload.hidden = true;
+        recontact.reset();
         photos.reset();
         copies.reset();
         aiBoxes.reset();
