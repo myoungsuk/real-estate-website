@@ -4,10 +4,13 @@
 // - 소재지는 끝의 층을 떼어 지번이 모두 같을 때만 공통 칸에 싣고(층은 줄마다), 아니면 줄마다 소재지 전체를 싣는다(결정 5).
 // - 값은 checkListingInputs() → buildDisclosure() 결과만 쓴다. '최저가' 같은 표시·가격순 줄 세우기는 없다(담은 차례 그대로).
 // - '추천' 꼬리표는 한 줄만(결정 6). 저장·서버 전송·URL·브라우저 저장소에 넣지 않는다. 파일 이름에는 날짜만.
+// - 13위 PR 7b 문구 고치기: 머리 제목(처음 '(단지 이름) 매물')과 '상담' 앞 글(처음 '상담', 비우면 번호만)을 고칠 수 있다(checkListCopy → options.copy).
 import { matchComplexByListingTitle } from "../complex-matching.mjs";
 import { formatDate, officeLines } from "./ad-disclosure.mjs";
 import { LISTING_RECHECK, LISTING_SOURCE_NOTE, listingOfficeBlockReason } from "./listing-paper.mjs";
+import { LIST_COPY_CALL, copyTextProblem, paperCopyFields } from "./paper-copy.mjs";
 import { OFFICE_DOMAIN, kakaoLine } from "./promo-paper.mjs";
+import { cleanSingleLine } from "./work-format.mjs";
 
 // 공개 매물 비교 화면의 MAX_COMPARE_LISTINGS(3)와 따로 둔다(그 값은 공개 화면이 같이 씀).
 export const LIST_PICK_MAX = 4;
@@ -65,10 +68,41 @@ const DETAIL_ORDER = [
 const MERGEABLE = new Set(["kind", "tradeType", "approvalDate", "parking", "totalFloors", "managementFee", "moveIn", "direction", "rooms", "bathrooms"]);
 const COMMON_LABEL = { kind: "건물 종류", tradeType: "거래 형태", approvalDate: "사용승인일", parking: "주차", totalFloors: "총 층수", managementFee: "관리비", moveIn: "입주 가능일", direction: "방향", rooms: "방 수", bathrooms: "욕실 수" };
 
+// 머리 제목 처음 값: 첫 매물의 단지 이름 + ' 매물'(7a 그림의 제목과 같음).
+/** @param {{ title: string }[]} items */
+export const listDefaultHead = (items, complexes = []) => `${listComplexKey(items[0]?.title ?? "", complexes).name} 매물`;
+
+// 문구 고치기 검사(그리기 전). values: { head, call } 화면 글. defaultHead: listDefaultHead() 값.
+// 손대지 않은 처음 제목은 매물 자료로 만든 제목이라 7a처럼 길이·내용을 보지 않는다. 고친 제목은 비울 수 없고 14자까지, 동·호수·다른 전화번호를 막는다.
+// '상담' 앞 글은 6자까지이고 비우면 번호만 남는다. 돌려주는 값: { ok: true, copy: { head, call } } 또는 { ok: false, error: { key, message } }.
+/** @param {Record<string, string> | null | undefined} values @param {string} defaultHead */
+export function checkListCopy(values, defaultHead, office) {
+  const fields = paperCopyFields("list", office).all;
+  const read = (key, fallback) => (values && Object.hasOwn(values, key) ? values[key] : fallback);
+  /** @type {Record<string, string>} */
+  const copy = {};
+  for (const item of fields) {
+    const raw = read(item.key, item.key === "head" ? defaultHead : item.value);
+    const fail = (message) => ({ ok: /** @type {const} */ (false), error: { key: item.key, message: `'${item.label}': ${message}` } });
+    if (item.key === "head" && cleanSingleLine(raw, 200) === cleanSingleLine(defaultHead, 200)) {
+      copy.head = defaultHead;
+      continue;
+    }
+    const text = cleanSingleLine(raw, item.max + 1);
+    if (!text && !item.optional) return fail("비울 수 없습니다. 지금 문구로 돌리려면 '처음 문구로'를 누르세요.");
+    if (text.length > item.max) return fail(`${item.max}자까지 넣을 수 있습니다.`);
+    const problem = copyTextProblem("list", text, office);
+    if (problem) return fail(problem);
+    copy[item.key] = text;
+  }
+  return { ok: /** @type {const} */ (true), copy };
+}
+
 // items: checkListingInputs()의 item 2 ~ 4개(담은 차례). pick: '추천'을 단 줄의 매물 ID(없으면 null).
-/** @param {{ complexes?: { slug: string; name: string; aliases?: string[]; status?: string }[]; pick?: string | null }} [options] */
+// copy: checkListCopy()의 copy(없으면 처음 문구 = 7a와 같은 글).
+/** @param {{ complexes?: { slug: string; name: string; aliases?: string[]; status?: string }[]; pick?: string | null; copy?: { head?: string; call?: string } }} [options] */
 export function buildListSheet(items, office, checkedAt, options = {}) {
-  const { complexes = [], pick = null } = options;
+  const { complexes = [], pick = null, copy = {} } = options;
   const blocked = listingOfficeBlockReason(office);
   if (blocked) return { ok: false, error: blocked };
   if (items.length < LIST_PICK_MIN) return { ok: false, error: `목록지는 ${LIST_PICK_MIN}건부터 만듭니다. 1건은 '안내지·비교표'로 만들어 주세요.` };
@@ -114,13 +148,14 @@ export function buildListSheet(items, office, checkedAt, options = {}) {
   return {
     ok: true,
     sheet: {
-      heading: `${name} 매물`,
+      heading: copy.head ?? `${name} 매물`,
       sub: [checkedAt ? `${formatDate(checkedAt)} 기준` : null, LISTING_SOURCE_NOTE].filter(Boolean).join(" · "),
       tradeLabel: items[0].tradeLabel,
       common,
       rows,
       recheck: LISTING_RECHECK,
       phone: office.mobile,
+      callLabel: copy.call ?? LIST_COPY_CALL,
       contact: [kakaoLine(office.kakaoUrl), OFFICE_DOMAIN].filter(Boolean),
       disclosure: officeLines(office),
     },

@@ -159,6 +159,14 @@ export const SHAPE_PARTS = Object.freeze({
     ...[1, 2, 3].map((n) => partDef(`entry${n}`, `매물 ${n}`, "body", { disclosure: true })),
     partDef("call", "상담 줄", "body"),
   ]),
+  // 한 단지 목록지(13위 PR 7b, 사용자 답 2026-11-30 20:57:25 "잠금 띠 둘, 상담 줄 고정"): 로고(흰 목록·코르크판만 있음)·큰 제목만 움직인다.
+  // 기준일 줄은 22px라(7a 승인 그림 그대로) 옮길 수 없고, 넣은 사진이 덮지 못하게 고정 부품(fixed: 손잡이 없음)으로만 둔다.
+  // 공통 칸 ~ 마지막 매물 줄, 다시 확인 문장 ~ 사무소 명시사항은 잠금 띠 둘(lockBands)이다.
+  ...Object.fromEntries(["list", "chalk", "awning", "cork", "night"].map((shape) => [`list:${shape}`, Object.freeze([
+    partDef("sub", "기준일 줄", "body", { disclosure: true, fixed: true }),
+    ...(shape === "list" || shape === "cork" ? [partDef("logo", "로고", "title", { decor: true })] : []),
+    partDef("title", "큰 제목", "title"),
+  ])])),
 });
 /** @param {string} key */
 export const shapeParts = (key) => SHAPE_PARTS[key] ?? [];
@@ -191,6 +199,49 @@ const round3 = (value) => Math.round(value * 1000) / 1000;
 // 부품이 갈 수 있는 네모. lockTop은 잠금 띠의 위 끝.
 export function freeArea(lockTop, rules = PAPER_EDIT_RULES) {
   return { left: rules.margin, top: rules.margin, right: rules.width - rules.margin, bottom: lockTop - rules.lockGap };
+}
+
+// 잠금 띠가 여럿인 종이(13위 PR 7b 목록지): 띠 사이 빈 칸들(위에서 아래 차례). bands = [{ top, bottom, name? }].
+// 띠마다 위·아래로 lockGap(16px)을 띄우고 종이 가장자리 margin 안쪽만 센다. 띠가 없거나 빈 칸이 하나도 없으면 지금처럼 lockTop 위 한 칸이다.
+/** @param {number} lockTop @param {{ top: number; bottom: number; name?: string }[] | undefined} bands */
+export function freeAreas(lockTop, bands, rules = PAPER_EDIT_RULES) {
+  if (!bands || bands.length === 0) return [freeArea(lockTop, rules)];
+  const out = [];
+  let top = rules.margin;
+  for (const band of [...bands].sort((a, b) => a.top - b.top)) {
+    const bottom = band.top - rules.lockGap;
+    if (bottom > top) out.push({ left: rules.margin, top, right: rules.width - rules.margin, bottom });
+    top = Math.max(top, band.bottom + rules.lockGap);
+  }
+  const last = rules.height - rules.margin;
+  if (last > top) out.push({ left: rules.margin, top, right: rules.width - rules.margin, bottom: last });
+  return out.length > 0 ? out : [freeArea(lockTop, rules)];
+}
+// 부품이 갈 칸: 높이가 들어가는 칸 가운데 부품 가운데(y)가 든 칸, 없으면 가운데가 가장 가까운 칸. 들어가는 칸이 없으면 모든 칸에서 같은 방법으로 고른다.
+/** @template {{ top: number; bottom: number }} T @param {{ y: number; h: number }} box @param {T[]} areas @returns {T} */
+export function pickArea(box, areas) {
+  const tall = areas.filter((area) => box.h <= area.bottom - area.top + 0.5);
+  const list = tall.length > 0 ? tall : areas;
+  const mid = box.y + box.h / 2;
+  const gap = (area) => (mid < area.top ? area.top - mid : mid > area.bottom ? mid - area.bottom : 0);
+  return list.reduce((best, area) => (gap(area) < gap(best) ? area : best), list[0]);
+}
+// 화살표로 띠에 닿아 더 못 갈 때 띠 건너편 칸(위·아래, 부품 높이가 들어가는 가장 가까운 칸). 없으면 null.
+/** @template {{ top: number; bottom: number }} T @param {{ y: number; h: number }} box @param {T[]} areas @param {"up" | "down"} direction @returns {T | null} */
+export function nextArea(box, areas, direction) {
+  const list = areas.filter((area) => box.h <= area.bottom - area.top + 0.5 && (direction === "down" ? area.top >= box.y + box.h : area.bottom <= box.y));
+  if (list.length === 0) return null;
+  return direction === "down" ? list.reduce((a, b) => (b.top < a.top ? b : a)) : list.reduce((a, b) => (b.bottom > a.bottom ? b : a));
+}
+// 가장 높은 빈 칸(넣은 사진의 첫 자리).
+/** @template {{ top: number; bottom: number }} T @param {T[]} areas @returns {T} */
+export const largestArea = (areas) => areas.reduce((a, b) => (b.bottom - b.top > a.bottom - a.top ? b : a));
+// 넣은 사진이 칸보다 크면 칸에 들게 배율을 줄인다(사진 하한 40%까지, 그래도 크면 40%). 칸에 들면 1.
+/** @param {{ w: number; h: number }} size @param {{ left: number; top: number; right: number; bottom: number }} area */
+export function fitPhotoScale(size, area, rules = PAPER_EDIT_RULES) {
+  const room = Math.min((area.right - area.left) / size.w, (area.bottom - area.top) / size.h);
+  if (room >= 1) return 1;
+  return Math.max(rules.photoMinRatio, Math.floor(room * 1000) / 1000);
 }
 
 // 칸 밖으로 나간 부품을 칸 안으로 당긴다. 크기는 그대로 두고 자리만 옮긴다. fits가 false면 칸보다 커서 다 들어갈 수 없다.
@@ -255,19 +306,26 @@ const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h
 const fail = (code, part, message) => ({ ok: /** @type {const} */ (false), error: { code, partId: part?.id ?? null, message } });
 
 // 마지막 검사(그림 만들기 직전): ① 모두 종이 안 ② 잠금 띠와 겹치지 않음 ③ 글자 하한 ④ 명시 글이 사진에 덮이지 않음 ⑤ 색 칸이 있는 부품은 제 칸 안(13위 PR 3).
-// layout = { lockTop, parts: [{ id, label, kind, x, y, w, h, k, minPx, edited?, zone?, photo?, disclosure?, decor? }] }. 매물 안내지는 rules에 LISTING_EDIT_RULES를 넘긴다. 하나라도 어긋나면 까닭 한 줄을 돌려준다.
+// layout = { lockTop, lockBands?, parts: [{ id, label, kind, x, y, w, h, k, minPx, edited?, zone?, photo?, disclosure?, decor?, fixed? }] }. 매물 안내지는 rules에 LISTING_EDIT_RULES를 넘긴다. 하나라도 어긋나면 까닭 한 줄을 돌려준다.
 // edited가 false인 부품은 손대지 않은 처음 자리라 ①·②·③·⑤를 건너뛴다(계약서 그림의 도장처럼 처음부터 가장자리를 넘는 꾸밈이 있음). 값이 없으면('기본' 모양) 지금처럼 모두 본다.
+// layout.lockBands(잠금 띠 여럿, 13위 PR 7b 목록지)가 있으면 ②는 "띠 사이 빈 칸(freeAreas) 하나 안"으로 본다(같은 PAPER_LOCK_OVERLAP). 없으면 지금 그대로 lockTop 하나만 본다.
 /** @param {PaperEditRules} [rules] */
 export function checkPaperLayout(layout, rules = PAPER_EDIT_RULES) {
   const parts = layout?.parts ?? [];
   const moved = parts.filter((part) => part.edited !== false);
   const tol = 0.5;
   const bottom = layout.lockTop - rules.lockGap;
+  const bands = layout.lockBands?.length ? { list: layout.lockBands, areas: freeAreas(layout.lockTop, layout.lockBands, rules) } : null;
   for (const part of moved) {
     if (part.x < rules.margin - tol || part.y < rules.margin - tol || part.x + part.w > rules.width - rules.margin + tol || part.y + part.h > rules.height - rules.margin + tol) {
       return fail("PAPER_OUTSIDE", part, `'${part.label}' 자리가 종이 밖이라 그림을 만들지 않았습니다. 종이 안으로 옮겨 주세요.`);
     }
-    if (part.y + part.h > bottom + tol) {
+    if (bands) {
+      if (!bands.areas.some((area) => part.x >= area.left - tol && part.y >= area.top - tol && part.x + part.w <= area.right + tol && part.y + part.h <= area.bottom + tol)) {
+        const hit = bands.list.find((band) => part.y < band.bottom + rules.lockGap && part.y + part.h > band.top - rules.lockGap);
+        return fail("PAPER_LOCK_OVERLAP", part, `'${part.label}' 자리가 ${hit?.name ?? rules.lockName}에 닿아 그림을 만들지 않았습니다. 빈자리로 옮기거나 작게 해 주세요.`);
+      }
+    } else if (part.y + part.h > bottom + tol) {
       return fail("PAPER_LOCK_OVERLAP", part, `'${part.label}' 자리가 ${rules.lockName}에 닿아 그림을 만들지 않았습니다. 위로 옮기거나 작게 해 주세요.`);
     }
     const zone = part.zone;
@@ -281,6 +339,11 @@ export function checkPaperLayout(layout, rules = PAPER_EDIT_RULES) {
     if ((part.minPx !== null && part.minPx !== undefined && part.minPx < rules.minTextPx) || part.k < limits.min - 0.0005 || part.k > limits.max + 0.0005) {
       return fail("PAPER_TEXT_SIZE", part, `'${part.label}' 글자 크기가 정한 범위를 벗어나 그림을 만들지 않았습니다. '처음 배치로'를 누르거나 크기를 다시 맞춰 주세요.`);
     }
+  }
+  // 고정 부품(fixed, 목록지 기준일 줄)은 옮긴 글·로고도 덮지 못한다. 고정 부품이 없는 종이는 이 검사가 없다.
+  for (const fixed of parts.filter((part) => part.fixed)) {
+    const over = moved.find((part) => !part.photo && part !== fixed && overlaps(part, fixed));
+    if (over) return fail("PAPER_TEXT_COVERED", fixed, `'${over.label}' 자리가 '${fixed.label}'을 덮어 그림을 만들지 않았습니다. '${over.label}'을 옮겨 주세요.`);
   }
   for (const photo of parts.filter((part) => part.photo)) {
     for (const part of parts) {
@@ -339,4 +402,6 @@ export function redoStep(history, current, rules = PAPER_EDIT_RULES) {
 
 // 고른 것 한 줄(aria-live).
 export const selectionLine = (label) => (label ? `고른 것: ${label} — 화살표 10px, Shift+화살표 50px, + / − 크기` : "종이 위 글을 누르거나 Tab으로 고르면 옮길 수 있습니다.");
+// 잠금 띠가 여럿인 종이(목록지)의 같은 알림.
+export const pulledBandsMessage = (/** @type {string[]} */ labels) => `잠근 칸 사이 빈자리·종이 안으로만 옮길 수 있어 ${labels.map((label) => `'${label}'`).join("·")} 자리를 칸 안으로 당겼습니다.`;
 export const pulledMessage = (/** @type {string[]} */ labels, /** @type {string} */ lockName = PAPER_EDIT_RULES.lockName) => `${lockName} 위·종이 안으로만 옮길 수 있어 ${labels.map((label) => `'${label}'`).join("·")} 자리를 칸 안으로 당겼습니다.`;

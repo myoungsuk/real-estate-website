@@ -2,9 +2,15 @@
 // - 차례: 머리(기준일·단지 이름) → 공통 칸(모든 줄에 같은 명시 값) → 매물 줄 2 ~ 4개(큰 줄 + 명시 줄) → 다시 확인 문장 → 상담 줄 → 사무소 명시사항 5항목(28px).
 // - 명시 글(공통 칸·명시 줄·다시 확인 문장)은 22px에서 시작해 20px까지만 줄인다. 20px에도 다 들지 않으면 fits false(화면은 그림을 보이지 않음).
 // - 모양 5개: 흰 목록·칠판·과일가게 차양·코르크판·보라 밤. 서버 요청·브라우저 저장 없음, '가장 낮은' 같은 표시 없음.
+// - 편집 종이(13위 PR 7b, 사용자 답 2026-11-30 20:57:25 "잠금 띠 둘, 상담 줄 고정"): 로고(흰 목록·코르크판)·큰 제목만 part()로 감싸 옮긴다.
+//   잠금 띠 둘: ① 공통 칸(없으면 첫 줄) 위 ~ 마지막 매물 줄 아래 ② 다시 확인 문장(흰 판이면 판) 위 ~ 종이 아래 끝. 넣은 사진은 두 띠 사이 빈자리에만 둔다.
+//   기준일 줄은 고정 부품(사진·옮긴 글이 덮지 못함). 손대지 않은 그림은 감싸기 전(7a)과 PNG 바이트까지 같다(e2e가 견줌).
+// - 문구 고치기(같은 PR): sheet.heading(머리 제목)과 sheet.callLabel('상담' 앞 글, 비면 번호만). 상담 줄이 폭을 넘으면 30px까지 줄인다.
 import { LISTING_CARD_SIZE } from "./work/listing-paper.mjs";
+import { shapeParts } from "./work/paper-layout.mjs";
 import { seededRandom } from "./work/paper-parts.mjs";
 import { CARD_COLORS as C, font, loadLogo, text, type Logo, type Pen } from "./work-card-draw";
+import { composePaper, part, textBox, type Composer, type EditPaper, type PaperLockBand, type PaperPartBox, type PaperPartDef, type PaperPhoto, type PaperPlaces } from "./work-paper-compose";
 import { drawOfficeFooter, drawPin, fillCork, fitPx, measureOfficeFooter } from "./work-paper-parts";
 
 export type ListShape = "list" | "chalk" | "awning" | "cork" | "night";
@@ -16,10 +22,12 @@ export type ListSheet = {
   rows: { no: string; id: string; title: string; floor: string | null; area: string; price: string; pick: boolean; details: string[] }[];
   recheck: string;
   phone: string;
+  // '상담' 앞 글(13위 PR 7b). 없으면 '상담', 빈 글이면 번호만.
+  callLabel?: string;
   contact: string[];
   disclosure: string[];
 };
-export type ListResult = { dataUrl: string; fits: boolean; detailPx: number; minBodyPx: number; bottom: number; limit: number };
+export type ListResult = { dataUrl: string; fits: boolean; detailPx: number; minBodyPx: number; bottom: number; limit: number; parts: PaperPartBox[]; lockTop: number; lockBands: PaperLockBand[] };
 
 const W = LISTING_CARD_SIZE.width;
 const H = LISTING_CARD_SIZE.height;
@@ -129,9 +137,11 @@ const STEPS = [
   { k: 0.8, dpx: 20, gap: 8 },
 ];
 
-type Lay = { bottom: number; limit: number; fits: boolean; dpx: number };
+type Lay = { bottom: number; limit: number; fits: boolean; dpx: number; bands: PaperLockBand[] };
+// 잠금 띠 이름(편집 알림 글).
+export const LIST_BAND_NAMES = Object.freeze({ rows: "공통 칸·매물 줄", low: "아래 상담·명시사항 칸" });
 
-function layout(pen: Pen, sheet: ListSheet, theme: Theme, logo: Logo, step: (typeof STEPS)[number]): Lay {
+function layout(pen: Pen, sheet: ListSheet, theme: Theme, logo: Logo, step: (typeof STEPS)[number], composer: Composer): Lay {
   const { k, dpx, gap } = step;
   const footW = theme.footPanel ? MAXW - 56 : MAXW;
   const footH = measureOfficeFooter(pen, sheet.disclosure, footW);
@@ -148,19 +158,31 @@ function layout(pen: Pen, sheet: ListSheet, theme: Theme, logo: Logo, step: (typ
   const logoH = 62;
   const logoW = Math.round(logoH * logo.w / logo.h);
   const headW = theme.logo ? MAXW - logoW - 24 : MAXW - 150;
-  const headInner = (p: Pen, top: number) => {
-    let at = text(p, sheet.sub, PAD + (theme.pins ? 24 : 0), top, { px: 22, color: theme.sub, maxW: headW - (theme.pins ? 24 : 0), lh: 1.35 });
-    at = text(p, sheet.heading, PAD + (theme.pins ? 24 : 0), at + 2, { px: fitPx(p, sheet.heading, headW - (theme.pins ? 48 : 0), Math.round(64 * k), 40), weight: 900, color: theme.heading, lh: 1.15 });
-    if (theme.logo && p.draw) p.ctx.drawImage(logo.image, logo.x, logo.y, logo.w, logo.h, W - PAD - logoW - (theme.pins ? 24 : 0), top, logoW, logoH);
+  // wrap: 그리는 머리(부품으로 감쌈). 코르크판 쪽지 높이를 재는 차례는 감싸지 않는다(부품 겉 네모를 0 자리로 적지 않게).
+  const headInner = (p: Pen, top: number, wrap = false) => {
+    const hx = PAD + (theme.pins ? 24 : 0);
+    const subOpts = { px: 22, color: theme.sub, maxW: headW - (theme.pins ? 24 : 0), lh: 1.35 };
+    const sub = () => text(p, sheet.sub, hx, top, subOpts);
+    let at = wrap ? part(composer, p, "sub", sub, () => textBox(p, sheet.sub, hx, top, subOpts)) : sub();
+    const headTop = at + 2;
+    const headOpts = { px: fitPx(p, sheet.heading, headW - (theme.pins ? 48 : 0), Math.round(64 * k), 40), weight: 900, color: theme.heading, lh: 1.15 };
+    const title = () => text(p, sheet.heading, hx, headTop, headOpts);
+    at = wrap ? part(composer, p, "title", title, () => textBox(p, sheet.heading, hx, headTop, headOpts)) : title();
+    if (theme.logo) {
+      const lx = W - PAD - logoW - (theme.pins ? 24 : 0);
+      const mark = () => { if (p.draw) p.ctx.drawImage(logo.image, logo.x, logo.y, logo.w, logo.h, lx, top, logoW, logoH); };
+      if (wrap) part(composer, p, "logo", mark, () => ({ x: lx, y: top, w: logoW, h: logoH })); else mark();
+    }
     return at;
   };
   let y = theme.headTop;
   if (theme.pins) {
     const hh = headInner({ ...pen, draw: false }, 0) + 36;
     if (pen.draw) { pen.ctx.fillStyle = "#FFFFFF"; roundRect(pen.ctx, PAD, y - 18, MAXW, hh, 12); pen.ctx.fill(); drawPin(pen, { x: PAD + MAXW / 2, y: y - 14, r: 12 }); }
-    y = headInner(pen, y) + 18;
-  } else y = headInner(pen, y);
+    y = headInner(pen, y, true) + 18;
+  } else y = headInner(pen, y, true);
   y += Math.round(16 * k);
+  const rowsTop = y;
 
   // 공통 칸
   const cPad = 18;
@@ -231,39 +253,58 @@ function layout(pen: Pen, sheet: ListSheet, theme: Theme, logo: Logo, step: (typ
   // 다시 확인 문장 + 상담 줄(공통: limit 아래 자리)
   const onPanel = theme.footPanel;
   const lowTop = Math.max(bottom + 14 + (onPanel ? 22 : 0), limit);
+  const bands: PaperLockBand[] = [{ top: rowsTop, bottom, name: LIST_BAND_NAMES.rows }, { top: onPanel ? lowTop - 22 : lowTop, bottom: H, name: LIST_BAND_NAMES.low }];
   if (onPanel && pen.draw) { pen.ctx.fillStyle = theme.footPanel; roundRect(pen.ctx, PAD, lowTop - 22, MAXW, H - 36 - (lowTop - 22), 14); pen.ctx.fill(); }
   const ix = onPanel ? PAD + 28 : PAD;
   const iw = onPanel ? MAXW - 56 : MAXW;
   const lowInk = onPanel ? C.ink : theme.ink;
   const lowSoft = onPanel ? C.soft : theme.soft;
   const at = text(pen, sheet.recheck, ix, lowTop, { px: dpx, color: lowSoft, maxW: iw, lh: 1.4 }) + 10;
-  const callPx = Math.round(44 * k);
-  text(pen, `상담 ${sheet.phone}`, ix, at + (callH - callPx * 1.2) / 2, { px: callPx, weight: 900, color: onPanel ? C.navy : theme.heading, maxW: iw * 0.6, lh: 1.2 });
+  const callLabel = sheet.callLabel ?? "상담";
+  const callText = callLabel ? `${callLabel} ${sheet.phone}` : sheet.phone;
+  const callPx = fitPx(pen, callText, iw * 0.6, Math.round(44 * k), 30);
+  text(pen, callText, ix, at + (callH - callPx * 1.2) / 2, { px: callPx, weight: 900, color: onPanel ? C.navy : theme.heading, maxW: iw * 0.6, lh: 1.2 });
   // 연락 줄은 한 줄에 하나씩(가운뎃점이 줄 끝에 남지 않게).
   let cy = at + (callH - 22 * 1.35 * sheet.contact.length) / 2;
   for (const line of sheet.contact) cy = text(pen, line, ix + iw, cy, { px: 22, color: lowSoft, align: "right", maxW: iw * 0.4, lh: 1.35 });
   if (pen.draw) { pen.ctx.fillStyle = onPanel ? C.edge : theme.rule; pen.ctx.fillRect(ix, footTop - 14, iw, 2); }
   drawOfficeFooter(pen, sheet.disclosure, { x: ix, y: footTop, w: iw, color: onPanel ? C.ink : lowInk, soft: lowSoft });
-  return { bottom, limit, fits: bottom <= limit, dpx };
+  return { bottom, limit, fits: bottom <= limit, dpx, bands };
 }
 
-export async function renderListShape(canvas: HTMLCanvasElement, shape: ListShape, sheet: ListSheet): Promise<ListResult> {
+// 편집 종이 준비(13위 PR 7b). 크기 단계(STEPS)는 다 드는 첫 단계, 다 안 들면 마지막 단계다(감싸기 전과 같음). 안 들면 overflow(= fits false).
+export type ListPaper = EditPaper & { result: () => { fits: boolean; detailPx: number; bottom: number; limit: number } };
+export async function prepareListShape(canvas: HTMLCanvasElement, shape: ListShape, sheet: ListSheet): Promise<ListPaper> {
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas");
   const [logo] = await Promise.all([loadLogo(), document.fonts?.ready]);
   const theme = THEMES[shape];
-  let chosen = STEPS[STEPS.length - 1];
-  let probe: Lay | null = null;
-  for (const step of STEPS) {
-    probe = layout({ ctx, draw: false, minPx: 999, dy: 0, pad: PAD, maxW: MAXW }, sheet, theme, logo, step);
-    if (probe.fits) { chosen = step; break; }
-  }
-  ctx.clearRect(0, 0, W, H);
-  const pen: Pen = { ctx, draw: true, minPx: 999, dy: 0, pad: PAD, maxW: MAXW };
-  // 머리 아래 끝(별을 뿌릴 높이)은 대략 260px.
-  theme.bg(pen, 260);
-  const lay = layout(pen, sheet, theme, logo, chosen);
-  return { dataUrl: canvas.toDataURL("image/png"), fits: lay.fits, detailPx: lay.dpx, minBodyPx: pen.minPx, bottom: Math.round(lay.bottom), limit: Math.round(lay.limit) };
+  let last: Lay = { bottom: 0, limit: 0, fits: false, dpx: STEPS[STEPS.length - 1].dpx, bands: [] };
+  const paper = composePaper({
+    ctx,
+    defs: shapeParts(`list:${shape}`) as readonly PaperPartDef[],
+    pad: PAD,
+    maxW: MAXW,
+    scales: STEPS.map((_, index) => index),
+    maxDy: 0,
+    lockName: LIST_BAND_NAMES.low,
+    base: (c) => c.clearRect(0, 0, W, H),
+    run: (pen, cx, index) => {
+      // 머리 아래 끝(별을 뿌릴 높이)은 대략 260px.
+      if (pen.draw) theme.bg(pen, 260);
+      last = layout(pen, sheet, theme, logo, STEPS[index], cx);
+      return { bottom: last.fits ? 0 : 1, limit: 0, lockTop: last.bands[0]?.top ?? H, lockBands: last.bands };
+    },
+  });
+  return { ...paper, result: () => ({ fits: last.fits, detailPx: last.dpx, bottom: Math.round(last.bottom), limit: Math.round(last.limit) }) };
+}
+
+// overrides: 끌어 옮긴 부품 자리(비면 처음 배치 = 7a 그림). photos: 넣은 사진(자리는 overrides의 같은 열쇠, 꾸밈 위·글 아래, 띠 사이 빈자리만 — 화면이 checkPaperLayout으로 막음).
+export async function renderListShape(canvas: HTMLCanvasElement, shape: ListShape, sheet: ListSheet, overrides: PaperPlaces = {}, photos: readonly PaperPhoto[] = []): Promise<ListResult> {
+  const paper = await prepareListShape(canvas, shape, sheet);
+  const { parts, minPx } = paper.draw(overrides, photos);
+  const lay = paper.result();
+  return { dataUrl: canvas.toDataURL("image/png"), fits: lay.fits, detailPx: lay.detailPx, minBodyPx: minPx, bottom: lay.bottom, limit: lay.limit, parts, lockTop: paper.lockTop, lockBands: paper.lockBands ?? [] };
 }
