@@ -109,10 +109,12 @@ test("홍보 종이 390px: 거래 완료 알림 PNG 1080×1350·deal-done-YYYYMM
   assertNoErrors();
 });
 
-const CARD_SHAPES = [["white", "흰 종이"], ["green", "초록 카드"], ["sign", "간판색"], ["photo", "사진"], ["stamp", "도장"], ["night", "보라 밤"]];
+const CARD_SHAPES = [["white", "흰 종이"], ["green", "초록 카드"], ["sign", "간판색"], ["photo", "사진"], ["stamp", "도장"], ["night", "보라 밤"], ["vertical", "세로형"], ["band", "남색 띠"], ["logo", "로고 크게"], ["circle", "사진 동그라미"]];
+// 세로형만 50×90mm(비율 0.56)이고 인쇄소용 56×96mm·A4 9장 판이다(대조표 13위 PR 8).
+const isVertical = (shape) => shape === "vertical";
 const cardRadio = (page, label) => page.locator(".paper-card").getByRole("radio", { name: label, exact: true });
 
-test("홍보 종이 명함: 앞면 대표·이름·전화·이메일(직함 없음), 뒷면 영업시간·상호·주소, 모양 6가지 모두 360·390·768·1280px 가로 넘침·명함 안 글자 넘침 없음", async ({ page }) => {
+test("홍보 종이 명함: 앞면 대표·이름·전화·이메일(직함 없음), 뒷면 영업시간·상호·주소, 모양 10가지 모두 360·390·768·1280px 가로 넘침·명함 안 글자 넘침 없음", async ({ page }) => {
   const assertNoErrors = collectErrors(page);
   const { apiCalls, violations } = await setup(page, 360);
   await page.goto(PAGE);
@@ -157,7 +159,7 @@ test("홍보 종이 명함: 앞면 대표·이름·전화·이메일(직함 없�
     }));
     expect(cards.length, `${label} 앞·뒤 두 장`).toBe(2);
     for (const card of cards) {
-      expect(card.ratio, `${label} ${width}px 명함 비율 90:50`).toBeCloseTo(1.8, 1);
+      expect(card.ratio, `${label} ${width}px 명함 비율 90:50(세로형 50:90)`).toBeCloseTo(isVertical(shape) ? 0.56 : 1.8, 1);
       expect(card.outside, `${label} ${width}px 명함 밖으로 나간 글자 칸`).toBe(0);
       expect(card.overflowX, `${label} ${width}px 명함 가로 넘침`).toBeLessThanOrEqual(0);
       expect(card.overflowY, `${label} ${width}px 명함 세로 넘침`).toBeLessThanOrEqual(0);
@@ -201,7 +203,7 @@ test("홍보 종이 인쇄: 인쇄소용은 96×56mm 2쪽(앞·뒤), A4 10장 �
   expect(sheetPdf, "A4 두 쪽").toEqual({ count: 2, sizes: ["210x297", "210x297"] });
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   await page.emulateMedia({ media: "screen" });
-  // 인쇄소용 모양 6가지: 명함 바탕이 흰색이 아니면 인쇄 칸(재단 여유 3mm를 넣은 96×56mm 쪽 전체)도 같은 바탕이고, 크기는 그대로 두 쪽이다.
+  // 인쇄소용 모양 10가지: 명함 바탕이 흰색이 아니면 인쇄 칸(재단 여유 3mm를 넣은 96×56mm 쪽 전체)도 같은 바탕이고, 크기는 그대로 두 쪽이다.
   for (const [shape, label] of CARD_SHAPES) {
     await cardRadio(page, label).check();
     await page.getByRole("button", { name: "인쇄소용 PDF(앞·뒤)" }).click();
@@ -216,12 +218,14 @@ test("홍보 종이 인쇄: 인쇄소용은 96×56mm 2쪽(앞·뒤), A4 10장 �
       const plain = card.image === "none" && /^rgba\(0, 0, 0, 0\)$|^rgb\(255, 255, 255\)$/u.test(card.color);
       if (!plain) expect(bleed, `${label} ${side} 재단 여유까지 명함 바탕`).toEqual(card);
     }
-    expect(pdfPages(await page.pdf({ preferCSSPageSize: true, printBackground: true })), `${label} 96×56mm 두 쪽`).toEqual({ count: 2, sizes: ["96x56", "96x56"] });
+    const cardSize = isVertical(shape) ? "56x96" : "96x56";
+    expect(pdfPages(await page.pdf({ preferCSSPageSize: true, printBackground: true })), `${label} ${cardSize}mm 두 쪽`).toEqual({ count: 2, sizes: [cardSize, cardSize] });
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     await page.emulateMedia({ media: "screen" });
-    await page.getByRole("button", { name: "A4 10장 판" }).click();
+    await page.getByRole("button", { name: isVertical(shape) ? "A4 9장 판" : "A4 10장 판" }).click();
     await page.emulateMedia({ media: "print" });
-    await expect(page.locator(`.paper-print--sheet .bc--${shape}`), label).toHaveCount(20);
+    await expect(page.locator(`${isVertical(shape) ? ".paper-print--sheet-v" : ".paper-print--sheet"} .bc--${shape}`), label).toHaveCount(isVertical(shape) ? 18 : 20);
+    await expect(page.locator(isVertical(shape) ? ".paper-print--sheet" : ".paper-print--sheet-v"), `${label} 다른 A4 판은 숨김`).toBeHidden();
     expect(pdfPages(await page.pdf({ preferCSSPageSize: true, printBackground: true })), `${label} A4 두 쪽`).toEqual({ count: 2, sizes: ["210x297", "210x297"] });
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     await page.emulateMedia({ media: "screen" });
@@ -239,7 +243,117 @@ test("홍보 종이 인쇄: 인쇄소용은 96×56mm 2쪽(앞·뒤), A4 10장 �
   const donePdf = pdfPages(await page.pdf({ format: "A4", preferCSSPageSize: true }));
   expect(donePdf.count, "알림 그림 A4 한 장").toBe(1);
   await page.emulateMedia({ media: "screen" });
-  expect(await page.evaluate(() => window.__printed)).toEqual(["card", "sheet", ...CARD_SHAPES.flatMap(() => ["card", "sheet"]), "done"]);
+  expect(await page.evaluate(() => window.__printed)).toEqual(["card", "sheet", ...CARD_SHAPES.flatMap(([shape]) => ["card", isVertical(shape) ? "sheet-v" : "sheet"]), "done"]);
+  assertNoErrors();
+});
+
+// 대조표 13위 PR 8(2026-11-30 사용자 승인 "11·13 추천대로"): 명함 4가지를 더함. 세로형은 인쇄소용 56×96mm, A4 세로 3열 × 3줄 9장 판(재단 표시는 칸 밖에만).
+test("홍보 종이 명함 세로형·남색 띠: 인쇄소용 56×96mm 쪽, A4 9장 판 칸·재단 표시 자리, 띠 재단 여유 3mm, 단추 이름이 모양 따라 바뀜, 지역 줄은 세로형에서 두 줄까지", async ({ page }) => {
+  const assertNoErrors = collectErrors(page);
+  const { apiCalls, violations } = await setup(page, 1280);
+  await page.goto(PAGE);
+  const mmOf = (px) => Math.round(px / (96 / 25.4));
+  const sheetButton = page.locator('.paper-card [data-card-print="sheet"]');
+  await expect(sheetButton).toHaveText("A4 10장 판");
+  await cardRadio(page, "세로형").check();
+  await expect(sheetButton).toHaveText("A4 9장 판");
+  // 처음 문구의 지역 줄은 세로형 폭(40mm 남짓)에서 두 줄로 감기지만 막지 않는다(줄 수 2까지 허용).
+  const areas = page.locator("[data-card-set='vertical'] [data-card-text='areas']");
+  await expect(areas).toHaveAttribute("data-card-lines", "2");
+  const areaLines = await areas.evaluate((el) => Math.round(el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight)));
+  expect(areaLines, "세로형 지역 줄 두 줄").toBe(2);
+  await expect(page.locator("[data-card-status]")).toHaveText("");
+  await expect(sheetButton).toBeEnabled();
+  // 다른 모양의 지역 줄에는 줄 수 표시가 없다(한 줄 검사 그대로).
+  await expect(page.locator("[data-card-text='areas'][data-card-lines]")).toHaveCount(1);
+  // 세 줄로 감기는 글은 세로형에서도 막는다.
+  await page.locator(".paper-card [data-copy-tool='card'] summary").click();
+  await page.locator("#card-copy-vertical-areas").fill("가".repeat(36));
+  await expect(page.locator("[data-card-status]")).toContainText("두 줄로 꺾이거나 넘칩니다");
+  await expect(sheetButton).toBeDisabled();
+  await page.locator(".paper-card").getByRole("button", { name: "처음 문구로" }).click();
+  await expect(page.locator("[data-card-status]")).toHaveText("");
+
+  // 인쇄소용: 56×96mm 쪽(재단 여유 3mm 안쪽에 50×90mm 명함).
+  await page.getByRole("button", { name: "인쇄소용 PDF(앞·뒤)" }).click();
+  await page.emulateMedia({ media: "print" });
+  const pageBoxes = await page.evaluate(() => [...document.querySelectorAll(".paper-print--card .bc-page")].map((node) => {
+    const box = node.getBoundingClientRect();
+    const card = node.querySelector(".bc").getBoundingClientRect();
+    return [box.width, box.height, card.width, card.height, card.left - box.left, card.top - box.top];
+  }));
+  expect(pageBoxes.map((values) => values.map(mmOf))).toEqual([[56, 96, 50, 90, 3, 3], [56, 96, 50, 90, 3, 3]]);
+  expect(pdfPages(await page.pdf({ preferCSSPageSize: true, printBackground: true })), "56×96mm 두 쪽").toEqual({ count: 2, sizes: ["56x96", "56x96"] });
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await page.emulateMedia({ media: "screen" });
+
+  // A4 9장 판: 칸 9개씩(앞·뒤), 칸은 종이 안, 재단 표시 선은 모두 자르는 선 위에 있고 칸 밖(칸 안을 지나지 않음)이다.
+  await page.getByRole("button", { name: "A4 9장 판" }).click();
+  await page.emulateMedia({ media: "print" });
+  const sheets = await page.evaluate(() => [...document.querySelectorAll(".paper-print--sheet-v .bc-a4")].map((sheet) => ({
+    slots: [...sheet.querySelectorAll(".bc-a4__slot")].map((slot) => [Number.parseFloat(slot.style.left), Number.parseFloat(slot.style.top)]),
+    lines: [...sheet.querySelectorAll(".bc-a4__marks line")].map((line) => ["x1", "y1", "x2", "y2"].map((key) => Number(line.getAttribute(key)))),
+    cards: [...sheet.querySelectorAll(".bc-a4__slot > .bc")].map((card) => [card.getBoundingClientRect().width, card.getBoundingClientRect().height]),
+    sides: [...sheet.querySelectorAll(".bc-a4__slot > .bc")].map((card) => card.dataset.cardFace),
+  })));
+  expect(sheets).toHaveLength(2);
+  const cutsX = [30, 80, 130, 180];
+  const cutsY = [13.5, 103.5, 193.5, 283.5];
+  for (const [index, { slots, lines, cards, sides }] of sheets.entries()) {
+    expect(sides).toEqual(Array(9).fill(index === 0 ? "front" : "back"));
+    expect(cards.map((values) => values.map(mmOf))).toEqual(Array(9).fill([50, 90]));
+    expect([...new Set(slots.map(([x]) => x))].sort((a, b) => a - b)).toEqual([30, 80, 130]);
+    expect([...new Set(slots.map(([, y]) => y))].sort((a, b) => a - b)).toEqual([13.5, 103.5, 193.5]);
+    // 좌우 30mm·위아래 13.5mm로 같아 긴 쪽 넘기기 양면에서 앞뒤 칸이 맞는다.
+    expect(210 - cutsX.at(-1)).toBe(cutsX[0]);
+    expect(297 - cutsY.at(-1)).toBeCloseTo(cutsY[0], 5);
+    expect(lines).toHaveLength(cutsX.length * 2 + cutsY.length * 2);
+    for (const [x1, y1, x2, y2] of lines) {
+      expect(Math.min(x1, x2)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(x1, x2)).toBeLessThanOrEqual(210);
+      expect(Math.min(y1, y2)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(y1, y2)).toBeLessThanOrEqual(297);
+      if (x1 === x2) {
+        expect(cutsX, "세로 재단 표시는 자르는 선 위").toContain(x1);
+        expect(Math.max(y1, y2) <= cutsY[0] - 1.5 || Math.min(y1, y2) >= cutsY.at(-1) + 1.5, `세로 표시 ${y1} ~ ${y2}는 칸 밖`).toBe(true);
+      } else {
+        expect(y1).toBe(y2);
+        expect(cutsY, "가로 재단 표시는 자르는 선 위").toContain(y1);
+        expect(Math.max(x1, x2) <= cutsX[0] - 1.5 || Math.min(x1, x2) >= cutsX.at(-1) + 1.5, `가로 표시 ${x1} ~ ${x2}는 칸 밖`).toBe(true);
+      }
+    }
+  }
+  await expect(page.locator(".paper-print--sheet")).toBeHidden();
+  expect(pdfPages(await page.pdf({ preferCSSPageSize: true, printBackground: true })), "A4 두 쪽").toEqual({ count: 2, sizes: ["210x297", "210x297"] });
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await page.emulateMedia({ media: "screen" });
+
+  // 남색 띠: 앞면 왼쪽 띠와 뒷면 왼쪽 띠가 인쇄소용에서 재단 여유 3mm 밖(쪽 가장자리)까지 닿는다. 단추 이름은 다시 10장.
+  await cardRadio(page, "남색 띠").check();
+  await expect(sheetButton).toHaveText("A4 10장 판");
+  await page.getByRole("button", { name: "인쇄소용 PDF(앞·뒤)" }).click();
+  await page.emulateMedia({ media: "print" });
+  const bleeds = await page.evaluate(() => [...document.querySelectorAll(".paper-print--card .bc-page")].map((node) => {
+    const box = node.getBoundingClientRect();
+    const band = node.querySelector(".bc__band, .bc__spine").getBoundingClientRect();
+    return [node.dataset.side, band.left - box.left, band.top - box.top, box.bottom - band.bottom];
+  }));
+  expect(bleeds.map(([side, ...values]) => [side, ...values.map(mmOf)])).toEqual([["front", 0, 0, 0], ["back", 0, 0, 0]]);
+  expect(pdfPages(await page.pdf({ preferCSSPageSize: true, printBackground: true })), "96×56mm 두 쪽").toEqual({ count: 2, sizes: ["96x56", "96x56"] });
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await page.emulateMedia({ media: "screen" });
+
+  // 사진 동그라미는 사진 모양과 같은 공개 승인 대표 사진만 쓴다.
+  const photos = await page.evaluate(() => [...new Set([...document.querySelectorAll(".bc-stage .bc__face, .bc-stage .bc__photo")].map((node) => node.style.backgroundImage))]);
+  expect(photos).toEqual(['url("/images/office/representative-baek-jinok.webp")']);
+  // 뒤로 가기 캐시로 돌아오면 흰 종이와 10장 이름으로 돌아온다.
+  await cardRadio(page, "세로형").check();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(cardRadio(page, "흰 종이")).toBeChecked();
+  await expect(sheetButton).toHaveText("A4 10장 판");
+
+  expect(apiCalls, "서버 요청 0").toEqual([]);
+  expect(violations, "운영 CSP 위반").toEqual([]);
   assertNoErrors();
 });
 

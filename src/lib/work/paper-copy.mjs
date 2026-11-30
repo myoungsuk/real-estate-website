@@ -58,6 +58,10 @@ export function paperCopyFields(tool, office) {
       photo: back(),
       stamp: back(),
       night: [...(tag ? [field("tag", "앞면 노란 꼬리표", 14, tag, true)] : []), ...back()],
+      vertical: back(),
+      band: back(),
+      logo: back(),
+      circle: back(),
     };
   }
   return {};
