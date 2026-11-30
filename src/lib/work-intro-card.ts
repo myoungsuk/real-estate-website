@@ -227,7 +227,7 @@ export async function prepareIntroPaper(canvas: HTMLCanvasElement, shape: IntroS
 }
 
 // overrides: 끌어 옮긴 부품 자리. 비면 처음 배치다. 고친 배치여도 처음 흐름이 넘치면 overflow로 막는다(손대지 않은 글이 겹치지 않게).
-// photos: 넣은 사진(13위 PR 4). 자리는 overrides의 같은 열쇠(pic1 …)에 있고, 바탕 위·글 아래에 그린다.
+// photos: 넣은 사진(13위 PR 4). 자리는 overrides의 같은 열쇠(pic1 …)에 있고, 꾸밈 위·글 아래에 그린다(paintPaperLayers).
 export async function renderIntroCard(canvas: HTMLCanvasElement, shape: IntroShape, view: IntroView, overrides: PaperPlaces = {}, photos: readonly PaperPhoto[] = []): Promise<IntroResult> {
   const paper = await prepareIntroPaper(canvas, shape, view);
   const { parts, minPx } = paper.draw(overrides, photos);

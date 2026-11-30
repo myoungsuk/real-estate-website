@@ -9,7 +9,9 @@ export const LOGO_SRC = "/images/brand/leaders-city-happy-logo.webp";
 export const font = (px: number, weight = 400) => `${weight} ${px}px ${CARD_FONT}`;
 
 // pad·maxW는 그 카드의 좌우 여백과 본문 폭(가로줄·글 폭의 기본값). draw가 false면 재기만 한다.
-export type Pen = { ctx: CanvasRenderingContext2D; draw: boolean; minPx: number; dy: number; pad: number; maxW: number };
+// layer: 사진을 넣은 홍보 종이만 같은 그리기를 두 번 한다(work-paper-compose.ts paintPaperLayers). "under"는 text()로 쓰는 글만 빼고 모두, "over"는 그 글만 칠한다.
+// 없으면 지금처럼 한 번에 모두 칠한다(실거래가·매물·글 초안 카드는 쓰지 않음).
+export type Pen = { ctx: CanvasRenderingContext2D; draw: boolean; minPx: number; dy: number; pad: number; maxW: number; layer?: "under" | "over" };
 export type Logo = { image: HTMLCanvasElement; x: number; y: number; w: number; h: number };
 export type TextOptions = { px: number; weight?: number; color?: string; align?: CanvasTextAlign; maxW?: number; lh?: number };
 
@@ -32,16 +34,20 @@ export function wrap(ctx: CanvasRenderingContext2D, value: string, maxW: number)
   return lines;
 }
 
+// 글을 칠할 함수의 주인. "over" 차례에는 canvas의 칠하기 함수를 잠시 막아 두므로(paintPaperLayers) 막기 전 원래 함수(프로토타입)로 칠한다.
+export const inkOf = (pen: Pen): CanvasRenderingContext2D => (pen.layer === "over" ? Object.getPrototypeOf(pen.ctx) : pen.ctx);
+
 // 글 한 덩이를 (x, y) 위에서부터 쓰고 다음 y를 돌려준다. pen.draw가 false면 재기만 한다.
 export function text(pen: Pen, value: string, x: number, y: number, { px, weight = 400, color = CARD_COLORS.ink, align = "left", maxW = pen.maxW, lh = 1.35 }: TextOptions) {
   const { ctx } = pen;
   ctx.font = font(px, weight);
   const lines = wrap(ctx, value, maxW);
-  if (pen.draw) {
+  if (pen.draw && pen.layer !== "under") {
     ctx.fillStyle = color;
     ctx.textAlign = align;
     ctx.textBaseline = "middle";
-    lines.forEach((line, index) => ctx.fillText(line, x, y + px * lh * (index + 0.5)));
+    const paint = inkOf(pen);
+    lines.forEach((line, index) => paint.fillText.call(ctx, line, x, y + px * lh * (index + 0.5)));
   }
   pen.minPx = Math.min(pen.minPx, px);
   return y + lines.length * px * lh;

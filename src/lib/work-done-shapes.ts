@@ -11,7 +11,7 @@ import { DONE_CARD_SIZE, DONE_COPY } from "./work/promo-paper.mjs";
 import { seededRandom } from "./work/paper-parts.mjs";
 import { defaultPaperCopy, stampLines } from "./work/paper-copy.mjs";
 import { shapeParts, splitZones } from "./work/paper-layout.mjs";
-import { CARD_COLORS as C, font, hline, loadLogo, text, type Logo, type Pen } from "./work-card-draw";
+import { CARD_COLORS as C, font, hline, inkOf, loadLogo, text, type Logo, type Pen } from "./work-card-draw";
 import { type DoneCardResult, type DoneNotice, prepareDonePaper, renderDoneCard } from "./work-done-card";
 import { drawContractDoc, drawOfficeFooter, drawStamp, fitPx, measureOfficeFooter, paintBackground } from "./work-paper-parts";
 import { circleBox, composePaper, contractDocBox, part, pieces, textBox, union, type Composer, type EditPaper, type PaperBox, type PaperLayout, type PaperPartBox, type PaperPartDef, type PaperPhoto, type PaperPlaces } from "./work-paper-compose";
@@ -365,12 +365,14 @@ function spacedText(pen: Pen, value: string, cx: number, y: number, start: numbe
   let total = measure();
   while (total > maxW && gap > px * 0.1) { gap -= px * 0.05; total = measure(); }
   while (total > maxW && px > 24) { px -= 1; gap = px * 0.1; ctx.font = font(px, 800); total = measure(); }
-  if (pen.draw) {
+  // 글이므로 text()와 같이 사진 위 차례("over")에 칠한다.
+  if (pen.draw && pen.layer !== "under") {
     ctx.fillStyle = RECEIPT.ink;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
+    const paint = inkOf(pen);
     let x = cx - total / 2;
-    for (const ch of chars) { ctx.fillText(ch, x, y + px * 0.65); x += ctx.measureText(ch).width + gap; }
+    for (const ch of chars) { paint.fillText.call(ctx, ch, x, y + px * 0.65); x += ctx.measureText(ch).width + gap; }
   }
   pen.minPx = Math.min(pen.minPx, px);
   return y + px * 1.3;
@@ -545,7 +547,7 @@ export async function prepareDoneShape(canvas: HTMLCanvasElement, shape: DoneSha
 
 // copy: 그 모양의 고친 글(checkPaperCopy() 결과). 없으면 처음 문구. '기본'은 머리 줄 제목·도장 글·안내 글을 notice에 넣어 지금 그림을 그린다.
 // overrides: 끌어 옮긴 부품 자리(대조표 13위 PR 2·3). 비면 처음 배치다. 다른 모양은 고친 배치여도 처음 흐름이 넘치면 overflow로 막는다(손대지 않은 글이 아래 칸을 덮지 않게).
-// photos: 넣은 사진(13위 PR 4). 자리는 overrides의 같은 열쇠(pic1 …)에 있고, 바탕 위·글 아래에 그린다.
+// photos: 넣은 사진(13위 PR 4). 자리는 overrides의 같은 열쇠(pic1 …)에 있고, 꾸밈 위·글 아래에 그린다(paintPaperLayers).
 export async function renderDoneShape(canvas: HTMLCanvasElement, shape: DoneShape, notice: DoneNotice, copy?: DoneCopy, overrides: PaperPlaces = {}, photos: readonly PaperPhoto[] = []): Promise<DoneShapeResult> {
   const words = copy ?? defaultPaperCopy("done", shape, null);
   if (shape === "basic" || !DRAW[shape]) return renderDoneCard(canvas, basicDoneNotice(notice, words), overrides, photos);

@@ -10,7 +10,7 @@ import { DONE_CARD_SIZE } from "./work/promo-paper.mjs";
 import { DONE_PARTS, donePartLabel } from "./work/paper-layout.mjs";
 import { partsEdited } from "./work/paper-photo.mjs";
 import { CARD_COLORS, font, hline, loadLogo, rect, text, width, wrap, type Logo, type Pen } from "./work-card-draw";
-import { drawPhotos, photoBoxes, type PaperPartBox, type PaperPhoto, type PaperPlaces } from "./work-paper-compose";
+import { paintPaperLayers, photoBoxes, type PaperPartBox, type PaperPhoto, type PaperPlaces } from "./work-paper-compose";
 
 export type DoneNotice = {
   title: string;
@@ -308,16 +308,18 @@ export async function prepareDonePaper(canvas: HTMLCanvasElement, notice: DoneNo
       ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = C.paper;
       ctx.fillRect(0, 0, W, H);
-      const pen: Pen = { ctx, draw: true, minPx: 999, dy, pad: PAD, maxW: MAXW };
       // 머리 줄 가로줄은 배경이라 부품보다 먼저 그린다(옮긴 로고·제목이 줄 밑에 깔리지 않게). 처음 배치에서는 줄이 로고·제목과 겹치지 않아
       // 나누기 전(로고 → 제목 → 가로줄) 차례와 같은 PNG가 나온다. 그다음 로고 → 제목 → 도장 → 단지 이름 → 면적 → 안내 글 → 상담 칸 → 잠금 띠.
-      hline(pen, first.lineY);
-      drawPhotos(ctx, photos, overrides);
-      const drawn = list.map(({ id, kind, fn, at, k }) => {
-        const out = fn(pen, at, k);
-        return { id, label: donePartLabel(id, priced), kind, x: out.x, y: out.y, w: out.w, h: out.h, k, minPx: out.minPx };
+      // 넣은 사진이 있으면 이 차례를 두 번 한다(글 빼고 모두 → 사진 → 글만, paintPaperLayers). 로고·도장도 사진 아래에 온다.
+      let drawn: PaperPartBox[] = [];
+      const pen = paintPaperLayers(ctx, photos, overrides, (layer) => ({ ctx, draw: true, minPx: 999, dy, pad: PAD, maxW: MAXW, ...(layer ? { layer } : {}) }), (p) => {
+        hline(p, first.lineY);
+        drawn = list.map(({ id, kind, fn, at, k }) => {
+          const out = fn(p, at, k);
+          return { id, label: donePartLabel(id, priced), kind, x: out.x, y: out.y, w: out.w, h: out.h, k, minPx: out.minPx };
+        });
+        footer(p, notice);
       });
-      footer(pen, notice);
       return { parts: [...photoBoxes(photos, overrides), ...drawn], minPx: pen.minPx };
     },
   };

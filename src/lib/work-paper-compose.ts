@@ -4,7 +4,8 @@
 // (canvas 변환: 새 자리로 옮기기 → k배 → 처음 겉 네모 왼쪽 위를 0으로). 옮겨도 다른 부품의 자리는 바뀌지 않는다(흐름 계산은 처음 자리 그대로).
 // 겉 네모는 재기만 하는 차례(pen.draw false)에서만 잰다. 그리는 차례에는 canvas 상태를 바꾸는 재기를 하나도 더하지 않는다.
 // 서버 요청·저장·주소·브라우저 저장소를 쓰지 않는다. 배치 계산은 src/lib/work/paper-layout.mjs, 화면 손잡이는 src/lib/work-paper-editor.ts.
-// 넣은 사진(13위 PR 4): 바탕 위·글 아래에 그린다(그리는 차례의 첫 부품 바로 앞, 결정 4 "사진은 늘 글 뒤"). 사진이 없으면 아무것도 더 그리지 않아 그림이 바이트까지 같다.
+// 넣은 사진(13위 PR 4·꾸밈 차례 PR): 꾸밈 위·글 아래에 그린다(결정 4 "사진은 늘 글 뒤", 사용자 답 2026-11-30 "이대로, 다음 PR에서 고침").
+// 사진이 있으면 모양 그리기를 두 번 한다(paintPaperLayers): 글 빼고 모두 → 사진 → 글만. 사진이 없으면 지금처럼 한 번에 그려 그림이 바이트까지 같다.
 import { font, wrap, type Pen, type TextOptions } from "./work-card-draw";
 
 export type PaperBox = { x: number; y: number; w: number; h: number };
@@ -29,8 +30,7 @@ export type EditPaper = {
 // 모양 그리기 한 번의 결과: bottom·limit은 넘침 검사(원래 그대로), lockTop은 사무소 명시사항 칸 위 끝.
 export type PaperLayout = { bottom: number; limit: number; lockTop: number };
 // zones: 그 모양이 그리는 중에 정한 색 칸(경계가 글 길이에 따라 바뀌므로 그리는 차례마다 다시 적음). 부품 목록(paper-layout.mjs SHAPE_PARTS)은 칸 열쇠만 들고 있다.
-// under: 그리는 차례의 첫 부품 바로 앞에 한 번 부르는 것(넣은 사진 그리기). 없으면 아무것도 하지 않는다.
-export type Composer = { places: PaperPlaces; records: Map<string, PaperBox & { minPx: number | null }>; zones: Record<string, PaperZone>; under?: (() => void) | null };
+export type Composer = { places: PaperPlaces; records: Map<string, PaperBox & { minPx: number | null }>; zones: Record<string, PaperZone> };
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -56,14 +56,37 @@ export function drawPhotos(ctx: CanvasRenderingContext2D, photos: readonly Paper
   ctx.restore();
 }
 
+// 칠하기 함수(canvas에 화소를 찍는 것). "over" 차례에는 이것을 잠시 막아 text()로 쓰는 글만 칠한다(글은 inkOf()로 막기 전 함수를 씀).
+// 경로·색·글꼴·변환·save·restore는 막지 않으므로 두 차례의 canvas 상태 흐름은 한 번에 그릴 때와 같다.
+const INK_METHODS = ["fill", "stroke", "fillRect", "strokeRect", "clearRect", "drawImage", "fillText", "strokeText", "putImageData"] as const;
+function muteInk(ctx: CanvasRenderingContext2D): () => void {
+  const own = ctx as unknown as Record<string, unknown>;
+  for (const name of INK_METHODS) own[name] = () => undefined;
+  return () => { for (const name of INK_METHODS) delete own[name]; };
+}
+// 넣은 사진이 있으면: 모양 그리기(run)를 "under"(글 빼고 모두) → 사진 → "over"(글만) 차례로 두 번 부른다. 사진은 바탕·띠·로고·계약서 그림·도장·회색 칸 위,
+// 글 아래에 온다. 사진이 없으면 run을 한 번만 부르고 layer를 붙이지 않아 그림이 넣기 전과 바이트까지 같다. 돌려주는 펜은 글을 칠한 차례의 것(글자 하한 pen.minPx).
+export function paintPaperLayers(ctx: CanvasRenderingContext2D, photos: readonly PaperPhoto[] | undefined, places: PaperPlaces, makePen: (layer?: "under" | "over") => Pen, run: (pen: Pen) => void): Pen {
+  if (photoBoxes(photos, places).length === 0) {
+    const pen = makePen();
+    run(pen);
+    return pen;
+  }
+  run(makePen("under"));
+  drawPhotos(ctx, photos, places);
+  const pen = makePen("over");
+  const unmute = muteInk(ctx);
+  try {
+    run(pen);
+  } finally {
+    unmute();
+  }
+  return pen;
+}
+
 // 부품 하나를 그린다. box는 재기만 하는 차례에서만 불러 처음 겉 네모를 적어 둔다(그리는 차례에는 적어 둔 값을 씀).
 // 감싼 안에서 쓴 가장 작은 글자를 그 부품 것으로 따로 세고, 바깥 pen.minPx에도 그대로 남긴다(감싸기 전과 같은 값).
 export function part<T>(cx: Composer, pen: Pen, id: string, draw: () => T, box: () => PaperBox): T {
-  if (pen.draw && cx.under) {
-    const under = cx.under;
-    cx.under = null;
-    under();
-  }
   const place = pen.draw ? cx.places[id] : undefined;
   const first = cx.records.get(id);
   const was = pen.minPx;
@@ -180,12 +203,8 @@ export function composePaper(options: {
     measure,
     draw: (places, photos) => {
       options.base(ctx);
-      const pen: Pen = { ctx, draw: true, minPx: 999, dy, pad, maxW };
       cx.places = places;
-      cx.under = photoBoxes(photos, places).length > 0 ? () => drawPhotos(ctx, photos, places) : null;
-      options.run(pen, cx, scale);
-      cx.under?.();
-      cx.under = null;
+      const pen = paintPaperLayers(ctx, photos, places, (layer) => ({ ctx, draw: true, minPx: 999, dy, pad, maxW, ...(layer ? { layer } : {}) }), (p) => options.run(p, cx, scale));
       cx.places = {};
       return { parts: measure(places, photos), minPx: pen.minPx };
     },
