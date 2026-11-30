@@ -4,6 +4,7 @@
 // 글은 src/lib/work/promo-paper.mjs businessCardView()(사무소 확정 공개 정보)만 쓴다. 직함은 넣지 않는다. 모양은 class(bc--모양)만 바꾼다.
 // data-card-text 칸(뒷면 제목·지역 줄·보라 밤 꼬리표)은 화면의 '문구 고치기'가 글을 바꾼다(2판). 처음 글은 지금 문구다.
 // 재단 여유(인쇄소용 3mm): 바탕색은 인쇄 칸(.bc-page[data-shape])이, 가장자리에 닿는 띠·사진(.bc__bleed-*)은 admin.css 인쇄 규칙이 늘린다.
+// 2026-11-30 대조표 13위 PR 8: 세로형(50×90mm)·남색 띠·로고 크게·사진 동그라미를 더해 10가지. 글은 같고, 세로형 뒷면 지역 줄만 두 줄까지 감긴다(data-card-lines).
 import { CARD_PHOTO } from "../../lib/work/promo-paper.mjs";
 
 interface Props {
@@ -56,6 +57,38 @@ const front = view.front;
       {front.closeTag && <p class="bc__tag" data-card-text="tag">{front.closeTag}</p>}
       <p class="bc__tel"><b>{front.phone}</b><span>{front.email}</span></p>
     </div>
+  ) : shape === "vertical" ? (
+    <div class="bc bc--front bc--vertical" data-card-face="front">
+      <img class="bc__logo" src={LOGO} alt="리더스시티 행복한부동산" data-card-logo />
+      <p class="bc__who"><small>{front.role}</small><strong>{front.name}</strong></p>
+      <p class="bc__tel"><b>{front.phone}</b><span>{front.email}</span></p>
+    </div>
+  ) : shape === "band" ? (
+    <div class="bc bc--front bc--band" data-card-face="front">
+      <span class="bc__band bc__bleed-left" aria-hidden="true"></span>
+      <span class="bc__plate"><img class="bc__logo" src={LOGO} alt="리더스시티 행복한부동산" data-card-logo /></span>
+      <div class="bc__side">
+        <p class="bc__who"><small>{front.role}</small><strong>{front.name}</strong></p>
+        <p class="bc__tel"><b>{front.phone}</b><span>{front.email}</span></p>
+      </div>
+    </div>
+  ) : shape === "logo" ? (
+    <div class="bc bc--front bc--logo" data-card-face="front">
+      <img class="bc__logo" src={LOGO} alt="리더스시티 행복한부동산" data-card-logo />
+      <div class="bc__foot">
+        <p class="bc__who"><small>{front.role}</small><strong>{front.name}</strong></p>
+        <p class="bc__tel"><b>{front.phone}</b><span>{front.email}</span></p>
+      </div>
+    </div>
+  ) : shape === "circle" ? (
+    <div class="bc bc--front bc--circle" data-card-face="front">
+      <span class="bc__face" style={`background-image: url("${CARD_PHOTO}");`} aria-hidden="true"></span>
+      <div class="bc__side">
+        <img class="bc__logo" src={LOGO} alt="리더스시티 행복한부동산" data-card-logo />
+        <p class="bc__who"><small>{front.role}</small><strong>{front.name}</strong></p>
+        <p class="bc__tel"><b>{front.phone}</b><span>{front.email}</span></p>
+      </div>
+    </div>
   ) : (
     <div class="bc bc--front bc--white" data-card-face="front">
       <img class="bc__logo" src={LOGO} alt="리더스시티 행복한부동산" data-card-logo />
@@ -66,9 +99,10 @@ const front = view.front;
 ) : (
   <div class={`bc bc--back bc--${shape}`} data-card-face="back">
     {shape === "sign" && <span class="bc__stripe bc__bleed-top" aria-hidden="true"></span>}
+    {shape === "band" && <span class="bc__spine" aria-hidden="true"></span>}
     <div>
       <p class="bc__headline" data-card-text="headline">{view.back.headline}</p>
-      <p class="bc__areas" data-card-text="areas">{view.back.areas}</p>
+      <p class="bc__areas" data-card-text="areas" data-card-lines={shape === "vertical" ? "2" : undefined}>{view.back.areas}</p>
     </div>
     <dl class="bc__rows">
       {view.back.rows.map(([label, value]) => (

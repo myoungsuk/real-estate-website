@@ -8,8 +8,10 @@ import { OFFICE_DISCLOSURE_FIELDS, officeFieldsMissing, officeLines } from "../s
 import { PROMO_DISCLOSURE_FIELDS, disclosureLines, disclosureProblems } from "../src/lib/work/realprice-promo.mjs";
 import { findDateText } from "../src/lib/work/paper-parts.mjs";
 import {
+  CARD_PHOTO,
   CARD_SHAPES,
   CARD_SHAPE_DEFAULT,
+  CARD_SHAPE_VERTICAL,
   DONE_CARD_SIZE,
   DONE_COPY,
   DONE_GUARD,
@@ -161,8 +163,31 @@ test("영업시간 꼬리표는 office.json 평일 닫는 시각으로 만든다
   for (const bad of [[], [{ label: "평일", closes: null }], [{ label: "평일", closes: "8pm" }], [{ label: "토요일", closes: "18:00" }], undefined]) assert.equal(weekdayCloseTag(bad), null);
 });
 
-test("명함 모양 6가지, 처음 값 흰 종이, 글은 모양과 상관없이 같다", () => {
-  assert.deepEqual(CARD_SHAPES.map(([value]) => value), ["white", "green", "sign", "photo", "stamp", "night"]);
+test("명함 모양 10가지, 처음 값 흰 종이, 글은 모양과 상관없이 같다", () => {
+  // 대조표 13위 PR 8(2026-11-30): 지금 6가지 뒤에 넷을 더한다(앞 6가지 번호·순서는 그대로).
+  assert.deepEqual(CARD_SHAPES.map(([value]) => value), ["white", "green", "sign", "photo", "stamp", "night", "vertical", "band", "logo", "circle"]);
+  assert.deepEqual(CARD_SHAPES.slice(6).map(([, label]) => label), ["세로형", "남색 띠", "로고 크게", "사진 동그라미"]);
   assert.equal(CARD_SHAPE_DEFAULT, "white");
+  assert.equal(CARD_SHAPE_VERTICAL, "vertical");
+  assert.ok(CARD_SHAPES.some(([value]) => value === CARD_SHAPE_VERTICAL));
   assert.equal(businessCardView({ ...office, hours: [] }).front.closeTag, null, "시각이 없으면 꼬리표 없음");
+});
+
+test("명함 새 모양 넷: 모양마다 CSS가 있고, 세로형만 인쇄소용 56×96mm 쪽·A4 9장 판이며, 사진은 공개 승인 대표 사진 하나뿐", async () => {
+  const css = await readFile(new URL("../src/styles/admin.css", import.meta.url), "utf8");
+  const part = await readFile(new URL("../src/components/admin/BusinessCard.astro", import.meta.url), "utf8");
+  const page = await readFile(new URL("../src/pages/admin/work/paper.astro", import.meta.url), "utf8");
+  for (const [shape] of CARD_SHAPES) assert.ok(css.includes(`.bc--${shape}`), `${shape} 모양 CSS`);
+  assert.ok(css.includes("@page paper-card-v { size: 56mm 96mm; margin: 0; }"));
+  assert.match(css, /\.bc-page\[data-shape="vertical"\] \{[^}]*page: paper-card-v;/u);
+  // 기존 인쇄소용 쪽(96×56mm)·A4 판 규칙은 그대로 남는다.
+  assert.ok(css.includes("@page paper-card { size: 96mm 56mm; margin: 0; }"));
+  assert.match(page, /data-card-vslot/u);
+  assert.match(page, /cols: 3, rows: 3/u, "세로형 A4 판은 3열 × 3줄");
+  // 명함 색은 --bc-* 안에만 둔다(남색 하나 더함).
+  assert.match(css, /--bc-navy: #1E2D57;/u);
+  // 사진은 사진·사진 동그라미 모두 CARD_PHOTO 하나만 쓰고, 그 밖의 그림은 공식 로고뿐이다.
+  assert.equal(CARD_PHOTO, "/images/office/representative-baek-jinok.webp");
+  assert.deepEqual([...new Set(part.match(/\/images\/[^"'`)]+/gu))], ["/images/brand/leaders-city-happy-logo.webp"]);
+  assert.equal(part.split('url("${CARD_PHOTO}")').length - 1, 2, "사진·사진 동그라미 두 곳");
 });

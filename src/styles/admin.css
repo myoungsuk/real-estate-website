@@ -1150,7 +1150,7 @@
 
 /* 명함 모양 색(보드 20번 2026-11-24, 명함 시안 1판 handoff-card-designs-1 그대로). 종이에 찍는 고정 색이라 관리자 화면 색 이름(--ds-*·--ad-*)과 따로 둔다. */
 .bc,
-.bc-page { --bc-green: #1F4D3A; --bc-cream: #F3EEDD; --bc-green-soft: #A9D3B9; --bc-green-pale: #DDE8DF; --bc-green-ink: #3C5E4E; --bc-green-rule: #C9D6C9; --bc-sign-blue: #1E3F9C; --bc-sign-yellow: #FFD23F; --bc-white: #FFFFFF; --bc-ivory: #FBF8F2; --bc-stamp-red: #D2382E; --bc-ivory-rule: #E3DCCD; --bc-night-deep: #1A1240; --bc-night: #3A2878; --bc-night-soft: #C9B8FF; --bc-night-pale: #D7CCFF; --bc-moon: #FFE38A; --bc-night-tag: #FFE34D; }
+.bc-page { --bc-green: #1F4D3A; --bc-cream: #F3EEDD; --bc-green-soft: #A9D3B9; --bc-green-pale: #DDE8DF; --bc-green-ink: #3C5E4E; --bc-green-rule: #C9D6C9; --bc-sign-blue: #1E3F9C; --bc-sign-yellow: #FFD23F; --bc-white: #FFFFFF; --bc-ivory: #FBF8F2; --bc-stamp-red: #D2382E; --bc-ivory-rule: #E3DCCD; --bc-night-deep: #1A1240; --bc-night: #3A2878; --bc-night-soft: #C9B8FF; --bc-night-pale: #D7CCFF; --bc-moon: #FFE38A; --bc-night-tag: #FFE34D; --bc-navy: #1E2D57; }
 /* 실거래가·실거래가 설정(단계 P, P1-d·P1-f). 운영자 결정 2026-11-20 13:36:35 D안: 휴대폰·PC 모두 위 상태 한 줄(문제가 있을 때만 펼침) →
    보기 3칸 → 찾기칸 → 거르기 단추 6개 → 'n건 보는 중'·켜짐 줄·다 담기 → 목록(거래마다 '담기' 단추). 979px 이하는 거르기 단추가 두 줄로 감기고,
    980px 이상은 찾기칸 오른쪽에 한 줄. 목록은 1220px 이하 세 줄 카드, 1221px 이상 표(매물 현황과 같은 경계).
@@ -1765,6 +1765,9 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
 .bc-stage figure { margin: 0; }
 .bc-stage figcaption { margin-top: 6px; color: var(--ds-ink-soft); font-size: 0.875rem; }
 .bc-stage .bc { --mm: min(4px, calc(100cqw / 91)); border: 1px solid var(--ds-edge); }
+/* 세로형(50×90mm, 대조표 13위 PR 8): 앞·뒤를 휴대폰에서도 나란히 두고, 한 칸 폭(칸 사이 16px를 뺀 반)에 맞춰 줄인다. */
+.bc-stage[data-card-set="vertical"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bc-stage .bc--vertical { --mm: min(4px, calc((100cqw - 16px) / 102)); }
 @media (min-width: 980px) {
   .bc-stage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1840,6 +1843,50 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
 .bc--green.bc--back :is(.bc__rows dt, .bc__legal) { color: var(--bc-green-ink); }
 .bc--green.bc--back .bc__legal { border-top-color: var(--bc-green-rule); }
 .bc--stamp.bc--back .bc__legal { border-top-color: var(--bc-ivory-rule); }
+/* 명함 모양 4가지 더(중개날개 대조표 13위 PR 8, 2026-11-30 사용자 승인 "11·13 추천대로"): 세로형·남색 띠·로고 크게·사진 동그라미. 글은 같고 새 색은 --bc-navy 하나다. */
+.bc--vertical { width: calc(var(--mm) * 50); height: calc(var(--mm) * 90); }
+.bc--vertical.bc--front { display: flex; flex-direction: column; padding: calc(var(--mm) * 6.4) calc(var(--mm) * 5); }
+.bc--vertical .bc__logo { align-self: flex-start; max-width: 100%; height: calc(var(--mm) * 18); object-fit: contain; }
+.bc--vertical .bc__who { margin-top: auto; text-align: left; }
+.bc--vertical .bc__who strong { font-size: calc(var(--mm) * 8.4); }
+.bc--vertical .bc__tel { margin-top: calc(var(--mm) * 3.6); padding-top: calc(var(--mm) * 1.9); border-top: calc(var(--mm) * 0.25) solid var(--ds-navy); }
+.bc--vertical .bc__tel b { display: block; font-size: calc(var(--mm) * 4.6); }
+.bc--vertical .bc__tel span { display: block; margin-top: calc(var(--mm) * 0.6); font-size: calc(var(--mm) * 2.6); overflow-wrap: anywhere; }
+/* 세로형 뒷면: 폭이 좁아 긴 주소·상호·영어 주소는 칸 끝에서 꺾는다(지역 줄은 두 줄까지, paper.astro 넘침 검사). */
+.bc--vertical.bc--back { padding: calc(var(--mm) * 6) calc(var(--mm) * 4.6); }
+.bc--vertical.bc--back .bc__rows div { grid-template-columns: calc(var(--mm) * 7.5) minmax(0, 1fr); gap: calc(var(--mm) * 1.2); }
+.bc--vertical.bc--back .bc__rows div + div { margin-top: calc(var(--mm) * 1); }
+.bc--vertical.bc--back :is(.bc__rows dd, .bc__legal) { overflow-wrap: anywhere; }
+.bc--band.bc--front { display: grid; grid-template-columns: calc(var(--mm) * 30) minmax(0, 1fr); }
+.bc__band { grid-area: 1 / 1; display: block; width: 100%; height: 100%; background: var(--bc-navy); }
+.bc--band .bc__plate { grid-area: 1 / 1; place-self: center; display: grid; place-items: center; width: calc(var(--mm) * 22); height: calc(var(--mm) * 22); border-radius: calc(var(--mm) * 3); background: var(--bc-white); }
+.bc--band .bc__plate .bc__logo { width: calc(var(--mm) * 19); height: auto; max-height: calc(var(--mm) * 15); object-fit: contain; }
+.bc--band .bc__side { grid-area: 1 / 2; }
+.bc--band .bc__who { text-align: left; }
+.bc--band .bc__who strong { color: var(--bc-navy); }
+.bc--band .bc__tel { padding-top: calc(var(--mm) * 1.6); border-top: calc(var(--mm) * 0.25) solid var(--bc-navy); }
+.bc--band .bc__tel b { display: block; font-size: calc(var(--mm) * 5.2); }
+.bc--band .bc__tel span { display: block; font-size: calc(var(--mm) * 2.6); }
+.bc--band.bc--back { padding-left: calc(var(--mm) * 9); }
+.bc__spine { position: absolute; top: 0; bottom: 0; left: 0; width: calc(var(--mm) * 3.2); background: var(--bc-navy); }
+.bc--band.bc--back .bc__headline { color: var(--bc-navy); }
+.bc--logo.bc--front { display: flex; flex-direction: column; justify-content: space-between; padding: calc(var(--mm) * 4.6) calc(var(--mm) * 5.8) calc(var(--mm) * 4.8); }
+.bc--logo .bc__logo { align-self: center; max-width: 100%; height: calc(var(--mm) * 21); object-fit: contain; }
+.bc__foot { display: flex; justify-content: space-between; align-items: flex-end; gap: calc(var(--mm) * 2); padding-top: calc(var(--mm) * 1.8); border-top: calc(var(--mm) * 0.25) solid var(--ds-navy); }
+.bc--logo .bc__who { align-self: auto; text-align: left; }
+.bc--logo .bc__who strong { font-size: calc(var(--mm) * 6); }
+.bc--logo .bc__tel { text-align: right; }
+.bc--logo .bc__tel b { display: block; font-size: calc(var(--mm) * 4.6); }
+.bc--logo .bc__tel span { display: block; font-size: calc(var(--mm) * 2.54); }
+/* 사진 동그라미: 공개 승인 대표 사진(사진 모양과 같은 파일)을 얼굴 쪽으로 2배 당겨 둥글게 자른다. 가장자리에 닿지 않아 재단 여유를 늘리지 않는다. */
+.bc--circle.bc--front { display: grid; grid-template-columns: calc(var(--mm) * 31) minmax(0, 1fr); align-items: center; }
+.bc__face { justify-self: end; box-sizing: border-box; width: calc(var(--mm) * 26); height: calc(var(--mm) * 26); border: calc(var(--mm) * 0.6) solid var(--bc-navy); border-radius: 50%; background-repeat: no-repeat; background-size: 200%; background-position: 24% 14%; }
+.bc--circle .bc__side { align-self: stretch; }
+.bc--circle .bc__logo { align-self: flex-start; max-width: 100%; height: calc(var(--mm) * 8.4); object-fit: contain; }
+.bc--circle .bc__who { text-align: left; }
+.bc--circle .bc__tel { padding-top: calc(var(--mm) * 1.4); border-top: calc(var(--mm) * 0.25) solid var(--bc-navy); }
+.bc--circle .bc__tel b { display: block; font-size: calc(var(--mm) * 5); }
+.bc--circle .bc__tel span { display: block; font-size: calc(var(--mm) * 2.6); }
 .bc-set[hidden] { display: none; }
 .paper-shapes { grid-template-columns: repeat(auto-fit, minmax(6.5em, 1fr)); }
 .paper-shape-field { margin: 4px 0 14px; }
@@ -1887,6 +1934,13 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
   .bc-a4 { page: paper-sheet; break-after: page; position: relative; width: 210mm; height: 297mm; overflow: hidden; }
   .bc-a4__slot { position: absolute; width: 90mm; height: 50mm; }
   .bc-a4__marks { position: absolute; inset: 0; width: 210mm; height: 297mm; stroke: var(--ds-ink); stroke-width: 0.15; }
+  /* 세로형(대조표 13위 PR 8): 인쇄소용은 재단 여유 3mm를 넣은 56×96mm 쪽(@page paper-card-v), A4 판은 3열 × 3줄 9장(paper-print--sheet-v, A4 세로).
+     남색 띠 뒷면의 왼쪽 띠는 재단 여유 3mm 밖까지 늘린다(앞면 띠는 위 .bc__bleed-left 규칙). */
+  @page paper-card-v { size: 56mm 96mm; margin: 0; }
+  .bc-page[data-shape="vertical"] { page: paper-card-v; width: 56mm; height: 96mm; }
+  .bc-page .bc__spine { top: -3mm; bottom: -3mm; left: -3mm; width: 6.2mm; }
+  .admin-body[data-paper-print="sheet-v"] .paper > .paper-print--sheet-v { display: block !important; }
+  .bc-a4--v .bc-a4__slot { width: 50mm; height: 90mm; }
 }
 
 /* 설정 화면 */

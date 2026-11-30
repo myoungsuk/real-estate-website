@@ -31,6 +31,23 @@ const cropMarks = [
   ...xs.flatMap((x) => [[x, SHEET.top - 6, x, SHEET.top - 1.5], [x, bottom + 1.5, x, bottom + 6]]),
   ...ys.flatMap((y) => [[SHEET.left - 6, y, SHEET.left - 1.5, y], [right + 1.5, y, right + 6, y]]),
 ];
+// 세로형 명함 A4 판(대조표 13위 PR 8): A4 세로에 3열 × 3줄(50×90mm) 9장. 가로 여백 30mm·세로 13.5mm로 위아래·좌우가 같아 긴 쪽 넘기기 양면에서도 앞뒤 칸이 맞는다.
+// 4열(200mm)은 좌우 여백이 5mm라 재단 표시(칸 밖 1.5 ~ 6mm)가 종이 밖으로 나가므로 쓰지 않는다. 재단 표시는 위 가로 명함 판과 같은 규칙이다.
+const SHEET_V = { left: 30, top: 13.5, w: 50, h: 90, cols: 3, rows: 3 };
+const slotsV = Array.from({ length: SHEET_V.cols * SHEET_V.rows }, (_, index) => ({
+  x: SHEET_V.left + (index % SHEET_V.cols) * SHEET_V.w,
+  y: SHEET_V.top + Math.floor(index / SHEET_V.cols) * SHEET_V.h,
+}));
+const xsV = Array.from({ length: SHEET_V.cols + 1 }, (_, index) => SHEET_V.left + index * SHEET_V.w);
+const ysV = Array.from({ length: SHEET_V.rows + 1 }, (_, index) => SHEET_V.top + index * SHEET_V.h);
+const rightV = xsV.at(-1) ?? 0;
+const bottomV = ysV.at(-1) ?? 0;
+const cropMarksV = [
+  ...xsV.flatMap((x) => [[x, SHEET_V.top - 6, x, SHEET_V.top - 1.5], [x, bottomV + 1.5, x, bottomV + 6]]),
+  ...ysV.flatMap((y) => [[SHEET_V.left - 6, y, SHEET_V.left - 1.5, y], [rightV + 1.5, y, rightV + 6, y]]),
+];
+const SHEET_LABEL = `A4 ${SHEET.cols * SHEET.rows}장 판`;
+const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
 ---
 
 <AdminLayout
@@ -179,7 +196,7 @@ const cropMarks = [
         <p class="work-message" role="status">{card.blocked}</p>
       ) : (
         <>
-          <p class="work-help">사무소 정보로 자동으로 채워집니다(90×50mm). 모양을 고른 뒤 인쇄소에는 '인쇄소용 PDF(앞·뒤)', 집 프린터에는 'A4 10장 판'을 씁니다.</p>
+          <p class="work-help">사무소 정보로 자동으로 채워집니다(90×50mm, 세로형은 50×90mm). 모양을 고른 뒤 인쇄소에는 '인쇄소용 PDF(앞·뒤)', 집 프린터에는 'A4 10장 판'(세로형은 'A4 9장 판')을 씁니다.</p>
           <div class="paper-shape-field">
             <p id="card-shape-title">모양</p>
             <div class="rt-styles paper-shapes" role="radiogroup" aria-labelledby="card-shape-title">
@@ -197,10 +214,10 @@ const cropMarks = [
           <PaperCopyFields tool="card" fields={cardCopy} shape={CARD_SHAPE_DEFAULT} note="고른 모양의 뒷면 제목·지역 줄(보라 밤은 앞면 꼬리표도)만 고칩니다. 이름·전화·이메일·상호·등록번호·주소는 여기서 바꾸지 않습니다. 동 번호·호수·다른 전화번호는 넣을 수 없습니다." />
           <div class="work-receipt__actions">
             <button class="work-secondary-button" type="button" data-card-print="card">인쇄소용 PDF(앞·뒤)</button>
-            <button class="work-secondary-button" type="button" data-card-print="sheet">A4 10장 판</button>
+            <button class="work-secondary-button" type="button" data-card-print="sheet" data-label={SHEET_LABEL} data-label-vertical={SHEET_LABEL_V}>A4 10장 판</button>
           </div>
           <p class="admin-form-status" role="status" aria-live="polite" data-card-status></p>
-          <p class="work-help">인쇄 창에서 '대상'을 'PDF로 저장'으로, 배율은 100%(맞춤 끄기)로 둡니다. 인쇄소용 PDF는 사방 3mm 재단 여유를 넣은 96×56mm 두 쪽(앞·뒤)이고, 색 바탕은 재단 여유까지 칠합니다. A4 10장 판은 앞면 한 장·뒷면 한 장이고, 양면으로 뽑을 때는 긴 쪽 넘기기를 고릅니다.</p>
+          <p class="work-help">인쇄 창에서 '대상'을 'PDF로 저장'으로, 배율은 100%(맞춤 끄기)로 둡니다. 인쇄소용 PDF는 사방 3mm 재단 여유를 넣은 96×56mm 두 쪽(앞·뒤, 세로형은 56×96mm)이고, 색 바탕은 재단 여유까지 칠합니다. A4 10장 판(세로형은 A4 9장 판)은 앞면 한 장·뒷면 한 장이고, 양면으로 뽑을 때는 긴 쪽 넘기기를 고릅니다.</p>
         </>
       )}
     </section>
@@ -226,6 +243,19 @@ const cropMarks = [
           </div>
         ))}
       </div>
+      {/* 세로형 명함 A4 판(3열 × 3줄 9장). 세로형을 고르고 A4 판 단추를 누를 때만 채우고 보인다. */}
+      <div class="paper-print paper-print--sheet-v">
+        {(["front", "back"] as const).map((side) => (
+          <div class="bc-a4 bc-a4--v">
+            {slotsV.map((slot) => (
+              <div class="bc-a4__slot" style={`left: ${slot.x}mm; top: ${slot.y}mm;`} data-card-vslot={side}></div>
+            ))}
+            <svg class="bc-a4__marks" viewBox="0 0 210 297" aria-hidden="true">
+              {cropMarksV.map(([x1, y1, x2, y2]) => <line x1={x1} y1={y1} x2={x2} y2={y2} />)}
+            </svg>
+          </div>
+        ))}
+      </div>
       </>
     )}
   </div>
@@ -238,7 +268,7 @@ const cropMarks = [
     import { createPaperEditor, type PaperEditChange } from "../../../lib/work-paper-editor";
     import { checkPaperLayout, isFirstLayout, pulledMessage } from "../../../lib/work/paper-layout.mjs";
     import { renderIntroCard, type IntroShape, type IntroView } from "../../../lib/work-intro-card";
-    import { areaBandText, buildDoneNotice, doneFileName } from "../../../lib/work/promo-paper.mjs";
+    import { CARD_SHAPE_VERTICAL, areaBandText, buildDoneNotice, doneFileName } from "../../../lib/work/promo-paper.mjs";
     import { buildIntroView, introFileName } from "../../../lib/work/intro-paper.mjs";
     import { todayInKorea } from "../../../lib/work/legal-dates.mjs";
     import { checkPaperCopy } from "../../../lib/work/paper-copy.mjs";
@@ -275,7 +305,7 @@ const cropMarks = [
       const editHost = root.querySelector<HTMLElement>("[data-paper-edit]");
 
       // 인쇄: 누른 단추에 맞는 인쇄 칸 하나만 보이게 body에 표시를 달고, 인쇄 창이 닫히면 뗀다.
-      const printAs = (mode: "done" | "card" | "sheet") => {
+      const printAs = (mode: "done" | "card" | "sheet" | "sheet-v") => {
         document.body.dataset.paperPrint = mode;
         window.print();
       };
@@ -544,9 +574,12 @@ const cropMarks = [
       const cardShapes = [...root.querySelectorAll<HTMLInputElement>("[data-card-shape]")];
       const cardSets = [...root.querySelectorAll<HTMLElement>("[data-card-set]")];
       const cardShape = () => cardShapes.find((input) => input.checked)?.value ?? "white";
+      const sheetButton = root.querySelector<HTMLButtonElement>('[data-card-print="sheet"]');
       const showCardSet = () => {
         const chosen = cardShape();
         for (const set of cardSets) set.hidden = set.dataset.cardSet !== chosen;
+        // 세로형은 A4 판이 9장이라 단추 이름도 바꾼다(이름은 화면 원본 data-label·data-label-vertical에 있음).
+        if (sheetButton) sheetButton.textContent = (chosen === CARD_SHAPE_VERTICAL ? sheetButton.dataset.labelVertical : sheetButton.dataset.label) ?? sheetButton.textContent;
       };
       // '문구 고치기'(명함): 고른 모양의 앞·뒤 명함 글을 바로 바꾼다. 모양마다 미리 보기가 따로라 다른 모양에서 고친 글은 그 미리 보기에 남는다.
       // 검사에 걸리거나 글이 미리 보기에서 두 줄로 꺾이면(넘치면) 인쇄 단추를 끄고 까닭 한 줄을 보인다(잘린 명함을 뽑지 않음).
@@ -564,11 +597,13 @@ const cropMarks = [
         return set;
       };
       // 글 칸이 한 줄을 넘었는지(줄 높이의 1.5배보다 높으면 꺾임), 명함 면 밖으로 글이 나갔는지.
+      // data-card-lines가 있는 칸(세로형 뒷면 지역 줄 2)은 그 줄 수까지 감겨도 된다(줄 높이의 줄 수 + 0.5배까지).
       const cardOverflow = (set: HTMLElement | undefined) => {
         for (const el of set?.querySelectorAll<HTMLElement>("[data-card-text]") ?? []) {
           if (el.hidden) continue;
           const line = Number.parseFloat(getComputedStyle(el).lineHeight);
-          if (Number.isFinite(line) && el.getBoundingClientRect().height > line * 1.5) return true;
+          const lines = Number(el.dataset.cardLines ?? 1);
+          if (Number.isFinite(line) && el.getBoundingClientRect().height > line * (lines + 0.5)) return true;
         }
         for (const face of set?.querySelectorAll<HTMLElement>("[data-card-face]") ?? []) if (face.scrollHeight > face.clientHeight + 1 || face.scrollWidth > face.clientWidth + 1) return true;
         return false;
@@ -606,8 +641,10 @@ const cropMarks = [
         });
       }
       // 인쇄 칸 채우기: 고른 모양의 미리 보기 앞·뒤 명함을 복사한다(인쇄소용 두 쪽, A4 앞 10장·뒤 10장). 바탕색 재단 여유는 data-shape로 CSS가 칠한다.
+      // 세로형은 A4 판 대신 세로형 판(앞 9장·뒤 9장)을 채운다. 인쇄소용 쪽 크기(56×96mm)는 data-shape로 CSS가 바꾼다.
       const fillPrint = () => {
         const chosen = cardShape();
+        const slotKey = chosen === CARD_SHAPE_VERTICAL ? "data-card-vslot" : "data-card-slot";
         const set = cardSets.find((item) => item.dataset.cardSet === chosen);
         for (const side of ["front", "back"] as const) {
           const face = set?.querySelector<HTMLElement>(`[data-card-face="${side}"]`);
@@ -617,14 +654,14 @@ const cropMarks = [
             page.dataset.shape = chosen;
             page.replaceChildren(face.cloneNode(true));
           }
-          for (const slot of root.querySelectorAll<HTMLElement>(`[data-card-slot="${side}"]`)) slot.replaceChildren(face.cloneNode(true));
+          for (const slot of root.querySelectorAll<HTMLElement>(`[${slotKey}="${side}"]`)) slot.replaceChildren(face.cloneNode(true));
         }
       };
       for (const button of cardButtons) {
         button.addEventListener("click", () => {
           if (!applyCard()) return;
           fillPrint();
-          printAs(button.dataset.cardPrint === "sheet" ? "sheet" : "card");
+          printAs(button.dataset.cardPrint === "sheet" ? (cardShape() === CARD_SHAPE_VERTICAL ? "sheet-v" : "sheet") : "card");
         });
       }
       resets.push(() => {

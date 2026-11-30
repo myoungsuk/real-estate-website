@@ -173,9 +173,16 @@ export const CARD_SHAPES = Object.freeze([
   ["photo", "사진"],
   ["stamp", "도장"],
   ["night", "보라 밤"],
+  // 중개날개 대조표 13위 PR 8(2026-11-30 사용자 승인 "11·13 추천대로"): 4가지를 더해 10가지. 세로형만 크기가 50×90mm(세로)이고 나머지는 90×50mm.
+  ["vertical", "세로형"],
+  ["band", "남색 띠"],
+  ["logo", "로고 크게"],
+  ["circle", "사진 동그라미"],
 ]);
 export const CARD_SHAPE_DEFAULT = "white";
-// 사진 모양 앞면의 대표 사진(공개 승인 사진, CLAUDE.md '확정 공개 정보' 아래 문단 2026-08-25).
+// 세로형 명함(50×90mm): 인쇄소용은 56×96mm 쪽, A4 판은 3열 × 3줄 9장(paper.astro).
+export const CARD_SHAPE_VERTICAL = "vertical";
+// 사진·사진 동그라미 모양 앞면의 대표 사진(공개 승인 사진, CLAUDE.md '확정 공개 정보' 아래 문단 2026-08-25).
 export const CARD_PHOTO = "/images/office/representative-baek-jinok.webp";
 
 // 명함 앞·뒤 글(A안 흰 종이). 5항목이 비면 blocked에 막는 문장을 넣는다.
