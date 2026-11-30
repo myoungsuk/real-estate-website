@@ -3,7 +3,7 @@ import { homeContent } from "../lib/content";
 import { naverListings, naverListingsUpdatedAt } from "../lib/naver-listings";
 import { countRecentNaverListings, naverListingBoardLineParts } from "../lib/naver-listing-recent.mjs";
 import { HOME_PORTRAIT_SIZES, getPublicImageAvifSrcSet, getResponsivePublicImageSrcSet } from "../lib/responsive-images";
-import { formatOfficeHours, office, phoneHref, smsHref } from "../lib/site";
+import { office, phoneHref, smsHref } from "../lib/site";
 
 // 홈 첫 화면(DESIGN.md "첫 화면 구성"). 관리자 편집 값(home-content.broker.*)을 그대로 읽는다.
 const listingCount = naverListings.length;
@@ -14,7 +14,6 @@ const boardLineParts = naverListingBoardLineParts({
   checkedAt: naverListingsUpdatedAt,
 });
 // 대표 사진 이름표는 여는 날(평일·토요일)의 상담 시간만 싣는다. 일요일(휴무)을 포함한 전체 시간은 사무소 구역에 둔다.
-const openHours = office.hours.filter((hour) => hour.opens && hour.closes);
 const portrait = homeContent.broker.portrait;
 const portraitAvifSrcSet = getPublicImageAvifSrcSet(portrait.src);
 const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
@@ -77,39 +76,6 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
     position: absolute;
     inset: 0;
     background: linear-gradient(180deg, rgba(19, 42, 62, 0) 55%, var(--hw-navy) 100%);
-  }
-
-  .hw__rep figcaption {
-    position: absolute;
-    left: 16px;
-    bottom: 14px;
-    display: grid;
-    gap: 2px;
-    max-width: calc(100% - 32px);
-    padding: 10px 14px;
-    border-radius: 4px;
-    color: var(--hw-navy);
-    background: rgba(255, 255, 255, 0.94);
-  }
-
-  .hw__rep-name {
-    font-size: 1.15rem;
-    font-weight: 900;
-  }
-
-  .hw__rep-hours {
-    font-size: 0.95rem;
-    font-weight: 700;
-  }
-
-  .hw__rep figcaption a {
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    color: inherit;
-    font-weight: 800;
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
 
   .hw__text {
@@ -346,13 +312,6 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
       background: linear-gradient(90deg, var(--hw-navy) 0%, rgba(19, 42, 62, 0.55) 14%, rgba(19, 42, 62, 0) 34%);
     }
 
-    .hw__rep figcaption {
-      left: auto;
-      right: 24px;
-      top: 24px;
-      bottom: auto;
-    }
-
     .hw .hw__text > * {
       max-width: min(760px, 52%);
     }
@@ -382,11 +341,6 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
           decoding="async"
         />
       </picture>
-      <figcaption>
-        <span class="hw__rep-name">{office.representative} 대표 공인중개사</span>
-        <span class="hw__rep-hours">{openHours.map((hour) => `${hour.label} ${formatOfficeHours(hour)}`).join(" · ")}</span>
-        <a href={phoneHref}>전화 {office.mobile}</a>
-      </figcaption>
     </figure>
     <div class="shell hw__text">
       <ul class="hw__tags" aria-label="상담 안내">
