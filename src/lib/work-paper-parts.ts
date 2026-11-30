@@ -3,7 +3,7 @@
 // 글 쓰기·줄 나누기는 work-card-draw.ts의 text()를 그대로 쓴다. 계산은 work/paper-parts.mjs 순수 함수에 있다.
 // 서버 요청·브라우저 저장 없음. 계약서 그림에는 글자를 넣지 않는다(제목만).
 import { CARD_COLORS as C, font, text, type Pen } from "./work-card-draw";
-import { DISCLOSURE_MIN_PX, DISCLOSURE_START_PX, OFFICE_FOOT_PX, STAMP_TEXT, contractBars, corkSpecks, fitSteps, splitCommonRows, tableColumns } from "./work/paper-parts.mjs";
+import { DISCLOSURE_MIN_PX, DISCLOSURE_START_PX, OFFICE_FOOT_PX, STAMP_TEXT, contractBars, corkSpecks, fitSteps, rotatedBounds, splitCommonRows, tableColumns } from "./work/paper-parts.mjs";
 
 export const PAPER_COLORS = Object.freeze({
   stamp: "#D2382E",
@@ -140,9 +140,85 @@ export function drawStamp(pen: Pen, { cx, cy, r = 75, lines = STAMP_TEXT as read
   });
 }
 
+// ── 도장 꼴 고르기(대조표 13위 PR 6) ──
+// 꼴: 네모·타원·동그라미. size는 동그라미 반지름이고 네모·타원은 글자 크기(size의 절반)를 정한다. 글은 '문구 고치기'의 도장 글이다.
+// 네모·타원은 여러 줄을 띄어쓰기로 잇고, 동그라미는 한 줄에 띄어쓰기가 있으면 두 줄로 나눈다('거래 완료' → '거래 / 완료'). 동그라미는 drawStamp()를 그대로 쓴다.
+export type StampForm = "rect" | "oval" | "circle";
+export type StampSpec = { form: StampForm; cx: number; cy: number; size: number; lines: readonly string[]; color?: string; deg?: number; alpha?: number; fill?: string };
+const circleLines = (lines: readonly string[]) => {
+  if (lines.length !== 1) return lines;
+  const at = lines[0].indexOf(" ");
+  return at > 0 ? [lines[0].slice(0, at), lines[0].slice(at + 1).trim()] : lines;
+};
+// 돌리기 전 도장 얼굴의 폭·높이와 글자 크기(재기만, canvas 글꼴만 바꿈).
+export function stampFace(pen: Pen, spec: StampSpec) {
+  const { ctx } = pen;
+  if (spec.form === "circle") {
+    const r = spec.size;
+    const lines = circleLines(spec.lines);
+    const outer = Math.max(3, r * 0.09);
+    const inner = (r - outer * 2.6) * 2;
+    let px = Math.round(r * 0.46);
+    const longest = lines.reduce((a, b) => (b.length > a.length ? b : a), "");
+    ctx.font = font(px, 900);
+    while (px > 8 && ctx.measureText(longest).width > inner * 0.86) { px -= 1; ctx.font = font(px, 900); }
+    return { w: r * 2, h: r * 2, px, lines, label: "" };
+  }
+  const label = spec.lines.join(" ");
+  const px = Math.round(spec.size * 0.5);
+  ctx.font = font(px, 900);
+  const textW = ctx.measureText(label).width;
+  if (spec.form === "rect") return { w: textW + px * 0.9, h: px * 1.3 + px * 0.4, px, lines: [label], label };
+  return { w: textW + px * 1.7, h: px * 2.1, px, lines: [label], label };
+}
+// 도장 겉 네모(돌린 뒤).
+export function stampFormBox(pen: Pen, spec: StampSpec): Box {
+  const face = stampFace(pen, spec);
+  return rotatedBounds(spec.cx - face.w / 2, spec.cy - face.h / 2, face.w, face.h, spec.deg ?? -12);
+}
+// 도장을 그리고 글자 크기를 돌려준다(pen.minPx에도 남김).
+export function drawStampForm(pen: Pen, spec: StampSpec) {
+  const { cx, cy, color = PAPER_COLORS.stamp, deg = -12, alpha = 0.9, fill = "rgba(255, 255, 255, 0.15)" } = spec;
+  const face = stampFace(pen, spec);
+  pen.minPx = Math.min(pen.minPx, face.px);
+  if (spec.form === "circle") {
+    drawStamp(pen, { cx, cy, r: spec.size, lines: face.lines, color, deg, alpha, fill });
+    return face.px;
+  }
+  if (!pen.draw) return face.px;
+  const { ctx } = pen;
+  rotated(pen, cx, cy, deg, () => {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const border = Math.max(4, face.px * 0.1);
+    ctx.beginPath();
+    if (spec.form === "rect") {
+      if (typeof ctx.roundRect === "function") ctx.roundRect(cx - face.w / 2 + border / 2, cy - face.h / 2 + border / 2, face.w - border, face.h - border, 4); else ctx.rect(cx - face.w / 2 + border / 2, cy - face.h / 2 + border / 2, face.w - border, face.h - border);
+    } else ctx.ellipse(cx, cy, face.w / 2 - border / 2, face.h / 2 - border / 2, 0, 0, Math.PI * 2);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = border;
+    ctx.stroke();
+    if (spec.form === "oval") {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, face.w / 2 - border * 2.2, face.h / 2 - border * 2.2, 0, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(1.5, border * 0.35);
+      ctx.stroke();
+    }
+    ctx.font = font(face.px, 900);
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(face.label, cx, cy + face.px * 0.04);
+    ctx.restore();
+  });
+  return face.px;
+}
+
 // ── 계약서 그림 ──
 // 흰 종이 + 제목 + 회색 줄·칸(글자 없음) + 아래 오른쪽 도장. 돌린 그림의 높이를 돌려준다(돌리기 전 높이).
-export function drawContractDoc(pen: Pen, { x, y, w = 420, deg = 0, title = "부동산 매매계약서", stamp = true, seed = 7, stampAt = "br", stampLines = STAMP_TEXT as readonly string[] }: { x: number; y: number; w?: number; deg?: number; title?: string; stamp?: boolean; seed?: number; stampAt?: "br" | "bl" | "tr"; stampLines?: readonly string[] }) {
+// stampForm: 도장 꼴(13위 PR 6). 처음 값 동그라미는 지금 그림 그대로다.
+export function drawContractDoc(pen: Pen, { x, y, w = 420, deg = 0, title = "부동산 매매계약서", stamp = true, seed = 7, stampAt = "br", stampLines = STAMP_TEXT as readonly string[], stampForm = "circle" }: { x: number; y: number; w?: number; deg?: number; title?: string; stamp?: boolean; seed?: number; stampAt?: "br" | "bl" | "tr"; stampLines?: readonly string[]; stampForm?: StampForm }) {
   const s = w / 420;
   const pad = 34 * s;
   const barH = 12 * s;
@@ -194,7 +270,8 @@ export function drawContractDoc(pen: Pen, { x, y, w = 420, deg = 0, title = "부
       // br: 아래 오른쪽 모서리에 걸침, bl: 아래 왼쪽, tr: 위 오른쪽 모서리 밖(제목을 가리지 않게)
       const cx = stampAt === "bl" ? x + 10 * s + r : stampAt === "tr" ? x + w + 10 * s : x + w - r + 30 * s;
       const cy = stampAt === "tr" ? y - 40 * s : y + h - r + 30 * s;
-      drawStamp(pen, { cx, cy, r, lines: stampLines });
+      if (stampForm === "circle") drawStamp(pen, { cx, cy, r, lines: stampLines });
+      else drawStampForm(pen, { form: stampForm, cx: Math.min(cx, x + w + 10 * s - stampFace(pen, { form: stampForm, cx, cy, size: r, lines: stampLines }).w / 2), cy, size: r, lines: stampLines, deg: -14 });
     }
   });
   return h;

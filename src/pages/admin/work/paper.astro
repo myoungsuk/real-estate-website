@@ -7,7 +7,7 @@ import PaperEditSheet from "../../../components/admin/PaperEditSheet.astro";
 import office from "../../../data/office.json";
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import { INTRO_SHAPES, INTRO_SHAPE_DEFAULT } from "../../../lib/work/intro-paper.mjs";
-import { CARD_SHAPES, CARD_SHAPE_DEFAULT, DONE_DEAL_TYPES, DONE_LIMITS, DONE_SHAPES, DONE_SHAPE_DEFAULT, businessCardView } from "../../../lib/work/promo-paper.mjs";
+import { CARD_SHAPES, CARD_SHAPE_DEFAULT, DONE_DEAL_TYPES, DONE_LIMITS, DONE_SHAPES, DONE_SHAPE_DEFAULT, DONE_STAMP_DEFAULTS, DONE_STAMP_FORMS, businessCardView } from "../../../lib/work/promo-paper.mjs";
 import { paperCopyFields } from "../../../lib/work/paper-copy.mjs";
 
 // 홍보 종이 1차(보드 45번 C, 운영자 결정 2026-11-20 18:09). 명함 글은 빌드 때 사무소 확정 공개 정보로 채운다.
@@ -76,6 +76,14 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
         <div class="rt-styles paper-shapes" role="radiogroup" aria-labelledby="done-shape-title">
           {DONE_SHAPES.map(([value, label]) => (
             <label class="rt-style"><input type="radio" name="done-shape" value={value} checked={value === DONE_SHAPE_DEFAULT} autocomplete="off" data-done-shape /><span>{label}</span></label>
+          ))}
+        </div>
+      </div>
+      <div class="paper-shape-field" data-done-stamp-field>
+        <p id="done-stamp-title">도장 꼴</p>
+        <div class="rt-styles paper-shapes" role="radiogroup" aria-labelledby="done-stamp-title">
+          {DONE_STAMP_FORMS.map(([value, label]) => (
+            <label class="rt-style"><input type="radio" name="done-stamp" value={value} checked={value === DONE_STAMP_DEFAULTS[DONE_SHAPE_DEFAULT]} autocomplete="off" data-done-stamp /><span>{label}</span></label>
           ))}
         </div>
       </div>
@@ -248,7 +256,7 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
     import { createPaperEditor, type PaperEditChange } from "../../../lib/work-paper-editor";
     import { checkPaperLayout, isFirstLayout, pulledMessage } from "../../../lib/work/paper-layout.mjs";
     import { prepareIntroPaper, renderIntroCard, type IntroShape, type IntroView } from "../../../lib/work-intro-card";
-    import { CARD_SHAPE_VERTICAL, areaBandText, buildDoneNotice, doneFileName } from "../../../lib/work/promo-paper.mjs";
+    import { CARD_SHAPE_VERTICAL, areaBandText, buildDoneNotice, doneFileName, doneStampForm } from "../../../lib/work/promo-paper.mjs";
     import { buildIntroView, introFileName } from "../../../lib/work/intro-paper.mjs";
     import { todayInKorea } from "../../../lib/work/legal-dates.mjs";
     import { checkPaperCopy } from "../../../lib/work/paper-copy.mjs";
@@ -271,6 +279,8 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
       const amountRows = [...root.querySelectorAll<HTMLElement>('[data-done-price-row="amount"]')];
       const monthlyRows = [...root.querySelectorAll<HTMLElement>('[data-done-price-row="monthly"]')];
       const shapes = [...root.querySelectorAll<HTMLInputElement>("[data-done-shape]")];
+      const stampField = root.querySelector<HTMLElement>("[data-done-stamp-field]");
+      const stampForms = [...root.querySelectorAll<HTMLInputElement>("[data-done-stamp]")];
       const areaPreview = root.querySelector<HTMLElement>("[data-done-area-preview]");
       const make = root.querySelector<HTMLButtonElement>("[data-done-make]");
       const download = root.querySelector<HTMLAnchorElement>("[data-done-download]");
@@ -344,6 +354,13 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
           setStatus("", "idle");
         };
         const shape = () => (shapes.find((input) => input.checked)?.value ?? "basic") as DoneShape;
+        // 도장 꼴(13위 PR 6): 꼴만 고르고 글은 '문구 고치기'의 도장 글 그대로다. 모양을 바꾸면 그 모양의 처음 꼴로 돌아가고, 도장이 그림 자체인 '도장' 모양에서는 칸을 숨긴다.
+        const stampForm = () => doneStampForm(shape(), stampForms.find((input) => input.checked)?.value);
+        const syncStampForms = () => {
+          const first = doneStampForm(shape(), null);
+          if (stampField) stampField.hidden = first === null;
+          for (const input of stampForms) input.checked = input.value === first;
+        };
         // '문구 고치기': 글을 고치면 만든 그림을 버린다(다른 칸과 같음).
         const doneCopy = bindCopyFields(root, "done", () => refresh(), shape);
         const current = () => buildDoneNotice({
@@ -372,18 +389,19 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
           }
           const mine = ++token;
           make.disabled = true;
+          const notice = { ...built.notice, stampForm: stampForm() ?? undefined };
           try {
             const alt = `거래 완료 알림: ${built.notice.name} · ${built.notice.fact}${built.notice.price ? ` · ${built.notice.price}` : ""}`;
             // 편집 종이를 먼저 그 모양·같은 글로 다시 준비한다(13위 PR 3부터 모든 모양). 글이 길어져 고친 글이 칸 밖이면 왼쪽 위를 두고 칸 안으로 당긴다.
             const editing = editor && editHost ? editor : null;
             let pulled: string[] = [];
             if (editing) {
-              const paper = await prepareDoneShape(editing.canvas, chosen, built.notice, words.copy);
+              const paper = await prepareDoneShape(editing.canvas, chosen, notice, words.copy);
               if (mine !== token) return;
               pulled = editing.load(paper, alt, `done:${chosen}`);
             }
             const overrides = editing ? editing.overrides() : {};
-            const result = await renderDoneShape(canvas, chosen, built.notice, words.copy, overrides, editing ? editing.photos() : []);
+            const result = await renderDoneShape(canvas, chosen, notice, words.copy, overrides, editing ? editing.photos() : []);
             if (mine !== token) return;
             if (result.overflow) {
               setStatus("글이 길어 그림에 다 들어가지 않습니다. 단지 이름이나 '문구 고치기'의 글을 줄여 주세요.", "error");
@@ -429,6 +447,15 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
           input.addEventListener("change", () => {
             const had = !preview.hidden;
             doneCopy?.show(shape());
+            syncStampForms();
+            clearImage();
+            setStatus("", "idle");
+            if (had) void render();
+          });
+        }
+        for (const input of stampForms) {
+          input.addEventListener("change", () => {
+            const had = !preview.hidden;
             clearImage();
             setStatus("", "idle");
             if (had) void render();
@@ -446,6 +473,7 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
           deposit.value = "";
           monthly.value = "";
           for (const input of shapes) input.checked = input.value === "basic";
+          syncStampForms();
           doneCopy?.resetAll();
           editor?.clear();
           make.disabled = false;

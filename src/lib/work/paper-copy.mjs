@@ -29,6 +29,11 @@ export function paperCopyFields(tool, office) {
       green: [field("head", "큰 제목", 16, DONE_COPY.green.head), field("line1", "한 줄 글 1", 20, DONE_COPY.green.lines[0], true), field("line2", "한 줄 글 2", 20, DONE_COPY.green.lines[1], true), ...stampFields()],
       receipt: [field("head", "맨 위 제목", 10, DONE_COPY.receipt.head), field("state", "상태", 10, DONE_COPY.receipt.state), field("thanks", "인사 글", 18, DONE_COPY.receipt.thanks, true), field("bye", "맨 아래 인사", 12, DONE_COPY.receipt.bye, true), ...stampFields()],
       stamp: [field("line1", "한 줄 글", 24, DONE_COPY.stamp.lines[0], true), ...stampFields()],
+      photo: [field("stamp", "도장 글", 8, DONE_COPY.photo.stamp), field("line1", "한 줄 글", 24, DONE_COPY.photo.lines[0], true)],
+      sold: [field("stamp", "도장 글", 8, DONE_COPY.sold.stamp), field("line1", "한 줄 글", 24, DONE_COPY.sold.lines[0], true)],
+      ribbon: [field("head", "리본 글", 12, DONE_COPY.ribbon.head), field("line1", "한 줄 글", 24, DONE_COPY.ribbon.lines[0], true), ...stampFields()],
+      memo: [field("head", "메모 제목", 10, DONE_COPY.memo.head), field("line1", "한 줄 글 1", 20, DONE_COPY.memo.lines[0], true), field("line2", "한 줄 글 2", 20, DONE_COPY.memo.lines[1], true), ...stampFields()],
+      cork: [field("head", "카드 제목", 10, DONE_COPY.cork.head), field("line1", "메모 쪽지 1", 16, DONE_COPY.cork.lines[0], true), field("line2", "메모 쪽지 2", 16, DONE_COPY.cork.lines[1], true), ...stampFields()],
     };
   }
   if (tool === "listing") {
@@ -112,3 +117,5 @@ export function defaultPaperCopy(tool, shape, office) {
 
 // 도장 글 두 칸 → 그릴 줄(빈 줄은 뺌).
 export const stampLines = (copy) => [copy?.stamp1, copy?.stamp2].filter((line) => typeof line === "string" && line.length > 0);
+// 도장 글 한 칸('기본'·'사진 배경'·'SOLD 타원'의 stamp)이 있으면 그 한 줄, 없으면 두 칸(13위 PR 6 도장 꼴 고르기).
+export const stampWords = (copy) => (typeof copy?.stamp === "string" && copy.stamp.length > 0 ? [copy.stamp] : stampLines(copy));

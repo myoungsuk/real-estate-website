@@ -80,6 +80,38 @@ export const SHAPE_PARTS = Object.freeze({
     partDef("message", "안내 글", "body", { pricedLabel: DONE_PRICED_MESSAGE_LABEL }),
     partDef("call", "상담 전화", "body"),
   ]),
+  // 13위 PR 6: 새 모양 5개. 사진 배경은 넣은 사진이 글 아래(꾸밈 위)에 오는 차례를 그대로 쓴다.
+  "done:photo": Object.freeze([
+    partDef("stamp", "도장", "title"),
+    partDef("name", "단지 이름·면적", "title", { pricedLabel: "단지 이름·면적·가격" }),
+    partDef("message", "안내 글", "body"),
+    partDef("call", "상담 전화", "body"),
+  ]),
+  "done:sold": Object.freeze([
+    partDef("brand", "상호 줄", "body"),
+    partDef("stamp", "도장", "title"),
+    partDef("name", "단지 이름·면적", "title", { pricedLabel: "단지 이름·면적·가격" }),
+    partDef("message", "안내 글", "body"),
+    partDef("call", "상담 전화", "body"),
+  ]),
+  "done:ribbon": Object.freeze([
+    partDef("ribbon", "리본", "title"),
+    partDef("name", "단지 이름·면적", "title", { pricedLabel: "단지 이름·면적·가격" }),
+    partDef("message", "안내 글", "body"),
+    partDef("stamp", "도장", "title"),
+    partDef("call", "상담 전화", "body"),
+  ]),
+  "done:memo": Object.freeze([
+    partDef("memo", "메모지", "body"),
+    partDef("stamp", "도장", "title"),
+    partDef("call", "상담 전화", "body"),
+  ]),
+  "done:cork": Object.freeze([
+    partDef("card", "흰 카드", "title"),
+    partDef("note", "메모 쪽지", "body"),
+    partDef("stamp", "도장", "title"),
+    partDef("call", "상담 전화", "body"),
+  ]),
   "intro:white": Object.freeze([partDef("photo", "대표 사진", "title"), partDef("line", "한 줄 글", "title")]),
   "intro:green": Object.freeze([partDef("photo", "대표 사진", "title"), partDef("line", "한 줄 글", "title", { zone: "green" })]),
   "intro:photo": Object.freeze([partDef("line", "한 줄 글", "title", { zone: "photo" }), partDef("photo", "대표 사진", "title")]),
