@@ -1,0 +1,68 @@
+---
+// 매물 접수지 A4 한 장(대조표 13위 PR 1). 칸 목록·글은 src/lib/work/listing-intake.mjs 한 곳이다.
+// 크기는 모두 --mm(화면 미리 보기는 칸 폭에 맞춘 px, 인쇄는 1mm)의 배수라 화면과 인쇄가 같은 배치다(명함과 같은 방식).
+// 화면 미리 보기와 인쇄 칸에 두 번 그린다. 적는 칸(input)은 없다.
+import { intakeSections, intakeSheetText } from "../../lib/work/listing-intake.mjs";
+
+interface Props {
+  kind: "home" | "shop";
+  office: Parameters<typeof intakeSheetText>[0];
+  hidden?: boolean;
+}
+
+type Part = string | { box: string } | { blank: "xs" | "s" | "m" | "l" };
+type Cell = { label: string; parts: Part[]; fields: string[]; wide: boolean; tall: boolean };
+type Section = { title: string; rows: Cell[][] };
+
+const { kind, office, hidden = false } = Astro.props;
+const sections: Section[] = intakeSections(kind);
+const text = intakeSheetText(office);
+const note = text.note as Part[];
+---
+
+<div class="intake" data-intake-sheet={kind} hidden={hidden}>
+  <header class="intake__head">
+    <p class="intake__title">{text.title}</p>
+    <p class="intake__brand">{text.brand}<br />{text.phone}</p>
+  </header>
+  <p class="intake__note">
+    {note.map((part) => (
+      typeof part === "string" ? <span class="intake__text">{part}</span>
+        : "box" in part ? null
+        : <span class:list={["intake__blank", `intake__blank--${part.blank}`]} aria-hidden="true"></span>
+    ))}
+    <span class="intake__text">· {text.legend}</span>
+  </p>
+  {sections.map((section) => (
+    <section class="intake__section">
+      <p class="intake__section-title">{section.title}</p>
+      <table class="intake__table">
+        <colgroup><col class="intake__head-col" /><col /><col class="intake__head-col" /><col /></colgroup>
+        <tbody>
+          {section.rows.map((row) => (
+            <tr class:list={["intake__row", { "intake__row--tall": row.some((entry) => entry.tall) }]}>
+              {row.map((entry) => (
+                <>
+                  <th class:list={[{ "intake__dot": entry.fields.length > 0 }]} scope="row">{entry.label}</th>
+                  <td colspan={entry.wide ? 3 : undefined}>
+                    {entry.parts.map((part) => (
+                      typeof part === "string" ? <span class="intake__text">{part}</span>
+                        : "box" in part ? <span class="intake__choice"><span class="intake__box" aria-hidden="true"></span>{part.box}</span>
+                        : <span class:list={["intake__blank", `intake__blank--${part.blank}`]} aria-hidden="true"></span>
+                    ))}
+                  </td>
+                </>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  ))}
+  <p class="intake__privacy">{text.privacy}</p>
+  <footer class="intake__foot">
+    <span>{text.office[0]}</span>
+    <span>{text.office[1]}</span>
+    <span>{text.office[2]}</span>
+  </footer>
+</div>

@@ -471,3 +471,73 @@ test("매물 안내지 문구 고치기 1280px: 보라 밤 꼬리표를 고치�
   expect(violations).toEqual([]);
   assertNoErrors();
 });
+
+// 매물 접수지(대조표 13위 PR 1): 손으로 적는 A4 빈 양식. 적는 칸이 없고 서버 요청·저장도 없다. 인쇄하면 고른 양식 한 장(A4 1쪽)만 나온다.
+function intakePdfPages(buffer) {
+  const text = buffer.toString("latin1");
+  const count = (text.match(/\/Type\s*\/Page(?!s)/gu) ?? []).length;
+  const mm = (pt) => Math.round((Number(pt) / 72) * 25.4);
+  const sizes = [...text.matchAll(/\/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]/gu)].map((m) => `${mm(m[3]) - mm(m[1])}x${mm(m[4]) - mm(m[2])}`);
+  return { count, sizes: [...new Set(sizes)] };
+}
+// 보이는 접수지의 종류와, 칸 안에 다 들어가는지(넘쳐 잘린 칸이 없는지).
+const intakeFit = (page, scope) => page.evaluate((selector) => {
+  const sheet = document.querySelector(`${selector} .intake:not([hidden])`);
+  return sheet ? { kind: sheet.dataset.intakeSheet, over: sheet.scrollHeight - sheet.clientHeight } : null;
+}, scope);
+
+test("매물 접수지 390·1280px: 빈 양식(적는 칸 0), 상가·사무실용으로 바꾸기, '접수지 뽑기(A4)'는 고른 양식만 A4 1쪽, 칸 넘침·가로 넘침 0, 서버 요청·CSP 위반 0", async ({ page }) => {
+  const assertNoErrors = collectErrors(page);
+  const { apiCalls, violations } = await setup(page, 390);
+  await page.goto(PAGE);
+  const section = page.locator("[data-intake]");
+  await expect(section.getByRole("heading", { level: 2, name: "매물 접수지(빈 양식)" })).toBeVisible();
+  await expect(section.locator("input, select, textarea, [contenteditable]"), "적는 칸 없음").toHaveCount(0);
+  const printButton = section.getByRole("button", { name: "접수지 뽑기(A4)" });
+  const switchButton = section.locator("[data-intake-switch]");
+  await expect(switchButton).toHaveText("상가·사무실용으로 바꾸기");
+  await expect(section.locator("[data-intake-now]")).toHaveText("지금 양식: 아파트·주거용");
+  for (const button of [printButton, switchButton]) expect((await button.boundingBox()).height, "누르는 곳 44px").toBeGreaterThanOrEqual(44);
+  expect(await intakeFit(page, ".intake-stage")).toEqual({ kind: "home", over: 0 });
+  await expect(section.locator(".intake:not([hidden]) th.intake__dot").first()).toBeVisible();
+  await expect(section.locator(".intake:not([hidden])")).toContainText("호수는 광고에 싣지 않습니다");
+  await expect(section.locator(".intake:not([hidden])")).not.toContainText("권리금");
+
+  await switchButton.click();
+  await expect(switchButton).toHaveText("아파트·주거용으로 바꾸기");
+  await expect(section.locator("[data-intake-now]")).toHaveText("지금 양식: 상가·사무실용");
+  expect(await intakeFit(page, ".intake-stage")).toEqual({ kind: "shop", over: 0 });
+  await expect(section.locator(".intake:not([hidden])")).toContainText("권리금");
+  await expect(section.locator(".intake:not([hidden])")).toContainText("지금 업종");
+
+  // 뽑기: body에 접수지 표시를 달고 인쇄 창을 부른다. 인쇄에서는 고른 양식 한 장만 보인다.
+  await printButton.click();
+  expect(await page.evaluate(() => window.__printed)).toEqual(["intake"]);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".paper-print--intake .intake[data-intake-sheet='shop']")).toBeVisible();
+  await expect(page.locator(".paper-print--intake .intake[data-intake-sheet='home']")).toBeHidden();
+  await expect(page.locator(".lp-step").first()).toBeHidden();
+  await expect(page.locator(".paper-print--done")).toBeHidden();
+  expect(await intakeFit(page, ".paper-print--intake")).toEqual({ kind: "shop", over: 0 });
+  expect(intakePdfPages(await page.pdf({ preferCSSPageSize: true, printBackground: true })), "상가·사무실용 A4 1쪽").toEqual({ count: 1, sizes: ["210x297"] });
+  await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  expect(await page.evaluate(() => document.body.dataset.paperPrint ?? null), "인쇄 창이 닫히면 표시를 뗌").toBeNull();
+
+  await switchButton.click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  expect(await intakeFit(page, ".intake-stage")).toEqual({ kind: "home", over: 0 });
+  await printButton.click();
+  await page.emulateMedia({ media: "print" });
+  expect(await intakeFit(page, ".paper-print--intake")).toEqual({ kind: "home", over: 0 });
+  expect(intakePdfPages(await page.pdf({ preferCSSPageSize: true, printBackground: true })), "아파트·주거용 A4 1쪽").toEqual({ count: 1, sizes: ["210x297"] });
+  await page.emulateMedia({ media: "screen" });
+
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await overflowOf(page), `${width}px 가로 넘침`).toBeLessThanOrEqual(0);
+  }
+  expect(apiCalls).toEqual([]);
+  expect(violations).toEqual([]);
+  assertNoErrors();
+});

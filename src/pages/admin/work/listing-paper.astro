@@ -1,6 +1,7 @@
 ---
 import AdminIcon from "../../../components/admin/AdminIcon.astro";
 import AdminPageHelp from "../../../components/admin/AdminPageHelp.astro";
+import ListingIntakeSheet from "../../../components/admin/ListingIntakeSheet.astro";
 import PaperCopyFields from "../../../components/admin/PaperCopyFields.astro";
 import complexes from "../../../data/complexes.json";
 import naverListings from "../../../data/naver-listings.json";
@@ -8,6 +9,7 @@ import office from "../../../data/office.json";
 import disclosureRules from "../../../data/work/ad-disclosure-rules.json";
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import { formatDate } from "../../../lib/work/ad-disclosure.mjs";
+import { INTAKE_KINDS, INTAKE_KIND_DEFAULT } from "../../../lib/work/listing-intake.mjs";
 import { LISTING_PICK_MAX, LISTING_SHAPES, LISTING_SHAPE_DEFAULT, bigPriceText, listingOfficeBlockReason, listingPaperSources } from "../../../lib/work/listing-paper.mjs";
 import { paperCopyFields } from "../../../lib/work/paper-copy.mjs";
 
@@ -117,6 +119,26 @@ const metaOf = (source: (typeof sources)[number]) => {
           </figure>
           <canvas data-lp-canvas hidden></canvas>
         </section>
+
+        {/* 매물 접수지(대조표 13위 PR 1): 손으로 적는 A4 빈 양식. 화면에 적는 칸이 없고 서버 요청·저장도 없다. 칸 목록은 listing-intake.mjs. */}
+        <section class="work-tool lp-step lp-intake" aria-labelledby="lp-intake-title" data-intake data-intake-kind={INTAKE_KIND_DEFAULT}>
+          <h2 id="lp-intake-title">매물 접수지(빈 양식)</h2>
+          <p class="work-help">집을 내놓는 분(매도인·임대인)께 받을 내용을 손으로 적는 A4 빈 양식입니다. 화면에는 적는 칸이 없어 손님 자료를 저장하거나 서버로 보내지 않습니다. ● 표시는 광고 명시사항 칸이라, 이 칸을 다 받아 두면 위 안내지를 빠짐없이 만들 수 있습니다.</p>
+          <p class="lp-picked" role="status" aria-live="polite" data-intake-now>지금 양식: {INTAKE_KINDS.find(([value]) => value === INTAKE_KIND_DEFAULT)?.[1]}</p>
+          <div class="work-receipt__actions">
+            <button class="work-primary-button" type="button" data-intake-print>접수지 뽑기(A4)</button>
+            <button class="work-secondary-button" type="button" data-intake-switch>상가·사무실용으로 바꾸기</button>
+          </div>
+          <figure class="intake-stage" aria-labelledby="lp-intake-caption">
+            {INTAKE_KINDS.map(([value]) => <ListingIntakeSheet kind={value as "home" | "shop"} office={office} hidden={value !== INTAKE_KIND_DEFAULT} />)}
+            <figcaption id="lp-intake-caption">작게 줄인 견본입니다. '접수지 뽑기(A4)'를 누르면 A4 한 장 크기로 나옵니다.</figcaption>
+          </figure>
+        </section>
+
+        {/* 접수지 인쇄 칸(body[data-paper-print="intake"]일 때만 보임). */}
+        <div class="paper-print paper-print--intake">
+          {INTAKE_KINDS.map(([value]) => <ListingIntakeSheet kind={value as "home" | "shop"} office={office} hidden={value !== INTAKE_KIND_DEFAULT} />)}
+        </div>
       </>
     )}
 
@@ -146,6 +168,7 @@ const metaOf = (source: (typeof sources)[number]) => {
       shapeComplex,
     } from "../../../lib/work/listing-paper.mjs";
     import { matchesBlogSourceQuery } from "../../../lib/work/blog-sources.mjs";
+    import { INTAKE_KINDS, INTAKE_KIND_DEFAULT } from "../../../lib/work/listing-intake.mjs";
 
     type Source = DisclosureSource & { blockedReason: string | null; facts: Record<string, unknown> };
     type Picked = { source: Source; box: HTMLElement; count: HTMLElement; fields: ReturnType<typeof createDisclosureFields> };
@@ -154,6 +177,36 @@ const metaOf = (source: (typeof sources)[number]) => {
 
     if (root) {
       const list = root.querySelector<HTMLElement>("[data-lp-list]");
+      // 매물 접수지: 양식 바꾸기(화면 메모리에만)와 A4 뽑기. 적는 칸이 없어 다른 상태는 없다.
+      const intake = root.querySelector<HTMLElement>("[data-intake]");
+      if (intake) {
+        const now = intake.querySelector<HTMLElement>("[data-intake-now]") as HTMLElement;
+        const switchButton = intake.querySelector<HTMLButtonElement>("[data-intake-switch]") as HTMLButtonElement;
+        const printButton = intake.querySelector<HTMLButtonElement>("[data-intake-print]") as HTMLButtonElement;
+        const kindLabel = (kind: string) => INTAKE_KINDS.find(([value]) => value === kind)?.[1] ?? "";
+        const showKind = (kind: string) => {
+          intake.dataset.intakeKind = kind;
+          for (const sheet of root.querySelectorAll<HTMLElement>("[data-intake-sheet]")) sheet.hidden = sheet.dataset.intakeSheet !== kind;
+          const other = INTAKE_KINDS.find(([value]) => value !== kind)?.[0] ?? INTAKE_KIND_DEFAULT;
+          switchButton.textContent = `${kindLabel(other)}으로 바꾸기`;
+          now.textContent = `지금 양식: ${kindLabel(kind)}`;
+        };
+        switchButton.addEventListener("click", () => {
+          showKind(intake.dataset.intakeKind === "shop" ? "home" : "shop");
+        });
+        printButton.addEventListener("click", () => {
+          document.body.dataset.paperPrint = "intake";
+          window.print();
+        });
+        window.addEventListener("afterprint", () => {
+          delete document.body.dataset.paperPrint;
+        });
+        window.addEventListener("pageshow", (event) => {
+          if (event.persisted) showKind(INTAKE_KIND_DEFAULT);
+        });
+        showKind(INTAKE_KIND_DEFAULT);
+      }
+
       if (list) {
         const pick = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector) as T;
         const query = pick<HTMLInputElement>("[data-lp-query]");
