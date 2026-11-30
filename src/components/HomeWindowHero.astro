@@ -2,6 +2,7 @@
 import { homeContent } from "../lib/content";
 import { naverListings, naverListingsUpdatedAt } from "../lib/naver-listings";
 import { countRecentNaverListings, naverListingBoardLineParts } from "../lib/naver-listing-recent.mjs";
+import { HOME_PORTRAIT_SIZES, getPublicImageAvifSrcSet, getResponsivePublicImageSrcSet } from "../lib/responsive-images";
 import { formatOfficeHours, office, phoneHref, smsHref } from "../lib/site";
 
 // 홈 첫 화면(DESIGN.md "첫 화면 구성"). 관리자 편집 값(home-content.broker.*)을 그대로 읽는다.
@@ -12,8 +13,16 @@ const boardLineParts = naverListingBoardLineParts({
   recentCount: countRecentNaverListings(naverListings, naverListingsUpdatedAt),
   checkedAt: naverListingsUpdatedAt,
 });
-// 대표 칸은 평일 상담 시간만(DESIGN.md "대표 칸"). 토·일을 포함한 전체 시간은 사무소 구역에 둔다.
-const weekdayHours = office.hours.find((hour) => hour.label === "평일") ?? office.hours[0];
+// 대표 사진 이름표는 여는 날(평일·토요일)의 상담 시간만 싣는다. 일요일(휴무)을 포함한 전체 시간은 사무소 구역에 둔다.
+const openHours = office.hours.filter((hour) => hour.opens && hour.closes);
+const portrait = homeContent.broker.portrait;
+const portraitAvifSrcSet = getPublicImageAvifSrcSet(portrait.src);
+const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
+// 첫 화면 띠(2026-11-30 B안): 남색 바탕. 휴대폰은 대표 사진이 맨 위(330px, 700px 이상 400px)이고 아래 끝이 남색으로 흐려진다.
+// 1024px 이상은 오른쪽 48%를 대표 사진이 채우고 사진 왼쪽 끝이 남색으로 흐려지며, 글은 사진에 걸치지 않게 왼쪽 52% 안에 둔다.
+// 이름표는 흰 상자라 사진 밝기와 상관없이 글자 대비가 유지된다. 소개 항목은 700px 이상 두 칸(4개면 2×2), 휴대폰은 한 줄에 하나.
+// 아래 CSS의 새 규칙에는 주석을 달지 않는다: 이 CSS는 홈 HTML에 그대로 들어가고, 홈 HTML이 수백 바이트만 커져도
+// 모바일 Lighthouse 예상 LCP가 2,500ms 기준을 넘었다(2026-11-30 측정, 주석 약 600바이트를 빼면 2,550 → 2,400ms).
 ---
 
 <style is:inline>
@@ -31,48 +40,81 @@ const weekdayHours = office.hours.find((hour) => hour.label === "평일") ?? off
     overflow-wrap: anywhere;
   }
 
-  /* 간판 사진: 글이 길어지면 사진 칸이 함께 늘어나 잘리지 않는다 */
+  /* 글이 길어지면 띠가 함께 늘어나 잘리지 않는다 */
   .hw__photo {
     position: relative;
     isolation: isolate;
     min-height: clamp(320px, 50vh, 470px);
     display: flex;
-    align-items: flex-end;
-    padding: 96px 0 104px;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 0 0 104px;
     overflow: hidden;
-    background: #3b4a52;
+    background: var(--hw-navy);
   }
 
-  .hw__img {
-    position: absolute;
-    inset: 0;
-    z-index: -2;
+  .hw__rep {
+    position: relative;
+    height: 330px;
+    margin: 0 0 20px;
+  }
+
+  .hw__rep picture {
+    display: block;
+    height: 100%;
+  }
+
+  .hw__rep img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: center 28%;
+    object-position: center 18%;
   }
 
-  .hw__photo::after {
+  .hw__rep::before {
     content: "";
     position: absolute;
     inset: 0;
-    z-index: -1;
-    background: linear-gradient(180deg, rgba(10, 18, 24, 0.1) 0%, rgba(10, 18, 24, 0.2) 30%, rgba(10, 18, 24, 0.55) 100%);
+    background: linear-gradient(180deg, rgba(19, 42, 62, 0) 55%, var(--hw-navy) 100%);
   }
 
-  /* 글 뒤 어두운 띠: 사진 비율이 아니라 글 덩어리에 붙어 있어 문구가 길어져도 대비가 유지된다 */
+  .hw__rep figcaption {
+    position: absolute;
+    left: 16px;
+    bottom: 14px;
+    display: grid;
+    gap: 2px;
+    max-width: calc(100% - 32px);
+    padding: 10px 14px;
+    border-radius: 4px;
+    color: var(--hw-navy);
+    background: rgba(255, 255, 255, 0.94);
+  }
+
+  .hw__rep-name {
+    font-size: 1.15rem;
+    font-weight: 900;
+  }
+
+  .hw__rep-hours {
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+
+  .hw__rep figcaption a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    color: inherit;
+    font-weight: 800;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
   .hw__text {
     position: relative;
     color: #ffffff;
-  }
-
-  .hw__text::before {
-    content: "";
-    position: absolute;
-    inset: -64px -100vw -104px;
-    z-index: -1;
-    background: linear-gradient(180deg, rgba(10, 18, 24, 0) 0, rgba(10, 18, 24, 0.78) 64px, rgba(10, 18, 24, 0.82) 100%);
   }
 
   .hw__tags {
@@ -196,8 +238,7 @@ const weekdayHours = office.hours.find((hour) => hour.label === "평일") ?? off
     gap: 4px 16px;
   }
 
-  .hw__empty-links a,
-  .hw__person-links a {
+  .hw__empty-links a {
     min-height: 44px;
     display: inline-flex;
     align-items: center;
@@ -238,52 +279,6 @@ const weekdayHours = office.hours.find((hour) => hour.label === "평일") ?? off
     line-height: 1.7;
   }
 
-  .hw__person {
-    display: grid;
-    grid-template-columns: 104px minmax(0, 1fr);
-    gap: 16px;
-    align-items: center;
-    padding: 14px;
-    border-radius: 2px;
-    background: var(--hw-paper-2);
-  }
-
-  .hw__person img {
-    width: 104px;
-    height: 128px;
-    object-fit: cover;
-    object-position: top;
-    border-radius: 2px;
-  }
-
-  .hw__person p {
-    margin: 0;
-  }
-
-  .hw__person .hw__person-tag {
-    display: inline-block;
-    margin-bottom: 4px;
-    padding: 2px 8px;
-    border-radius: 2px;
-    color: var(--hw-paper);
-    background: var(--hw-navy);
-    font-size: 0.875rem;
-    font-weight: 800;
-  }
-
-  .hw__person-name {
-    color: var(--hw-navy);
-    font-size: 1.3rem;
-    font-weight: 800;
-    line-height: 1.3;
-  }
-
-  .hw__person-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 16px;
-  }
-
   .hw__facts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -313,13 +308,13 @@ const weekdayHours = office.hours.find((hour) => hour.label === "평일") ?? off
   }
 
   @media (min-width: 700px) {
-    .hw__person {
-      grid-template-columns: 120px minmax(0, 1fr);
+    .hw__points {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px 32px;
     }
 
-    .hw__person img {
-      width: 120px;
-      height: 148px;
+    .hw__rep {
+      height: 400px;
     }
 
     .hw__facts {
@@ -334,10 +329,33 @@ const weekdayHours = office.hours.find((hour) => hour.label === "평일") ?? off
   @media (min-width: 1024px) {
     .hw__photo {
       min-height: 520px;
+      padding-top: 96px;
     }
 
-    .hw__img {
-      object-position: center 8%;
+    .hw__rep {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: -1;
+      width: 48%;
+      height: auto;
+      margin: 0;
+    }
+
+    .hw__rep::before {
+      background: linear-gradient(90deg, var(--hw-navy) 0%, rgba(19, 42, 62, 0.55) 14%, rgba(19, 42, 62, 0) 34%);
+    }
+
+    .hw__rep figcaption {
+      left: auto;
+      right: 24px;
+      top: 24px;
+      bottom: auto;
+    }
+
+    .hw .hw__text > * {
+      max-width: min(760px, 52%);
     }
 
     .hw__board .hw__more {
@@ -345,41 +363,32 @@ const weekdayHours = office.hours.find((hour) => hour.label === "평일") ?? off
       align-items: center;
       gap: 16px;
     }
-
-    .hw__intro {
-      display: grid;
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-      gap: 12px 32px;
-      align-items: start;
-    }
-
-    .hw__facts {
-      grid-column: 1 / -1;
-    }
   }
 </style>
 
 <section class="hw" id="about" aria-labelledby="broker-heading">
   <div class="hw__photo">
-    <picture>
-      <source
-        type="image/avif"
-        srcset="/images/office/office-storefront-640.avif 640w, /images/office/office-storefront-768.avif 768w, /images/office/office-storefront-900.avif 900w"
-        sizes="100vw"
-      />
-      <img
-        class="hw__img"
-        src="/images/office/office-storefront.webp"
-        srcset="/images/office/office-storefront-640.webp 640w, /images/office/office-storefront-768.webp 768w, /images/office/office-storefront.webp 900w"
-        sizes="100vw"
-        width="900"
-        height="1049"
-        alt="리더스시티5블록 상가 105호 리더스시티 행복한부동산 외부 간판과 출입구"
-        loading="eager"
-        fetchpriority="high"
-        decoding="async"
-      />
-    </picture>
+    <figure class="hw__rep">
+      <picture>
+        {portraitAvifSrcSet && <source type="image/avif" srcset={portraitAvifSrcSet} sizes={HOME_PORTRAIT_SIZES} />}
+        <img
+          src={portrait.src}
+          srcset={portraitSrcSet}
+          sizes={portraitSrcSet ? HOME_PORTRAIT_SIZES : undefined}
+          alt={portrait.alt}
+          width="900"
+          height="900"
+          loading="eager"
+          fetchpriority="high"
+          decoding="async"
+        />
+      </picture>
+      <figcaption>
+        <span class="hw__rep-name">{office.representative} 대표 공인중개사</span>
+        <span class="hw__rep-hours">{openHours.map((hour) => `${hour.label} ${formatOfficeHours(hour)}`).join(" · ")}</span>
+        <a href={phoneHref}>전화 {office.mobile}</a>
+      </figcaption>
+    </figure>
     <div class="shell hw__text">
       <ul class="hw__tags" aria-label="상담 안내">
         <li class="hw__tag hw__tag--strong">대표 직접 상담</li>
@@ -416,18 +425,6 @@ const weekdayHours = office.hours.find((hour) => hour.label === "평일") ?? off
         </li>
       ))}
     </ul>
-    <div class="hw__person">
-      <img src={homeContent.broker.portrait.src} alt={homeContent.broker.portrait.alt} width="900" height="900" loading="lazy" decoding="async" />
-      <div>
-        <p class="hw__person-tag">대표 직접 상담</p>
-        <p class="hw__person-name">{office.representative} 공인중개사</p>
-        <p>{weekdayHours.label} {formatOfficeHours(weekdayHours)}</p>
-        <div class="hw__person-links">
-          <a href={phoneHref}>전화 {office.mobile}</a>
-          <a href={smsHref}>문자로 문의하기</a>
-        </div>
-      </div>
-    </div>
     <dl class="hw__facts" aria-label="대표와 사무소 정보">
       <div><dt>대표</dt><dd>{office.representative} 공인중개사</dd></div>
       <div><dt>전문 지역</dt><dd>대전 동구 전역</dd></div>

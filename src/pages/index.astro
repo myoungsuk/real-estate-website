@@ -8,7 +8,7 @@ import NaverListingPager from "../components/NaverListingPager.astro";
 import { homeContent, publishedBlogContents, publishedInstagramContents, publishedYoutubeVideoContents } from "../lib/content";
 import { featuredComplexes, getComplexFact } from "../lib/complexes";
 import { naverListings } from "../lib/naver-listings";
-import { getResponsivePublicImageSrcSet } from "../lib/responsive-images";
+import { HOME_PORTRAIT_SIZES, getPublicImageAvifSrcSet, getPublicImageSize, getResponsivePublicImageSrcSet } from "../lib/responsive-images";
 import { formatOfficeHours, kakaoHref, office, phoneHref, smsHref } from "../lib/site";
 import dealNewsData from "../data/deal-news.json";
 import { DEAL_NEWS_GUARD, DEAL_NEWS_TITLE, publicDealNews } from "../lib/deal-news.mjs";
@@ -22,6 +22,12 @@ const homeYoutubeContents = publishedYoutubeVideoContents.slice(0, 6);
 const homeInstagramContents = publishedInstagramContents.slice(0, 6);
 // 최근 거래 완료 소식: 공개(published) 새 것부터 5건. 0건이면 칸을 그리지 않는다(2026-11-25 사용자 결정 17:32:49, 그림·스크립트 없음).
 const homeDealNews = publicDealNews(dealNewsData);
+const officeImageSize = getPublicImageSize(homeContent.office.image.src);
+// 첫 화면 대표 사진(LCP)을 먼저 받는다. AVIF 판이 있으면 그것을, 없으면(관리자가 바꾼 사진) 원본을 받는다.
+const portraitAvifSrcSet = getPublicImageAvifSrcSet(homeContent.broker.portrait.src);
+const portraitPreload = portraitAvifSrcSet
+  ? { href: homeContent.broker.portrait.src.replace(/\.webp$/u, "-900.avif"), srcset: portraitAvifSrcSet, sizes: HOME_PORTRAIT_SIZES, type: "image/avif" }
+  : { href: homeContent.broker.portrait.src };
 const getHomeComplexFact = (
   complex: (typeof featuredComplexes)[number],
   labels: string[],
@@ -86,12 +92,7 @@ const structuredData = {
   shareImageWidth={1200}
   shareImageHeight={630}
   inlineGlobalStyles
-  preloadImage={{
-    href: "/images/office/office-storefront-900.avif",
-    srcset: "/images/office/office-storefront-640.avif 640w, /images/office/office-storefront-768.avif 768w, /images/office/office-storefront-900.avif 900w",
-    type: "image/avif",
-    sizes: "100vw",
-  }}
+  preloadImage={portraitPreload}
 >
   <HomeWindowHero>
     <div id="listings">
@@ -193,8 +194,8 @@ const structuredData = {
           srcset={getResponsivePublicImageSrcSet(homeContent.office.image.src)}
           sizes="(min-width: 1180px) 570px, (min-width: 700px) 50vw, calc(100vw - 32px)"
           alt={homeContent.office.image.alt}
-          width="2000"
-          height="2000"
+          width={officeImageSize.width}
+          height={officeImageSize.height}
           loading="lazy"
           fetchpriority="low"
           decoding="async"

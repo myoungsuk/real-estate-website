@@ -248,11 +248,11 @@
   margin: 0;
 }
 
+/* 사진은 자르지 않고 원래 비율 그대로 통째로 보인다(2026-11-30, 간판 사진) */
 .home-office figure img {
+  display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
   border-radius: 2px;
 }
 
