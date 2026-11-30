@@ -3,6 +3,7 @@ import AdminIcon from "../../../components/admin/AdminIcon.astro";
 import AdminPageHelp from "../../../components/admin/AdminPageHelp.astro";
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import { CUSTOMER_QUERY_MAX, NOTE_BODY_MAX } from "../../../lib/work/customers-view.mjs";
+import { NOTE_FOLDER_NAME_MAX, NOTE_TITLE_MAX } from "../../../lib/work/notes-view.mjs";
 import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
 
 // 메모 창고(단계 2): 손님·거래와 잇지 않은 메모(GET /notes?inbox=1). 사용자 선택 2026-11-21 02:26:01 "손님 화면 안 링크로만"이라 메뉴에는 넣지 않는다.
@@ -10,11 +11,14 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
 // - 서버를 부르므로 탭 미리 그리기 prerender 목록에 넣지 않는다.
 // - 메모를 손님에게 옮겨도 그 손님의 '마지막 연락'은 바뀌지 않는다(서버 설계: 메모를 새로 쓸 때만 바뀜).
 // - 지운 메모는 휴지통으로 간다(7일 보관). 지운 뒤 알림에 '되살리기'·'휴지통 보기'(work-trash-dom.ts).
+// - 폴더·즐겨찾기·태그 거르기·정렬(중개날개 대조표 11위 화면 PR 1, 사용자 승인 2026-11-30 11:37:06 "11·13 추천대로", 설계서 6.18절).
+//   폴더 이름·태그·제목은 화면 글로만 쓰고 화면 주소·브라우저 저장소에 넣지 않는다(태그 거르기 값만 업무 API 요청 주소 `tag=`에 실림).
+//   즐겨찾기·폴더 옮기기는 version을 올리지 않는 PATCH notes/:id/flags. 미리보기 사진은 메모 사진이 켜지기 전이라 그리지 않는다.
 ---
 
 <AdminLayout
   title="메모 창고 | 행복한부동산 관리자"
-  description="손님과 잇지 않은 메모를 모아 두었다가 손님 카드로 옮기는 관리자 업무 도구입니다."
+  description="손님과 잇지 않은 메모를 폴더·즐겨찾기·태그로 정리하고 손님 카드로 옮기는 관리자 업무 도구입니다."
 >
   <div class="work-ui work-doc cu-doc cu-doc--wide" data-nt-page>
     <p class="cu-back"><a class="admin-text-link" href="/admin/work/customers/"><span aria-hidden="true">←</span> 손님 목록</a></p>
@@ -40,52 +44,81 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
       </div>
     </section>
 
-    <div class="cu-two" data-nt-main hidden>
-      <div class="cu-two__side">
-        <section class="cu-block" aria-labelledby="nt-quick-title">
-          <h2 id="nt-quick-title" class="cu-block__title">빠른 메모</h2>
-          <div class="cu-composer">
-            <label class="sr-only" for="nt-memo">빠른 메모</label>
-            <textarea id="nt-memo" rows="4" maxlength={NOTE_BODY_MAX} placeholder="전화 받으며 급히 적을 내용" autocomplete="off" data-nt-memo></textarea>
-            <div class="cu-composer__foot">
-              <small>주민등록번호처럼 보이는 숫자는 저장할 때 가려집니다.</small>
-              <button class="work-primary-button cu-save" type="button" data-nt-memo-save>메모 저장</button>
-            </div>
-            <p class="admin-form-status" role="status" aria-live="polite" data-nt-memo-status></p>
-          </div>
-        </section>
-      </div>
+    <div data-nt-main hidden>
+      <!-- 1099px 이하: 폴더 가로 줄(넓은 화면은 왼쪽 '폴더' 목록) -->
+      <div class="nt-folders" role="group" aria-label="폴더" data-nt-folder-chips></div>
 
-      <div class="cu-two__main">
-        <div class="rt-find" role="search" aria-label="메모 찾기">
-          <label class="sr-only" for="nt-q">메모 글자로 찾기</label>
-          <input id="nt-q" type="search" maxlength={CUSTOMER_QUERY_MAX} placeholder="메모 글자로 찾기" enterkeyhint="search" autocomplete="off" data-nt-q />
-          <button class="rt-find__go" type="button" data-nt-q-go>찾기</button>
-        </div>
-        <section class="cu-list" aria-labelledby="nt-count">
-          <div class="rt-strip cu-strip">
-            <div class="rt-strip__text"><h2 id="nt-count" data-nt-count>메모</h2></div>
-            <button class="rt-strip__clear" type="button" data-nt-clear hidden>찾기 지우기</button>
-          </div>
-          <p class="cu-done" role="status" aria-live="polite" data-nt-done hidden><span data-nt-done-text></span> <a class="admin-text-link" href="#" data-nt-done-link>손님 카드 열기</a></p>
-          <p class="admin-form-status" role="status" aria-live="polite" tabindex="-1" data-nt-notice></p>
-          <ol class="cu-notes" data-nt-list></ol>
-          <section class="admin-panel rt-state cu-state" aria-labelledby="nt-empty-title" data-nt-empty hidden>
-            <div class="admin-empty-state">
-              <span aria-hidden="true">0</span>
-              <div>
-                <h2 id="nt-empty-title" data-nt-empty-title></h2>
-                <p data-nt-empty-body></p>
-                <button class="work-secondary-button cu-state__go" type="button" data-nt-empty-clear hidden>찾기 지우기</button>
+      <div class="cu-two nt-two">
+        <div class="cu-two__side">
+          <!-- 979px 이하는 '빠른 메모 쓰기' 한 줄로 접어 첫 화면에 메모 카드가 들어오게 한다(사용자 답 2026-11-30 15:06:30). 980px 이상은 늘 펼침 -->
+          <section class="cu-block nt-quick is-folded" aria-labelledby="nt-quick-title" data-nt-quick>
+            <h2 id="nt-quick-title" class="cu-block__title nt-quick__title">빠른 메모</h2>
+            <button class="nt-quick__toggle" type="button" aria-expanded="false" aria-controls="nt-quick-body" data-nt-quick-toggle>빠른 메모 쓰기<span class="nt-quick__draft" data-nt-quick-draft hidden> (쓰던 글 있음)</span></button>
+            <div class="cu-composer">
+              <div class="nt-quick__body" id="nt-quick-body">
+                <label class="sr-only" for="nt-memo">빠른 메모</label>
+                <textarea id="nt-memo" rows="4" maxlength={NOTE_BODY_MAX} placeholder="전화 받으며 급히 적을 내용" autocomplete="off" data-nt-memo></textarea>
+                <div class="cu-composer__foot">
+                  <small>주민등록번호처럼 보이는 숫자는 저장할 때 가려집니다.</small>
+                  <button class="work-primary-button cu-save" type="button" data-nt-memo-save>메모 저장</button>
+                </div>
               </div>
+              <p class="admin-form-status" role="status" aria-live="polite" data-nt-memo-status></p>
             </div>
           </section>
-          <div class="cu-more-line">
-            <button class="work-secondary-button cu-more" type="button" data-nt-more hidden>20개 더 보기</button>
-            <p class="admin-form-status" role="status" aria-live="polite" data-nt-list-status></p>
-            <button class="work-secondary-button cu-more" type="button" data-nt-list-retry hidden>다시 불러오기</button>
+          <!-- 1100px 이상: 왼쪽 폴더 목록 -->
+          <section class="cu-block nt-side-folders" aria-labelledby="nt-folders-title">
+            <h2 id="nt-folders-title" class="cu-block__title">폴더</h2>
+            <div class="nt-side-folders__list" role="group" aria-labelledby="nt-folders-title" data-nt-folder-list></div>
+            <button class="work-secondary-button nt-folder-add" type="button" data-nt-folder-add>+ 새 폴더</button>
+          </section>
+        </div>
+
+        <div class="cu-two__main">
+          <div class="rt-find" role="search" aria-label="메모 찾기">
+            <label class="sr-only" for="nt-q">메모 글자로 찾기 · #태그</label>
+            <input id="nt-q" type="search" maxlength={CUSTOMER_QUERY_MAX} placeholder="메모 글자로 찾기 · #태그" enterkeyhint="search" autocomplete="off" data-nt-q />
+            <button class="rt-find__go" type="button" data-nt-q-go>찾기</button>
           </div>
-        </section>
+          <p class="admin-form-status nt-folder-status" role="status" aria-live="polite" data-nt-folder-status></p>
+          <section class="cu-list" aria-labelledby="nt-count">
+            <div class="rt-strip cu-strip">
+              <div class="rt-strip__text"><h2 id="nt-count"><span data-nt-view-name>모든 메모</span> <small class="nt-count" data-nt-count>메모</small></h2></div>
+              <button class="rt-strip__clear" type="button" data-nt-clear hidden>찾기 지우기</button>
+            </div>
+            <div class="nt-tools">
+              <div class="nt-sort" role="group" aria-label="정렬" data-nt-sort>
+                <button class="nt-chip" type="button" aria-pressed="true" data-nt-sort-key="updated">최근 고친 순</button>
+                <button class="nt-chip" type="button" aria-pressed="false" data-nt-sort-key="created">만든 순</button>
+              </div>
+              <div class="cu-actions cu-actions--quiet nt-folder-tools" role="group" aria-label="이 폴더" data-nt-folder-tools hidden>
+                <button class="admin-text-link cu-linkbtn" type="button" data-nt-folder-rename>폴더 이름 바꾸기</button>
+                <button class="admin-text-link cu-linkbtn" type="button" data-nt-folder-up>순서 앞으로</button>
+                <button class="admin-text-link cu-linkbtn" type="button" data-nt-folder-down>순서 뒤로</button>
+                <button class="admin-text-link cu-linkbtn cu-danger" type="button" data-nt-folder-delete>폴더 지우기</button>
+              </div>
+            </div>
+            <div class="nt-tags" role="group" aria-label="태그로 거르기" data-nt-tags hidden></div>
+            <p class="cu-done" role="status" aria-live="polite" data-nt-done hidden><span data-nt-done-text></span> <a class="admin-text-link" href="#" data-nt-done-link>손님 카드 열기</a></p>
+            <p class="admin-form-status" role="status" aria-live="polite" tabindex="-1" data-nt-notice></p>
+            <ol class="cu-notes nt-cards" data-nt-list></ol>
+            <section class="admin-panel rt-state cu-state" aria-labelledby="nt-empty-title" data-nt-empty hidden>
+              <div class="admin-empty-state">
+                <span aria-hidden="true">0</span>
+                <div>
+                  <h2 id="nt-empty-title" data-nt-empty-title></h2>
+                  <p data-nt-empty-body></p>
+                  <button class="work-secondary-button cu-state__go" type="button" data-nt-empty-clear hidden>찾기 지우기</button>
+                </div>
+              </div>
+            </section>
+            <div class="cu-more-line">
+              <button class="work-secondary-button cu-more" type="button" data-nt-more hidden>20개 더 보기</button>
+              <p class="admin-form-status" role="status" aria-live="polite" data-nt-list-status></p>
+              <button class="work-secondary-button cu-more" type="button" data-nt-list-retry hidden>다시 불러오기</button>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
 
@@ -105,10 +138,28 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
         <p class="admin-form-status" role="status" aria-live="polite" data-nt-move-status></p>
       </div>
     </template>
+    <!-- 메모 한 개를 폴더로 옮기는 칸(version을 올리지 않음) -->
+    <template data-nt-fmove-template>
+      <div class="cu-move" role="group" aria-label="폴더 옮기기">
+        <p class="work-row__label">어느 폴더로 옮길까요?</p>
+        <div class="cu-move__pick" role="radiogroup" aria-label="폴더" data-nt-fmove-pick></div>
+        <div class="cu-actions">
+          <button class="work-primary-button cu-save" type="button" disabled data-nt-fmove-go>이 폴더로 옮기기</button>
+          <button class="work-secondary-button" type="button" data-nt-fmove-cancel>그만두기</button>
+        </div>
+        <p class="admin-form-status" role="status" aria-live="polite" data-nt-fmove-status></p>
+      </div>
+    </template>
     <template data-nt-edit-template>
       <div class="cu-move" role="group" aria-label="메모 고치기">
-        <label class="sr-only" data-nt-edit-label>메모 글</label>
+        <label class="work-row__label" data-nt-edit-title-label>제목 <small>넣지 않아도 됩니다</small></label>
+        <input class="nt-input" type="text" maxlength={NOTE_TITLE_MAX} autocomplete="off" data-nt-edit-title />
+        <label class="work-row__label" data-nt-edit-label>메모 글</label>
         <textarea rows="4" maxlength={NOTE_BODY_MAX} autocomplete="off" data-nt-edit-body></textarea>
+        <p class="nt-hint" data-nt-edit-blocks hidden>이 메모는 칸(블록)으로 나눠 쓴 메모라 글은 다음에 나올 편집 화면에서 고칩니다. 여기서는 제목·태그만 고칩니다.</p>
+        <label class="work-row__label" data-nt-edit-tags-label>태그</label>
+        <input class="nt-input" type="text" autocomplete="off" placeholder="#매매 #84㎡" data-nt-edit-tags />
+        <small class="nt-hint">띄어쓰기로 나눠 5개까지, 한 개에 12자까지 넣습니다.</small>
         <div class="cu-actions">
           <button class="work-primary-button cu-save" type="button" data-nt-edit-go>고친 메모 저장</button>
           <button class="work-secondary-button" type="button" data-nt-edit-cancel>그만두기</button>
@@ -126,14 +177,75 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
         <p class="admin-form-status" role="status" aria-live="polite" data-nt-delete-status></p>
       </div>
     </template>
+    <!-- 폴더 만들기·이름 바꾸기 칸 -->
+    <template data-nt-folder-template>
+      <div class="cu-move nt-folder-panel" role="group" aria-label="폴더 이름" data-nt-folder-panel>
+        <label class="work-row__label" data-nt-folder-label>새 폴더 이름</label>
+        <input class="nt-input" type="text" maxlength={NOTE_FOLDER_NAME_MAX} autocomplete="off" enterkeyhint="done" data-nt-folder-name />
+        <small class="nt-hint">1 ~ {NOTE_FOLDER_NAME_MAX}자, 폴더는 30개까지 만들 수 있습니다.</small>
+        <div class="cu-actions">
+          <button class="work-primary-button cu-save" type="button" data-nt-folder-go>폴더 만들기</button>
+          <button class="work-secondary-button" type="button" data-nt-folder-cancel>그만두기</button>
+        </div>
+        <p class="admin-form-status" role="status" aria-live="polite" data-nt-folder-panel-status></p>
+      </div>
+    </template>
+    <template data-nt-folder-delete-template>
+      <div class="cu-move cu-panel--danger nt-folder-panel" role="group" aria-label="폴더 지우기" data-nt-folder-panel>
+        <p data-nt-folder-delete-text></p>
+        <div class="cu-actions">
+          <button class="work-primary-button cu-save cu-delete-go" type="button" data-nt-folder-delete-go>이 폴더 지우기</button>
+          <button class="work-secondary-button" type="button" data-nt-folder-cancel>그만두기</button>
+        </div>
+        <p class="admin-form-status" role="status" aria-live="polite" data-nt-folder-panel-status></p>
+      </div>
+    </template>
   </div>
 
   <script>
-    import { WorkApiError, createNote, deleteNote, getCustomerSession, listCustomers, listNotes, updateNote, type Customer, type Note } from "../../../lib/work-customers-client";
-    import { element, noteItem, setStatus, statusBadge } from "../../../lib/work-customers-dom";
+    import {
+      WorkApiError,
+      createNote,
+      createNoteFolder,
+      deleteNote,
+      deleteNoteFolder,
+      getCustomerSession,
+      listCustomers,
+      listNoteFolders,
+      listNoteTags,
+      listNotes,
+      updateNote,
+      updateNoteFlags,
+      updateNoteFolder,
+      type Customer,
+      type Note,
+      type NoteFolder,
+      type NoteTag,
+    } from "../../../lib/work-customers-client";
+    import { element, setStatus, statusBadge } from "../../../lib/work-customers-dom";
+    import { folderButton, noteCard, setStar, tagButton } from "../../../lib/work-notes-dom";
     import { showMovedToTrash } from "../../../lib/work-trash-dom";
     import { todayInKorea } from "../../../lib/work/legal-dates.mjs";
-    import { checkNoteBody, cleanQuery, customerErrorText, customerHref, customerListQuery, customerSaveErrorText, isRetryable, noteListQuery } from "../../../lib/work/customers-view.mjs";
+    import { checkNoteBody, cleanQuery, customerErrorText, customerHref, customerListQuery, customerSaveErrorText, isRetryable } from "../../../lib/work/customers-view.mjs";
+    import {
+      NOTE_TAG_PILLS,
+      NOTE_VIEW_ALL,
+      NOTE_VIEW_STARRED,
+      NOTE_VIEW_UNFILED,
+      checkFolderName,
+      checkNoteTitle,
+      folderErrorText,
+      folderReorderPlan,
+      folderTotals,
+      noteCountText,
+      noteEmptyText,
+      noteFlagsOf,
+      noteWarehouseQuery,
+      parseTagInput,
+      splitNoteSearch,
+      tagInputText,
+      viewName,
+    } from "../../../lib/work/notes-view.mjs";
 
     const MOVE_PICK_MAX = 5;
     const root = document.querySelector<HTMLElement>("[data-nt-page]");
@@ -151,7 +263,11 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
         const memo = pick<HTMLTextAreaElement>("[data-nt-memo]");
         const memoSave = pick<HTMLButtonElement>("[data-nt-memo-save]");
         const memoStatus = pick("[data-nt-memo-status]");
+        const quick = pick("[data-nt-quick]");
+        const quickToggle = pick<HTMLButtonElement>("[data-nt-quick-toggle]");
+        const quickDraft = pick("[data-nt-quick-draft]");
         const query = pick<HTMLInputElement>("[data-nt-q]");
+        const viewTitle = pick("[data-nt-view-name]");
         const count = pick("[data-nt-count]");
         const clear = pick<HTMLButtonElement>("[data-nt-clear]");
         const done = pick("[data-nt-done]");
@@ -160,6 +276,15 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
         const more = pick<HTMLButtonElement>("[data-nt-more]");
         const listStatus = pick("[data-nt-list-status]");
         const listRetry = pick<HTMLButtonElement>("[data-nt-list-retry]");
+        const folderChips = pick("[data-nt-folder-chips]");
+        const folderList = pick("[data-nt-folder-list]");
+        const folderAdd = pick<HTMLButtonElement>("[data-nt-folder-add]");
+        const folderStatus = pick("[data-nt-folder-status]");
+        const folderTools = pick("[data-nt-folder-tools]");
+        const folderUp = pick<HTMLButtonElement>("[data-nt-folder-up]");
+        const folderDown = pick<HTMLButtonElement>("[data-nt-folder-down]");
+        const tagRow = pick("[data-nt-tags]");
+        const sortButtons = [...root.querySelectorAll<HTMLButtonElement>("[data-nt-sort-key]")];
         // 목록 읽기가 실패했을 때 '다시 불러오기'가 같은 요청(처음 목록 또는 더 보기)을 다시 한다.
         let lastAppend = false;
         // 목록 위 상태 줄: 목록을 다시 읽어 펼친 칸이 사라져도 왜 실패했는지 남긴다(loadList는 이 줄을 건드리지 않음).
@@ -167,18 +292,32 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
         const clearNotice = () => setStatus(notice, "", "idle");
         const templates = {
           move: pick<HTMLTemplateElement>("[data-nt-move-template]"),
+          folderMove: pick<HTMLTemplateElement>("[data-nt-fmove-template]"),
           edit: pick<HTMLTemplateElement>("[data-nt-edit-template]"),
           remove: pick<HTMLTemplateElement>("[data-nt-delete-template]"),
+          folder: pick<HTMLTemplateElement>("[data-nt-folder-template]"),
+          folderDelete: pick<HTMLTemplateElement>("[data-nt-folder-delete-template]"),
         };
 
         let items: Note[] = [];
         let cursor: string | null = null;
+        // 거르기: 폴더 줄(모든 메모·즐겨찾기·미분류·폴더 ID), 태그, 정렬, 찾는 말. 모두 화면 메모리에만 둔다.
+        let view = NOTE_VIEW_ALL;
+        let tag = "";
+        let sort: "updated" | "created" = "updated";
         let applied = "";
+        let folders: NoteFolder[] = [];
+        let unfiledCount = 0;
+        let foldersLoaded = false;
+        let tags: NoteTag[] = [];
+        let tagsOpen = false;
+        let folderPanel: HTMLElement | null = null;
         let loadToken = 0;
         let busy = false;
         let today = todayInKorea();
         let panelSeq = 0;
         const errorCode = (error: unknown) => (error instanceof WorkApiError ? error.code : null);
+        const isFolderView = (key: string) => key !== NOTE_VIEW_ALL && key !== NOTE_VIEW_STARRED && key !== NOTE_VIEW_UNFILED;
         // 다른 화면이 먼저 고치거나 옮기거나 지운 메모(409·404): 목록 위에 까닭을 남기고 목록을 새로 읽는다.
         // 넣던 글은 버린다(손님 카드 고치기의 409와 같은 방식). 다시 읽은 뒤에는 새 version으로 다시 할 수 있다.
         function staleNote(code: string | null, action: "고친 글" | "옮기기") {
@@ -206,42 +345,429 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
           { symbol: "–", home: true },
         );
 
-        // ── 메모 한 개: 시각·글 + '손님에게 옮기기'·'고치기'·'지우기'. 펼친 칸은 한 번에 하나만 ──
+        // ── 폴더 줄(좁은 화면 가로 알약)·폴더 목록(넓은 화면 왼쪽) ──
+        // 다시 그려도 누르던 단추에 포커스가 남게 data 값으로 되찾는다.
+        function keepFocus(container: HTMLElement, attribute: string, draw: () => void) {
+          const active = document.activeElement instanceof HTMLElement && container.contains(document.activeElement) ? document.activeElement.getAttribute(attribute) : null;
+          draw();
+          if (active !== null) container.querySelector<HTMLElement>(`[${attribute}="${CSS.escape(active)}"]`)?.focus();
+        }
+
+        function renderFolders() {
+          const totals = folderTotals(folders, unfiledCount);
+          const entries: [string, string, number | null][] = [
+            [NOTE_VIEW_ALL, "모든 메모", foldersLoaded ? totals.all : null],
+            [NOTE_VIEW_STARRED, "★ 즐겨찾기", null],
+            [NOTE_VIEW_UNFILED, "미분류", foldersLoaded ? totals.unfiled : null],
+            ...folders.map((folder): [string, string, number | null] => [folder.id, folder.name, folder.noteCount ?? 0]),
+          ];
+          keepFocus(folderChips, "data-nt-view", () => {
+            const chips = entries.map(([key, label, n]) => folderButton("nt-chip", key, label, n, key === view));
+            const add = element("button", "nt-chip nt-chip--add", "+ 새 폴더");
+            add.type = "button";
+            add.dataset.ntView = "add";
+            add.addEventListener("click", () => openFolderPanel("create", folderChips, add));
+            folderChips.replaceChildren(...chips, add);
+          });
+          keepFocus(folderList, "data-nt-view", () => {
+            folderList.replaceChildren(...entries.map(([key, label, n]) => folderButton("nt-side-folders__item", key, label, n, key === view)));
+          });
+          for (const button of root!.querySelectorAll<HTMLButtonElement>("[data-nt-folder-chips] [data-nt-view]:not([data-nt-view='add']), [data-nt-folder-list] [data-nt-view]")) {
+            button.addEventListener("click", () => chooseView(button.dataset.ntView ?? NOTE_VIEW_ALL));
+          }
+          syncFolderTools();
+        }
+
+        // 지금 화면 너비에서 보이는 쪽(가로 줄 또는 왼쪽 목록)의 지금 폴더 단추에 포커스
+        function focusView() {
+          const found = [...root!.querySelectorAll<HTMLElement>(`[data-nt-view="${CSS.escape(view)}"]`)].find((button) => button.offsetParent !== null);
+          (found ?? query).focus();
+        }
+
+        function syncFolderTools() {
+          const index = folders.findIndex((folder) => folder.id === view);
+          folderTools.hidden = index < 0;
+          folderUp.disabled = index <= 0;
+          folderDown.disabled = index < 0 || index >= folders.length - 1;
+          viewTitle.textContent = viewName(view, folders);
+        }
+
+        async function loadFolders() {
+          try {
+            const data = await listNoteFolders();
+            folders = data.items;
+            unfiledCount = data.unfiledCount;
+            foldersLoaded = true;
+            setStatus(folderStatus, "", "idle");
+          } catch (error) {
+            foldersLoaded = false;
+            const code = errorCode(error);
+            if (code === "WORK_DISABLED") return;
+            setStatus(folderStatus, `폴더를 불러오지 못했습니다. ${customerErrorText(code)} 메모 목록은 그대로 쓸 수 있습니다.`, "error");
+            const retry = element("button", "admin-text-link cu-linkbtn", "폴더 다시 불러오기");
+            retry.type = "button";
+            retry.addEventListener("click", () => void loadFolders());
+            folderStatus.append(" ", retry);
+          }
+          if (isFolderView(view) && !folders.some((folder) => folder.id === view)) {
+            view = NOTE_VIEW_ALL;
+            void loadList();
+          }
+          renderFolders();
+        }
+
+        // 메모가 폴더를 드나들 때 숫자만 화면에서 고친다(서버를 다시 부르지 않음, 다음에 열 때 서버 숫자로 맞춰짐).
+        function bumpFolder(folderId: string | null, delta: number) {
+          if (!foldersLoaded) return;
+          if (folderId === null) unfiledCount = Math.max(0, unfiledCount + delta);
+          else {
+            const folder = folders.find((entry) => entry.id === folderId);
+            if (folder) folder.noteCount = Math.max(0, (folder.noteCount ?? 0) + delta);
+          }
+        }
+
+        function chooseView(key: string) {
+          if (key === view) return;
+          view = key;
+          closeFolderPanel();
+          if (folderStatus.dataset.state === "success") setStatus(folderStatus, "", "idle");
+          done.hidden = true;
+          clearNotice();
+          renderFolders();
+          void loadList();
+        }
+
+        // ── 폴더 만들기·이름 바꾸기·지우기 칸(한 번에 하나, 누른 단추 바로 뒤에 엶) ──
+        function closeFolderPanel() {
+          folderPanel?.remove();
+          folderPanel = null;
+        }
+
+        function openFolderPanel(kind: "create" | "rename" | "delete", host: HTMLElement, opener: HTMLElement) {
+          closeFolderPanel();
+          const template = kind === "delete" ? templates.folderDelete : templates.folder;
+          const panel = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+          folderPanel = panel;
+          if (host === folderChips) host.after(panel);
+          else opener.after(panel);
+          const status = pick("[data-nt-folder-panel-status]", panel);
+          const close = () => {
+            closeFolderPanel();
+            opener.isConnected ? opener.focus() : query.focus();
+          };
+          pick("[data-nt-folder-cancel]", panel).addEventListener("click", close);
+          const current = folders.find((folder) => folder.id === view) ?? null;
+
+          if (kind === "delete") {
+            if (!current) return close();
+            pick("[data-nt-folder-delete-text]", panel).textContent = `'${current.name}' 폴더를 지울까요? 안에 든 메모 ${(current.noteCount ?? 0).toLocaleString("ko-KR")}개는 '미분류'로 옮기고 메모는 지우지 않습니다. 폴더는 휴지통에 넣지 않아 되살릴 수 없습니다.`;
+            const go = pick<HTMLButtonElement>("[data-nt-folder-delete-go]", panel);
+            go.addEventListener("click", async () => {
+              if (busy) return;
+              busy = true;
+              go.disabled = true;
+              setStatus(status, "지우고 있습니다…", "saving");
+              try {
+                await deleteNoteFolder(current.id);
+                folders = folders.filter((folder) => folder.id !== current.id);
+                unfiledCount += current.noteCount ?? 0;
+                closeFolderPanel();
+                view = NOTE_VIEW_ALL;
+                renderFolders();
+                setStatus(folderStatus, `✓ '${current.name}' 폴더를 지웠습니다. 안에 있던 메모는 '미분류'에 있습니다.`, "success");
+                void loadList();
+                query.focus();
+              } catch (error) {
+                const code = errorCode(error);
+                setStatus(status, `지우지 못했습니다. ${folderErrorText(code) ?? customerSaveErrorText(code, error)}`, "error");
+                go.disabled = false;
+                if (code === "NOT_FOUND") void loadFolders();
+              } finally {
+                busy = false;
+              }
+            });
+            go.focus();
+            return;
+          }
+
+          const input = pick<HTMLInputElement>("[data-nt-folder-name]", panel);
+          const label = pick<HTMLLabelElement>("[data-nt-folder-label]", panel);
+          const go = pick<HTMLButtonElement>("[data-nt-folder-go]", panel);
+          input.id = `nt-folder-name-${++panelSeq}`;
+          label.htmlFor = input.id;
+          if (kind === "rename") {
+            if (!current) return close();
+            label.textContent = "바꿀 폴더 이름";
+            go.textContent = "이름 바꾸기";
+            input.value = current.name;
+          }
+          const save = async () => {
+            if (busy) return;
+            const checked = checkFolderName(input.value, folders, kind === "rename" ? current!.id : null);
+            if (!checked.ok) {
+              setStatus(status, checked.error, "error");
+              input.focus();
+              return;
+            }
+            if (kind === "rename" && checked.value === current!.name) {
+              setStatus(status, "바뀐 것이 없습니다.", "idle");
+              return;
+            }
+            busy = true;
+            go.disabled = true;
+            setStatus(status, "저장하고 있습니다…", "saving");
+            try {
+              if (kind === "create") {
+                const { folder } = await createNoteFolder(checked.value);
+                folders = [...folders, { ...folder, noteCount: 0 }];
+                closeFolderPanel();
+                view = folder.id;
+                renderFolders();
+                setStatus(folderStatus, `✓ '${folder.name}' 폴더를 만들었습니다. 메모의 '폴더 옮기기'로 넣습니다.`, "success");
+                void loadList();
+              } else {
+                const { folder } = await updateNoteFolder(current!.id, { version: current!.version, name: checked.value });
+                folders = folders.map((entry) => (entry.id === folder.id ? { ...entry, ...folder } : entry));
+                closeFolderPanel();
+                renderFolders();
+                setStatus(folderStatus, "✓ 폴더 이름을 바꿨습니다.", "success");
+              }
+              focusView();
+            } catch (error) {
+              const code = errorCode(error);
+              setStatus(status, `저장하지 못했습니다. ${folderErrorText(code) ?? customerSaveErrorText(code, error)}`, "error");
+              go.disabled = false;
+              if (code === "VERSION_CONFLICT" || code === "NOT_FOUND" || code === "FOLDER_LIMIT_REACHED") void loadFolders();
+            } finally {
+              busy = false;
+            }
+          };
+          go.addEventListener("click", () => void save());
+          input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" && !event.isComposing) {
+              event.preventDefault();
+              void save();
+            }
+          });
+          input.focus();
+        }
+
+        folderAdd.addEventListener("click", () => openFolderPanel("create", folderAdd.parentElement!, folderAdd));
+        pick("[data-nt-folder-rename]").addEventListener("click", (event) => openFolderPanel("rename", folderTools, event.currentTarget as HTMLElement));
+        pick("[data-nt-folder-delete]").addEventListener("click", (event) => openFolderPanel("delete", folderTools, event.currentTarget as HTMLElement));
+
+        // 순서 앞으로·뒤로: 자리 번호가 달라진 폴더만 차례로 고친다(보통 두 개). 하나라도 실패하면 폴더 목록을 새로 읽는다.
+        async function moveFolder(step: -1 | 1, button: HTMLButtonElement) {
+          if (busy) return;
+          const plan = folderReorderPlan(folders, view, step);
+          if (plan.length === 0) return;
+          busy = true;
+          setStatus(folderStatus, "폴더 순서를 바꾸고 있습니다…", "saving");
+          try {
+            for (const change of plan) {
+              const { folder } = await updateNoteFolder(change.id, { version: change.version, sortOrder: change.sortOrder });
+              folders = folders.map((entry) => (entry.id === folder.id ? { ...entry, ...folder } : entry));
+            }
+            folders = [...folders].sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+            renderFolders();
+            setStatus(folderStatus, "✓ 폴더 순서를 바꿨습니다.", "success");
+          } catch (error) {
+            const code = errorCode(error);
+            await loadFolders();
+            setStatus(folderStatus, `폴더 순서를 다 바꾸지 못했습니다. ${folderErrorText(code) ?? customerSaveErrorText(code, error)}`, "error");
+          } finally {
+            busy = false;
+          }
+          (button.disabled ? query : button).focus();
+        }
+        folderUp.addEventListener("click", () => void moveFolder(-1, folderUp));
+        folderDown.addEventListener("click", () => void moveFolder(1, folderDown));
+
+        // ── 태그 알약(많이 쓴 순 10개 + '태그 더 보기') ──
+        function renderTags() {
+          const shown = tagsOpen ? tags : tags.slice(0, NOTE_TAG_PILLS);
+          const chips = shown.map((entry) => tagButton(entry.tag, entry.count, entry.tag === tag));
+          if (tag && !shown.some((entry) => entry.tag === tag)) chips.unshift(tagButton(tag, tags.find((entry) => entry.tag === tag)?.count ?? null, true));
+          keepFocus(tagRow, "data-nt-tag", () => {
+            tagRow.replaceChildren(...chips);
+            if (tags.length > NOTE_TAG_PILLS) {
+              const toggle = element("button", "nt-chip nt-chip--more", tagsOpen ? "태그 접기" : `태그 더 보기 ${tags.length - NOTE_TAG_PILLS}`);
+              toggle.type = "button";
+              toggle.dataset.ntTag = "__more";
+              toggle.setAttribute("aria-expanded", String(tagsOpen));
+              toggle.addEventListener("click", () => {
+                tagsOpen = !tagsOpen;
+                renderTags();
+              });
+              tagRow.append(toggle);
+            }
+          });
+          for (const chip of chips) chip.addEventListener("click", () => chooseTag(chip.dataset.ntTag === tag ? "" : chip.dataset.ntTag ?? ""));
+          tagRow.hidden = tagRow.childElementCount === 0;
+        }
+
+        async function loadTags() {
+          try {
+            tags = (await listNoteTags()).items;
+          } catch {
+            tags = [];
+          }
+          renderTags();
+        }
+
+        function chooseTag(next: string) {
+          tag = next;
+          done.hidden = true;
+          clearNotice();
+          renderTags();
+          void loadList();
+        }
+
+        function syncSort() {
+          for (const button of sortButtons) button.setAttribute("aria-pressed", String(button.dataset.ntSortKey === sort));
+        }
+        for (const button of sortButtons) {
+          button.addEventListener("click", () => {
+            const next = button.dataset.ntSortKey === "created" ? "created" : "updated";
+            if (next === sort) return;
+            sort = next;
+            syncSort();
+            void loadList();
+          });
+        }
+
+        // ── 메모 한 개: 카드 + '폴더 옮기기'·'손님에게 옮기기'·'고치기'·'지우기'. 펼친 칸은 한 번에 하나만 ──
         function closePanels() {
           for (const open of list!.querySelectorAll<HTMLElement>("[data-nt-panel]")) open.remove();
           for (const row of list!.querySelectorAll<HTMLElement>(".cu-memo.is-open")) row.classList.remove("is-open");
         }
 
         function noteRow(note: Note) {
-          const row = noteItem(note, today, "cu-memo cu-memo--inbox");
-          row.dataset.ntNote = note.id;
+          const { row, star } = noteCard(note, today, sort);
+          star.addEventListener("click", () => void toggleStar(note, star));
           const actions = element("div", "cu-actions cu-actions--quiet");
+          const folderButtonEl = element("button", "admin-text-link cu-linkbtn", "폴더 옮기기");
           const moveButton = element("button", "admin-text-link cu-linkbtn", "손님에게 옮기기");
           const editButton = element("button", "admin-text-link cu-linkbtn", "고치기");
           const deleteButton = element("button", "admin-text-link cu-linkbtn cu-danger", "지우기");
-          for (const button of [moveButton, editButton, deleteButton]) button.type = "button";
-          actions.append(moveButton, editButton, deleteButton);
+          for (const button of [folderButtonEl, moveButton, editButton, deleteButton]) button.type = "button";
+          actions.append(folderButtonEl, moveButton, editButton, deleteButton);
           row.append(actions);
 
-          const open = (template: HTMLTemplateElement) => {
+          const open = (template: HTMLTemplateElement, opener: HTMLButtonElement) => {
             const panel = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
             panel.dataset.ntPanel = "";
             closePanels();
             row.classList.add("is-open");
             row.append(panel);
-            const cancel = panel.querySelector<HTMLButtonElement>("[data-nt-move-cancel], [data-nt-edit-cancel], [data-nt-delete-cancel]");
+            const cancel = panel.querySelector<HTMLButtonElement>("[data-nt-move-cancel], [data-nt-fmove-cancel], [data-nt-edit-cancel], [data-nt-delete-cancel]");
             cancel?.addEventListener("click", () => {
               panel.remove();
               row.classList.remove("is-open");
-              actions.querySelector("button")?.focus();
+              opener.focus();
             });
             return panel;
           };
 
-          moveButton.addEventListener("click", () => openMove(note, open(templates.move)));
-          editButton.addEventListener("click", () => openEdit(note, open(templates.edit)));
-          deleteButton.addEventListener("click", () => openDelete(note, open(templates.remove)));
+          folderButtonEl.addEventListener("click", () => openFolderMove(note, open(templates.folderMove, folderButtonEl)));
+          moveButton.addEventListener("click", () => openMove(note, open(templates.move, moveButton)));
+          editButton.addEventListener("click", () => openEdit(note, open(templates.edit, editButton)));
+          deleteButton.addEventListener("click", () => openDelete(note, open(templates.remove, deleteButton)));
           return row;
+        }
+
+        // 즐겨찾기 켜고 끄기(version 그대로). '즐겨찾기'를 보는 중에 끄면 목록에서 뺀다.
+        async function toggleStar(note: Note, button: HTMLButtonElement) {
+          if (busy) return;
+          const next = !noteFlagsOf(note).starred;
+          busy = true;
+          button.disabled = true;
+          try {
+            const { note: saved } = await updateNoteFlags(note.id, { starred: next });
+            clearNotice();
+            if (view === NOTE_VIEW_STARRED && !next) {
+              items = items.filter((entry) => entry.id !== note.id);
+              renderList();
+              setStatus(listStatus, "✓ 즐겨찾기에서 뺐습니다.", "success");
+              query.focus();
+              return;
+            }
+            items = items.map((entry) => (entry.id === saved.id ? { ...entry, starred: saved.starred } : entry));
+            note.starred = saved.starred;
+            setStar(button, saved.starred === true);
+            setStatus(listStatus, saved.starred ? "✓ 즐겨찾기에 넣었습니다." : "✓ 즐겨찾기에서 뺐습니다.", "success");
+          } catch (error) {
+            const code = errorCode(error);
+            if (code === "NOT_FOUND") {
+              staleNote(code, "옮기기");
+              return;
+            }
+            setStatus(notice, `즐겨찾기를 바꾸지 못했습니다. ${customerSaveErrorText(code, error)}`, "error");
+          } finally {
+            busy = false;
+            button.disabled = false;
+          }
+        }
+
+        function openFolderMove(note: Note, panel: HTMLElement) {
+          const seq = ++panelSeq;
+          const pickBox = pick("[data-nt-fmove-pick]", panel);
+          const go = pick<HTMLButtonElement>("[data-nt-fmove-go]", panel);
+          const status = pick("[data-nt-fmove-status]", panel);
+          const currentFolder = noteFlagsOf(note).folderId;
+          const options: [string, string][] = [["", "미분류"], ...folders.map((folder): [string, string] => [folder.id, folder.name])];
+          pickBox.replaceChildren(...options.map(([id, name]) => {
+            const option = element("label", "cu-move__opt");
+            const radio = element("input");
+            radio.type = "radio";
+            radio.name = `nt-fmove-${seq}`;
+            radio.value = id;
+            radio.checked = id === (currentFolder ?? "");
+            option.append(radio, element("span", "", id === (currentFolder ?? "") ? `${name} (지금 폴더)` : name));
+            return option;
+          }));
+          if (!foldersLoaded) setStatus(status, "폴더를 불러오지 못해 '미분류'만 보입니다. 위의 '폴더 다시 불러오기'를 눌러 주세요.", "error");
+          else if (folders.length === 0) setStatus(status, "아직 폴더가 없습니다. 폴더 줄의 '+ 새 폴더'로 먼저 만듭니다.", "idle");
+          const chosen = () => pickBox.querySelector<HTMLInputElement>("input:checked")?.value ?? "";
+          pickBox.addEventListener("change", () => {
+            go.disabled = chosen() === (currentFolder ?? "");
+          });
+          go.addEventListener("click", async () => {
+            if (busy) return;
+            const folderId = chosen() || null;
+            busy = true;
+            go.disabled = true;
+            setStatus(status, "옮기고 있습니다…", "saving");
+            try {
+              await updateNoteFlags(note.id, { folderId });
+              clearNotice();
+              bumpFolder(currentFolder, -1);
+              bumpFolder(folderId, 1);
+              const leaves = view === NOTE_VIEW_UNFILED ? folderId !== null : isFolderView(view) && folderId !== view;
+              items = leaves ? items.filter((entry) => entry.id !== note.id) : items.map((entry) => (entry.id === note.id ? { ...entry, folderId } : entry));
+              renderFolders();
+              renderList();
+              const name = folderId ? folders.find((folder) => folder.id === folderId)?.name ?? "폴더" : "미분류";
+              setStatus(listStatus, `✓ 메모를 '${name}'${folderId ? " 폴더" : ""}로 옮겼습니다.`, "success");
+              (leaves ? query : list!.querySelector<HTMLElement>(`[data-nt-note="${CSS.escape(note.id)}"] .cu-actions button`) ?? query).focus();
+            } catch (error) {
+              const code = errorCode(error);
+              if (code === "NOT_FOUND") {
+                staleNote(code, "옮기기");
+                return;
+              }
+              if (code === "VALIDATION_FAILED") {
+                setStatus(status, "그 폴더를 찾지 못했습니다. 다른 화면에서 지웠을 수 있습니다. 폴더 목록을 새로 읽었으니 다시 골라 주세요.", "error");
+                void loadFolders();
+                return;
+              }
+              setStatus(status, `옮기지 못했습니다. ${customerSaveErrorText(code, error)}`, "error");
+              go.disabled = false;
+            } finally {
+              busy = false;
+            }
+          });
+          (pickBox.querySelector<HTMLInputElement>("input:checked") ?? pickBox.querySelector<HTMLInputElement>("input"))?.focus();
         }
 
         function openMove(note: Note, panel: HTMLElement) {
@@ -308,7 +834,10 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
               await updateNote(note.id, { version: note.version, customerId });
               clearNotice();
               items = items.filter((entry) => entry.id !== note.id);
+              bumpFolder(noteFlagsOf(note).folderId, -1);
+              renderFolders();
               renderList();
+              if (noteFlagsOf(note).tags.length > 0) void loadTags();
               pick("[data-nt-done-text]").textContent = `✓ 메모를 '${customer.displayName}' 손님 카드로 옮겼습니다.`;
               doneLink.href = customerHref(customer.id);
               done.hidden = false;
@@ -325,24 +854,54 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
           input.focus();
         }
 
+        // 고치기: 바뀐 칸(글·제목·태그)만 version과 함께 보낸다. 칸(블록)으로 쓴 메모는 글을 여기서 고치지 않는다(서버도 막음).
         function openEdit(note: Note, panel: HTMLElement) {
           const seq = ++panelSeq;
+          const flags = noteFlagsOf(note);
+          const title = pick<HTMLInputElement>("[data-nt-edit-title]", panel);
           const body = pick<HTMLTextAreaElement>("[data-nt-edit-body]", panel);
-          const label = pick<HTMLLabelElement>("[data-nt-edit-label]", panel);
+          const tagsInput = pick<HTMLInputElement>("[data-nt-edit-tags]", panel);
           const go = pick<HTMLButtonElement>("[data-nt-edit-go]", panel);
           const status = pick("[data-nt-edit-status]", panel);
-          body.id = `nt-edit-${seq}`;
-          label.htmlFor = body.id;
+          for (const [field, labelSelector, suffix] of [[title, "[data-nt-edit-title-label]", "title"], [body, "[data-nt-edit-label]", "body"], [tagsInput, "[data-nt-edit-tags-label]", "tags"]] as const) {
+            field.id = `nt-edit-${suffix}-${seq}`;
+            pick<HTMLLabelElement>(labelSelector, panel).htmlFor = field.id;
+          }
+          title.value = flags.title;
           body.value = note.body;
+          tagsInput.value = tagInputText(flags.tags);
+          if (flags.hasBlocks) {
+            body.hidden = true;
+            pick("[data-nt-edit-label]", panel).hidden = true;
+            pick("[data-nt-edit-blocks]", panel).hidden = false;
+          }
           go.addEventListener("click", async () => {
             if (busy) return;
-            const checked = checkNoteBody(body.value);
-            if (!checked.ok) {
-              setStatus(status, checked.error, "error");
-              body.focus();
+            const changes: { body?: string; title?: string; tags?: string[] } = {};
+            const titleChecked = checkNoteTitle(title.value);
+            if (!titleChecked.ok) {
+              setStatus(status, titleChecked.error, "error");
+              title.focus();
               return;
             }
-            if (checked.value === note.body) {
+            if (titleChecked.value !== flags.title) changes.title = titleChecked.value;
+            if (!flags.hasBlocks) {
+              const checked = checkNoteBody(body.value);
+              if (!checked.ok) {
+                setStatus(status, checked.error, "error");
+                body.focus();
+                return;
+              }
+              if (checked.value !== note.body) changes.body = checked.value;
+            }
+            const tagChecked = parseTagInput(tagsInput.value);
+            if (!tagChecked.ok) {
+              setStatus(status, tagChecked.error, "error");
+              tagsInput.focus();
+              return;
+            }
+            if (tagChecked.value.join("\n") !== flags.tags.join("\n")) changes.tags = tagChecked.value;
+            if (Object.keys(changes).length === 0) {
               setStatus(status, "바뀐 것이 없습니다.", "idle");
               return;
             }
@@ -350,10 +909,11 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
             go.disabled = true;
             setStatus(status, "저장하고 있습니다…", "saving");
             try {
-              const { note: saved } = await updateNote(note.id, { version: note.version, body: checked.value });
+              const { note: saved } = await updateNote(note.id, { version: note.version, ...changes });
               clearNotice();
-              items = items.map((entry) => (entry.id === saved.id ? saved : entry));
+              items = items.map((entry) => (entry.id === saved.id ? { ...entry, ...saved } : entry));
               renderList();
+              if (changes.tags) void loadTags();
               setStatus(listStatus, "✓ 고친 메모를 저장했습니다.", "success");
             } catch (error) {
               const code = errorCode(error);
@@ -364,7 +924,7 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
               busy = false;
             }
           });
-          body.focus();
+          (flags.hasBlocks ? title : body).focus();
         }
 
         function openDelete(note: Note, panel: HTMLElement) {
@@ -378,9 +938,12 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
             try {
               const result = await deleteNote(note.id);
               items = items.filter((entry) => entry.id !== note.id);
+              bumpFolder(noteFlagsOf(note).folderId, -1);
+              renderFolders();
               renderList();
+              if (noteFlagsOf(note).tags.length > 0) void loadTags();
               showMovedToTrash(listStatus, "메모", result.trash, {
-                reload: () => loadList(),
+                reload: () => Promise.all([loadList(), loadFolders(), loadTags()]).then(() => undefined),
                 begin: () => (busy ? false : (busy = true)),
                 end: () => {
                   busy = false;
@@ -399,16 +962,15 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
 
         function renderList() {
           list!.replaceChildren(...items.map(noteRow));
-          count.textContent = `${applied ? "찾은 메모" : "메모"} ${items.length.toLocaleString("ko-KR")}개${cursor ? " 이상" : ""} · 최근 쓴 순`;
+          count.textContent = noteCountText(items.length, { more: Boolean(cursor), q: applied, tag });
           more.hidden = !cursor;
-          clear.hidden = !applied;
+          clear.hidden = !applied && !tag;
           empty.hidden = items.length > 0;
           if (items.length === 0) {
-            pick("[data-nt-empty-title]").textContent = applied ? "찾는 메모가 없습니다" : "메모 창고가 비어 있습니다";
-            pick("[data-nt-empty-body]").textContent = applied
-              ? "손님과 잇지 않은 메모 글에서만 찾습니다. 손님 카드로 옮긴 메모는 그 손님 카드에 있습니다."
-              : "전화 받다가 급히 적은 메모를 '빠른 메모'에 저장하면 여기에 쌓입니다. 손님이 정해지면 그 손님 카드로 옮깁니다.";
-            pick("[data-nt-empty-clear]").hidden = !applied;
+            const text = noteEmptyText({ view, q: applied, tag });
+            pick("[data-nt-empty-title]").textContent = text.title;
+            pick("[data-nt-empty-body]").textContent = text.body;
+            pick("[data-nt-empty-clear]").hidden = !applied && !tag;
           }
         }
 
@@ -417,9 +979,10 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
           lastAppend = append;
           listRetry.hidden = true;
           more.disabled = true;
+          if (!append) closePanels();
           setStatus(listStatus, append ? "더 불러오고 있습니다…" : "불러오고 있습니다…", "saving");
           try {
-            const page = await listNotes(noteListQuery({ q: applied, cursor: append ? cursor : null }));
+            const page = await listNotes(noteWarehouseQuery({ view, tag, sort, q: applied, cursor: append ? cursor : null }));
             if (mine !== loadToken) return;
             items = append ? [...items, ...page.items] : page.items;
             cursor = page.nextCursor;
@@ -439,11 +1002,20 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
           }
         }
 
+        // 찾기: 맨 앞이 #태그면 태그 거르기, 나머지는 제목·글 찾기.
         function applySearch() {
+          const split = splitNoteSearch(query.value);
+          if (!split.ok) {
+            setStatus(notice, split.error, "error");
+            query.focus();
+            return;
+          }
           query.value = cleanQuery(query.value);
-          applied = query.value;
+          applied = split.q;
+          if (split.tag) tag = split.tag;
           done.hidden = true;
           clearNotice();
+          renderTags();
           void loadList();
         }
         pick("[data-nt-q-go]").addEventListener("click", applySearch);
@@ -456,6 +1028,9 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
         const clearSearch = () => {
           query.value = "";
           applied = "";
+          tag = "";
+          clearNotice();
+          renderTags();
           void loadList();
         };
         clear.addEventListener("click", clearSearch);
@@ -467,7 +1042,25 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
           void loadList({ append: lastAppend && Boolean(cursor) });
         });
 
-        // ── 빠른 메모(손님 없이 저장) ──
+        // ── 빠른 메모 접기(979px 이하에서만 보이는 '빠른 메모 쓰기' 줄). 980px 이상은 CSS가 늘 펼쳐 보인다 ──
+        // 접어도 쓰던 글은 그대로 두고 줄에 '(쓰던 글 있음)'을 붙인다. 쓰던 글이 있으면 저절로 접지 않는다.
+        const setQuickOpen = (open: boolean) => {
+          quick.classList.toggle("is-folded", !open);
+          quickToggle.setAttribute("aria-expanded", String(open));
+          quickDraft.hidden = open || !memo.value.trim();
+        };
+        const quickFoldable = () => quickToggle.offsetParent !== null;
+        // 넓은 화면에서 쓰다가 좁혀도 쓰던 칸이 접히지 않게, 글을 넣으면 펼친 상태로 둔다.
+        memo.addEventListener("input", () => {
+          if (memo.value.trim() && quick.classList.contains("is-folded") && !quickFoldable()) setQuickOpen(true);
+        });
+        quickToggle.addEventListener("click", () => {
+          const open = quickToggle.getAttribute("aria-expanded") !== "true";
+          setQuickOpen(open);
+          if (open) memo.focus();
+        });
+
+        // ── 빠른 메모(손님 없이 저장). 폴더를 보는 중이면 그 폴더에 넣는다 ──
         memoSave.addEventListener("click", async () => {
           if (busy) return;
           const checked = checkNoteBody(memo.value);
@@ -479,13 +1072,23 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
           busy = true;
           memoSave.disabled = true;
           setStatus(memoStatus, "저장하고 있습니다…", "saving");
+          const folder = folders.find((entry) => entry.id === view) ?? null;
           try {
-            await createNote({ body: checked.value });
+            await createNote(folder ? { body: checked.value, folderId: folder.id } : { body: checked.value });
             memo.value = "";
-            setStatus(memoStatus, "✓ 메모를 저장했습니다.", "success");
+            setStatus(memoStatus, folder ? `✓ 메모를 '${folder.name}' 폴더에 저장했습니다.` : "✓ 메모를 저장했습니다.", "success");
+            if (quickFoldable()) {
+              setQuickOpen(false);
+              quickToggle.focus();
+            }
+            bumpFolder(folder?.id ?? null, 1);
             done.hidden = true;
             query.value = "";
             applied = "";
+            tag = "";
+            if (view === NOTE_VIEW_STARRED) view = NOTE_VIEW_ALL;
+            renderFolders();
+            renderTags();
             await loadList();
           } catch (error) {
             setStatus(memoStatus, `저장하지 못했습니다. ${customerSaveErrorText(errorCode(error), error)}`, "error");
@@ -502,7 +1105,7 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
           event.preventDefault();
         });
 
-        // ── 처음 불러오기: 업무 세션(켜짐) → 메모 창고 ──
+        // ── 처음 불러오기: 업무 세션(켜짐) → 폴더·태그·메모 창고 ──
         async function start() {
           statePanel.hidden = true;
           main.hidden = true;
@@ -522,22 +1125,31 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
           }
           boot.hidden = true;
           main.hidden = false;
-          await loadList();
+          renderFolders();
+          syncSort();
+          await Promise.all([loadList(), loadFolders(), loadTags()]);
         }
         pick("[data-nt-state-retry]").addEventListener("click", () => void start());
 
-        // 열 때마다(뒤로 가기 캐시 복원 포함) 빠른 메모·찾는 말·펼친 칸을 비우고 다시 불러온다.
+        // 열 때마다(뒤로 가기 캐시 복원 포함) 빠른 메모·찾는 말·거르기·펼친 칸을 비우고 다시 불러온다.
         const reset = () => {
           memo.value = "";
+          setQuickOpen(false);
           query.value = "";
           applied = "";
+          view = NOTE_VIEW_ALL;
+          tag = "";
+          sort = "updated";
+          tagsOpen = false;
           items = [];
           cursor = null;
           busy = false;
           list.replaceChildren();
+          closeFolderPanel();
           done.hidden = true;
           setStatus(memoStatus, "", "idle");
           setStatus(listStatus, "", "idle");
+          setStatus(folderStatus, "", "idle");
           clearNotice();
           void start();
         };

@@ -67,7 +67,21 @@ export interface Note {
   version: number;
   createdAt: string;
   updatedAt: string;
+  // 0011 칸(메모 창고 제목·폴더·즐겨찾기·태그). 옛 응답에는 없을 수 있다.
+  title?: string;
+  folderId?: string | null;
+  starred?: boolean;
+  tags?: string[];
+  hasBlocks?: boolean;
+  // 메모 창고 목록(GET /notes)에만 있는 칸
+  photoCount?: number;
+  coverFileId?: string | null;
 }
+
+// 메모 창고 폴더(0011). 폴더 이름은 화면 글로만 쓰고 주소·브라우저 저장소에 넣지 않는다.
+export interface NoteFolder { id: string; name: string; sortOrder: number; version: number; createdAt: string; updatedAt: string; noteCount?: number }
+export interface NoteFolderList { items: NoteFolder[]; unfiledCount: number; max: number }
+export interface NoteTag { tag: string; count: number }
 
 export interface CustomerFile { id: string; kind: string; mimeType: string; byteSize: number; caption: string; dealId: string | null; createdAt: string }
 // 손님에 붙인 열린 할 일(0010, 날짜 빠른 순·날짜 없는 줄 맨 뒤, 20개까지). 옛 응답에는 없을 수 있다.
@@ -152,6 +166,13 @@ export const deleteCustomer = (id: string, confirmName: string) =>
 export const createDeal = (body: DealCreateInput) =>
   write<{ deal: { id: string; title: string; version: number }; parties: { customerId: string; role: string; displayName: string }[] }>("/deals", "POST", body);
 export const listNotes = (query: URLSearchParams) => read<Page<Note>>("/notes", query);
-export const createNote = (body: { body: string; customerId?: string | null; dealId?: string | null }) => write<{ note: Note }>("/notes", "POST", body);
-export const updateNote = (id: string, body: { version: number; body?: string; customerId?: string | null }) => write<{ note: Note }>(`/notes/${idPath(id)}`, "PATCH", body);
+export const createNote = (body: { body: string; customerId?: string | null; dealId?: string | null; folderId?: string | null }) => write<{ note: Note }>("/notes", "POST", body);
+export const updateNote = (id: string, body: { version: number; body?: string; title?: string; tags?: string[]; customerId?: string | null }) => write<{ note: Note }>(`/notes/${idPath(id)}`, "PATCH", body);
 export const deleteNote = (id: string) => write<{ deleted: boolean; trash?: TrashRef }>(`/notes/${idPath(id)}`, "DELETE", {});
+// 즐겨찾기·폴더 옮기기: version을 올리지 않는다(다른 기기에서 고치던 글이 막히지 않게, 설계서 6.18절).
+export const updateNoteFlags = (id: string, body: { starred?: boolean; folderId?: string | null }) => write<{ note: Note }>(`/notes/${idPath(id)}/flags`, "PATCH", body);
+export const listNoteFolders = () => read<NoteFolderList>("/note-folders");
+export const createNoteFolder = (name: string) => write<{ folder: NoteFolder }>("/note-folders", "POST", { name });
+export const updateNoteFolder = (id: string, body: { version: number; name?: string; sortOrder?: number }) => write<{ folder: NoteFolder }>(`/note-folders/${idPath(id)}`, "PATCH", body);
+export const deleteNoteFolder = (id: string) => write<{ deleted: boolean; movedNotes: number }>(`/note-folders/${idPath(id)}`, "DELETE", {});
+export const listNoteTags = () => read<{ items: NoteTag[] }>("/note-tags");
