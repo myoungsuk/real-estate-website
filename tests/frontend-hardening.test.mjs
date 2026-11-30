@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import vm from "node:vm";
-import { getResponsivePublicImageSrcSet } from "../src/lib/responsive-images.ts";
+import { getPublicImageAvifSrcSet, getPublicImageSize, getResponsivePublicImageSrcSet } from "../src/lib/responsive-images.ts";
 import { GOOGLE_TAG_ID, createGoogleTagLoader } from "../src/lib/google-tag.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -136,6 +136,22 @@ test("반응형 지역 이미지, Astro 캐시 경로, 404 noindex와 sitemap �
     getResponsivePublicImageSrcSet("/images/area/sinheung-sk-view.webp"),
     "/images/area/sinheung-sk-view-640.webp 640w, /images/area/sinheung-sk-view-1200.webp 1200w, /images/area/sinheung-sk-view.webp 2000w",
   );
+});
+
+test("홈 첫 화면 대표 사진·사무소 칸 간판 사진은 적어 둔 크기·작은 판 파일이 실제로 있다(2026-11-30 첫 화면 B안)", async () => {
+  const portrait = "/images/office/representative-baek-jinok.webp";
+  const storefront = "/images/office/office-storefront.webp";
+  assert.deepEqual(getPublicImageSize(portrait), { width: 900, height: 900 });
+  assert.deepEqual(getPublicImageSize(storefront), { width: 900, height: 1049 });
+  // 모르는 사진(관리자가 올린 사진)은 예전처럼 2000×2000 자리, AVIF 판 없음
+  assert.deepEqual(getPublicImageSize("/images/content/office/admin-upload.webp"), { width: 2000, height: 2000 });
+  assert.equal(getPublicImageAvifSrcSet("/images/content/office/admin-upload.webp"), undefined);
+  assert.equal(getPublicImageAvifSrcSet(storefront), undefined);
+  const paths = [portrait, storefront].flatMap((src) => [getResponsivePublicImageSrcSet(src), getPublicImageAvifSrcSet(src)])
+    .filter(Boolean)
+    .flatMap((srcset) => srcset.split(", ").map((part) => part.split(" ")[0]));
+  assert.equal(paths.length, 7);
+  await Promise.all(paths.map((path) => stat(new URL(`public${path}`, root))));
 });
 
 test("CSP는 Cloudflare Web Analytics와 Google 태그 공식 도메인만 추가 허용한다", async () => {
