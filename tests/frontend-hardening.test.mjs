@@ -208,6 +208,16 @@ test("처리방침에 직접 넣은 일정(거래 없는 일정)의 처리 정�
   has(eighth, "그 손님의 거래 제목, 할 일 제목, 일정 제목에 손님을 알아볼 수 있는 내용을 적지 않습니다.", "8항 거부");
 });
 
+test("처리방침에 할 일의 손님 연결과 그 할 일을 손님과 함께 삭제하는 기준이 있다(중개날개 대조표 6위, 사용자 결정 2026-11-30 11:28:46 '할 일에 손님 칸 더함')", async () => {
+  const privacy = await readSource("src/pages/privacy.astro");
+  const section = (number) => privacy.slice(privacy.indexOf(`<h2>${number}. `), privacy.indexOf(`<h2>${number + 1}. `));
+  const has = (text, part, name) => assert.ok(text.includes(part), name);
+  has(section(6), "<p>할 일: 할 일 제목과 날짜, 연결한 거래나 손님. 할 일 제목에는 손님 이름이 함께 적힐 수 있습니다.</p>", "6항 할 일 문단");
+  has(section(7), "<p>할 일: 거래나 손님에 연결한 할 일은 그 거래나 손님을 삭제할 때 함께 삭제합니다. 거래와 손님 어디에도 연결하지 않은 할 일은 사무소가 삭제할 때까지 보관하며, 손님 이름이 적힌 할 일은 위 손님 기록과 같은 기준으로 검토해 삭제합니다.</p>", "7항 할 일 삭제 기준");
+  assert.ok(!privacy.includes("<p>할 일: 할 일 제목과 날짜, 연결한 거래. "), "옛 6항 문장이 남지 않음");
+  has(privacy, "최근 개정일: 2026년 11월 30일", "개정일");
+});
+
 test("Google 태그는 공개 레이아웃의 Production 빌드와 운영 도메인에서만 실행된다", async () => {
   const [baseLayout, adminLayout] = await Promise.all([
     readSource("src/layouts/BaseLayout.astro"),
