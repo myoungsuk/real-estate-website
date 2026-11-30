@@ -1,5 +1,8 @@
 // 손님 카드 거래 칸 '계약서 사본'(단계 4 K-b, 사용자 결정 2026-11-23 10:22:02 "이대로 구현해 올림"). 서버 요청은 work-files-client.ts 한 곳.
-// - 거래 칸마다 접어 둔 '계약서 사본 n장' 단추가 있고("접어 둠"), 펼치면 목록(글자 줄)·'계약서 찍기'·'사진첩에서 고르기'가 보인다. 한 번에 한 장씩이다.
+// - 거래 칸마다 접어 둔 '계약서 사본 n장' 단추가 있고("접어 둠"), 펼치면 목록(글자 줄)·'계약서 찍기'·'사진첩에서 고르기'가 보인다.
+//   찍기는 한 장, 사진첩은 남은 자리(10 − 올린 장수 − 못 올린 사본 수)만큼 여러 장을 한 번에 고른다(2026-11-30 "추천대로 해").
+//   고른 사진은 차례가 올 때 한 장씩 읽어(미리 다 읽지 않음) 같은 창에서 한 장씩 칠하고 올린다. 창 위에 'n / 전체'.
+//   여러 장 차례에서 못 올린 사본은 거래 칸 '못 올린 사본'으로 옮기고 다음 장으로 넘어간다(한 장만 골랐으면 지금까지처럼 창에 남김).
 // - 찍거나 고른 사진은 화면 메모리에서만 다루고, 화면 전체 창에서 주민등록번호를 검게 칠한 뒤(work-mask-canvas.ts의 paintBlack)
 //   '다 가렸음, 확대해서 확인' → 사진 전체를 크게 보며 끌어서 확인("사진 전체를 크게, 끌어서 봄") → '주민번호 가림 확인, 올리기' 순서로 올린다.
 //   가린 곳이 0개면 한 번 더 물은 뒤 '주민번호 없음 확인, 올리기'로 올린다(서버 표시는 같음: 가렸거나 번호가 없음).
@@ -17,8 +20,8 @@ import { customerErrorText } from "./work/customers-view.mjs";
 import {
   COPY_CHECK_GUIDE,
   COPY_CHECK_TITLE,
-  COPY_DROP_EDIT_TITLE,
-  COPY_DROP_FAILED_TITLE,
+  COPY_FAILED_DROP_TEXT,
+  COPY_FAILED_KEEP_TEXT,
   COPY_FULL_TEXT,
   COPY_GO_LABEL,
   COPY_GO_NONE_LABEL,
@@ -26,24 +29,32 @@ import {
   COPY_MASK_GUIDE,
   COPY_MASK_TITLE,
   COPY_NONE_LABEL,
+  COPY_NO_ROOM_TEXT,
   COPY_NOTE_TEXT,
   COPY_PICK_LABEL,
   COPY_RETRY_LABEL,
   COPY_SHOOT_LABEL,
   COPY_TO_CHECK_LABEL,
-  COPY_UPLOADED_STALE_TEXT,
-  COPY_UPLOADED_TEXT,
   COPY_VIEW_BIG_LABEL,
   COPY_VIEW_FIT_LABEL,
   COPY_VIEW_GUIDE,
   COPY_VIEW_TITLE,
+  copyBatchDoneText,
   copyCheckText,
+  copyDropTitle,
   copyErrorText,
   copyFailText,
+  copyFailedHeadText,
+  copyFailedRowText,
   copyFilesOf,
   copyHeadText,
+  copyNextText,
   copyOffText,
+  copyOverText,
+  copyPickSplit,
+  copyRoom,
   copyRowText,
+  copySeqText,
   copyToggleText,
   copyZoom,
   copyZoomStart,
@@ -74,8 +85,30 @@ interface Job {
   failed: boolean;
   retryable: boolean;
 }
+// 한 번 고른 사진들(한 차례). 차례가 오지 않은 사진은 File 그대로 메모리에만 두고(읽지 않음), 차례가 오면 queue에서 꺼내 참조를 놓는다.
+interface Batch {
+  dealId: string;
+  queue: File[];
+  total: number;
+  index: number; // 지금 장 번호(1부터)
+  uploaded: number;
+  failed: number; // 거래 칸 '못 올린 사본'으로 옮긴 장수
+  skipped: number; // 읽지 못해 건너뛴 장수
+  over: number; // 남은 자리를 넘어 받지 않은 장수
+}
+// 여러 장 차례에서 못 올린 사본(가린 뒤 다시 저장한 JPEG). 화면 메모리에만 두고 '다시 올리기'는 같은 바이트·같은 SHA-256을 보낸다.
+interface FailedCopy {
+  dealId: string;
+  blob: Blob;
+  sha256: string;
+  code: string | null;
+  retryable: boolean;
+  asking: boolean; // '버리기'를 한 번 더 묻는 중
+}
 interface Block {
   root: HTMLElement;
+  count: () => number;
+  refresh: () => void;
   update: (files: CustomerFile[]) => void;
   say: (text: string, state: "idle" | "success" | "error") => void;
   focusStatus: () => void;
@@ -93,6 +126,8 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
   const albumInput = pick<HTMLInputElement>("[data-kc-album-input]");
   const dialog = pick<HTMLDialogElement>("[data-kc-mask]");
   const title = pick("[data-kc-title]");
+  const titleText = pick("[data-kc-title-text]");
+  const seqLine = pick("[data-kc-seq]");
   const guide = pick("[data-kc-guide]");
   const closeButton = pick<HTMLButtonElement>("[data-kc-close]");
   const wait = pick("[data-kc-wait]");
@@ -125,6 +160,8 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
   const blocks = new Map<string, Block>();
   let step: Step = "closed";
   let job: Job | null = null;
+  let batch: Batch | null = null;
+  const failedCopies: FailedCopy[] = [];
   let editor: MaskEditor | null = null;
   let sequence = 0;
   let uploading = false;
@@ -146,7 +183,10 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
     const viewing = step === "view";
     const failed = Boolean(job?.failed);
     const canRetry = !failed || Boolean(job?.retryable);
-    title.textContent = viewing ? COPY_VIEW_TITLE : step === "check" ? COPY_CHECK_TITLE : COPY_MASK_TITLE;
+    titleText.textContent = viewing ? COPY_VIEW_TITLE : step === "check" ? COPY_CHECK_TITLE : COPY_MASK_TITLE;
+    const seq = !viewing && batch ? copySeqText(batch.index, batch.total) : "";
+    seqLine.textContent = seq ? ` ${seq}` : "";
+    seqLine.hidden = !seq;
     guide.textContent = viewing ? COPY_VIEW_GUIDE : step === "check" ? COPY_CHECK_GUIDE : COPY_MASK_GUIDE;
     closeButton.textContent = viewing ? "닫기" : "그만두기";
     closeButton.disabled = uploading;
@@ -178,13 +218,12 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
     viewSize.disabled = !viewLoaded;
     viewSize.textContent = viewBig ? COPY_VIEW_FIT_LABEL : COPY_VIEW_BIG_LABEL;
     drop.hidden = !dropOpen;
-    dropTitle.textContent = failed ? COPY_DROP_FAILED_TITLE : COPY_DROP_EDIT_TITLE;
+    dropTitle.textContent = copyDropTitle({ failed, editing: count > 0, rest: batch?.queue.length ?? 0, current: job !== null });
     dialog.setAttribute("aria-busy", String(uploading));
   }
 
-  // 창을 닫고 사진·canvas 메모리를 푼다(가리기 전 사진도 여기서 없어진다).
-  function closeDialog(focusBack: boolean) {
-    sequence += 1;
+  // 지금 장의 사진·canvas 메모리를 푼다(가리기 전 사진도 여기서 없어진다). 창은 열어 둔다(다음 장을 같은 창에 띄움).
+  function clearSheet() {
     zoom.replaceChildren();
     editor?.destroy();
     editor = null;
@@ -195,6 +234,13 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
     uploading = false;
     dropOpen = false;
     zoomInfo = null;
+  }
+  // 창을 닫고 메모리를 푼다. 차례가 오지 않은 사진(File)의 참조도 여기서 놓는다. 끝난 차례를 돌려준다(알림은 부른 쪽이 finishBatch로).
+  function closeDialog(focusBack: boolean) {
+    sequence += 1;
+    clearSheet();
+    const run = batch;
+    batch = null;
     viewFile = null;
     viewImage = null;
     viewLoaded = false;
@@ -205,10 +251,27 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
     const target = opener;
     opener = null;
     if (focusBack && target?.isConnected) target.focus();
+    return run;
   }
-  // 창 위 단추(그만두기·닫기)와 Esc·휴대폰 뒤로 가기: 올리는 중에는 닫지 않고, 못 올린 사본이나 칠한 곳이 있으면 버릴지 먼저 묻는다
-  // (바로 찍은 사진은 휴대폰 사진첩에 없을 수 있어, 잘못 닫으면 다시 찍어야 한다).
-  const hasWork = () => Boolean(job?.failed) || (editor?.state().boxes.length ?? 0) > 0;
+  // 한 차례가 끝나면(다 올렸거나 중간에 닫음) 올린 장이 있을 때만 손님 카드를 다시 읽고, 거래 칸에 한 줄로 알린다.
+  // 올린 장도 못 올린 장도 건너뛴 장도 없으면(그냥 그만둠) 지금까지처럼 알리지 않고 초점도 옮기지 않는다(손님 카드를 다시 그리면 초점이 풀리므로 알릴 때는 알림 줄로 옮김).
+  async function finishBatch(run: Batch | null, focus: boolean) {
+    if (!run || (run.uploaded === 0 && run.failed === 0 && run.skipped === 0)) return;
+    let stale = false;
+    if (run.uploaded > 0) {
+      await options.reload().catch(() => {
+        stale = true;
+      });
+    } else blocks.get(run.dealId)?.refresh();
+    const text = copyBatchDoneText({ uploaded: run.uploaded, failed: run.failed, skipped: run.skipped, over: run.over, stale });
+    if (!text) return;
+    const block = blocks.get(run.dealId);
+    block?.say(text, stale || run.failed > 0 || run.skipped > 0 || run.uploaded === 0 ? "error" : "success");
+    if (focus) block?.focusStatus();
+  }
+  // 창 위 단추(그만두기·닫기)와 Esc·휴대폰 뒤로 가기: 올리는 중에는 닫지 않고, 못 올린 사본이나 칠한 곳, 아직 차례가 오지 않은 사진이 있으면 버릴지 먼저 묻는다
+  // (바로 찍은 사진은 휴대폰 사진첩에 없을 수 있어, 잘못 닫으면 다시 찍어야 한다). 버리면 남은 사진은 읽지도 보내지도 않고 메모리에서 놓는다.
+  const hasWork = () => Boolean(job?.failed) || (editor?.state().boxes.length ?? 0) > 0 || (batch?.queue.length ?? 0) > 0;
   function requestClose() {
     if (uploading) return;
     if (hasWork()) {
@@ -217,7 +280,7 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
       dropCancel.focus();
       return;
     }
-    closeDialog(true);
+    void finishBatch(closeDialog(true), true);
   }
   closeButton.addEventListener("click", requestClose);
   dialog.addEventListener("cancel", (event) => {
@@ -233,9 +296,9 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
       dialog.showModal();
       return;
     }
-    closeDialog(false);
+    void finishBatch(closeDialog(false), true);
   });
-  dropGo.addEventListener("click", () => closeDialog(true));
+  dropGo.addEventListener("click", () => void finishBatch(closeDialog(true), true));
   dropCancel.addEventListener("click", () => {
     dropOpen = false;
     renderDialog();
@@ -243,26 +306,48 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
   });
 
   // ── 사진 고르기 → 칠하기 ──
+  // 이 거래에 더 고를 수 있는 장수(올린 장수와 이 화면에 남은 못 올린 사본 수를 뺌)
+  const roomOf = (dealId: string) => copyRoom(blocks.get(dealId)?.count() ?? 0, failedCopies.filter((item) => item.dealId === dealId).length);
   function openPicker(dealId: string, kind: "camera" | "album", from: HTMLElement) {
     if (!options.enabled() || step !== "closed" || busy) return;
+    if (roomOf(dealId) === 0) {
+      blocks.get(dealId)?.say(COPY_NO_ROOM_TEXT, "error");
+      return;
+    }
     pickFor = { dealId, opener: from };
     (kind === "camera" ? cameraInput : albumInput).click();
   }
-  async function handlePicked(input: HTMLInputElement) {
-    const file = input.files?.[0] ?? null;
+  function handlePicked(input: HTMLInputElement) {
+    // 찍기는 한 장만 받는다. 사진첩은 앞에서부터 남은 자리만큼만 받는다(넘친 장은 바로 놓음).
+    const chosen = [...(input.files ?? [])].slice(0, input === cameraInput ? 1 : undefined);
     // 같은 사진을 다시 골라도 change가 오도록 바로 비운다(파일 이름은 어디에도 남기지 않음).
     input.value = "";
     const picked = pickFor;
     pickFor = null;
-    if (!file || !picked || step !== "closed") return;
-    const current = ++sequence;
+    if (chosen.length === 0 || !picked || step !== "closed") return;
+    const split = copyPickSplit(chosen.length, roomOf(picked.dealId));
+    if (split.take === 0) {
+      blocks.get(picked.dealId)?.say(COPY_NO_ROOM_TEXT, "error");
+      return;
+    }
     opener = picked.opener;
-    job = { dealId: picked.dealId, ready: null, failed: false, retryable: true };
+    batch = { dealId: picked.dealId, queue: chosen.slice(0, split.take), total: split.take, index: 0, uploaded: 0, failed: 0, skipped: 0, over: split.over };
+    void startSheet(split.over > 0 ? copyOverText(split.take, split.over) : "", split.over > 0 ? "error" : "idle");
+  }
+  // 차례가 온 한 장을 읽어 칠하기 창에 띄운다(창이 닫혀 있으면 연다). carry는 창 아래 한 줄(앞 장 결과·넘친 장수).
+  async function startSheet(carry: string, carryState: "idle" | "success" | "error") {
+    const run = batch;
+    const file = run?.queue.shift();
+    if (!run || !file) return;
+    run.index += 1;
+    const current = ++sequence;
+    job = { dealId: run.dealId, ready: null, failed: false, retryable: true };
     step = "preparing";
     wait.textContent = "사진을 준비하고 있습니다…";
-    setStatus(status, "", "idle");
+    setStatus(status, carry, carryState);
     renderDialog();
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
+    else title.focus();
     let source: HTMLCanvasElement | null = null;
     try {
       source = await decodeScaled(file);
@@ -298,6 +383,13 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
       // 읽지 못한 사진은 남길 것이 없으므로 떠날 때 묻지 않는다.
       job = null;
       const code = error instanceof PhotoPrepareError ? error.code : error instanceof MaskError ? "DECODE_FAILED" : "ENCODE_FAILED";
+      // 여러 장 차례에서 뒤에 남은 장이 있으면 이 장은 건너뛰고 다음 장을 연다.
+      if (run.queue.length > 0) {
+        run.skipped += 1;
+        clearSheet();
+        void startSheet(copyNextText(run.index, "skipped", prepareErrorText(code)), "error");
+        return;
+      }
       wait.textContent = `${prepareErrorText(code)} 위의 '그만두기'를 누른 뒤 다시 해 주세요.`;
     } finally {
       if (source) {
@@ -367,10 +459,13 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
     }
     throw new PhotoPrepareError("TOO_LARGE");
   }
+  // 서버로 올리는 곳은 여기 한 곳(창의 올리기와 거래 칸 '못 올린 사본'의 '다시 올리기'가 함께 씀).
+  const sendCopy = (blob: Blob, dealId: string, sha256: string) => uploadContractCopy(blob, { dealId, sha256 });
   async function upload() {
     const current = job;
     const source = editor;
-    if (!current || !source || uploading || (step !== "check" && step !== "ask")) return;
+    const run = batch;
+    if (!current || !source || !run || uploading || (step !== "check" && step !== "ask")) return;
     const allowEmpty = step === "ask";
     uploading = true;
     // 끌던 네모는 버리고, 끝날 때까지 칠한 곳이 바뀌지 않게 잠근다(화면의 가린 곳 수 = 올라가는 사본).
@@ -380,17 +475,22 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
     renderDialog();
     let done = false;
     let failText = "";
+    let lastCode: string | null = null;
+    let prepareFailed = false;
     try {
       // 앞서 만든 사본은 칠한 상태가 그때 그대로일 때만 다시 쓴다('다시 올리기' = 같은 바이트). 달라졌으면 새로 만든다.
       const state = source.state();
       if (!current.ready || current.ready.state !== state) current.ready = { ...(await exportCopy(source, allowEmpty)), state };
-      await uploadContractCopy(current.ready.blob, { dealId: current.dealId, sha256: current.ready.sha256 });
+      await sendCopy(current.ready.blob, current.dealId, current.ready.sha256);
       done = true;
     } catch (error) {
-      if (error instanceof PhotoPrepareError) failText = prepareErrorText(error.code);
-      else if (error instanceof MaskError) failText = error.code === "NO_BOXES" ? "먼저 주민등록번호를 검게 칠하세요." : prepareErrorText("ENCODE_FAILED");
+      if (error instanceof PhotoPrepareError) {
+        failText = prepareErrorText(error.code);
+        prepareFailed = true;
+      } else if (error instanceof MaskError) failText = error.code === "NO_BOXES" ? "먼저 주민등록번호를 검게 칠하세요." : prepareErrorText("ENCODE_FAILED");
       else {
         const code = codeOf(error);
+        lastCode = code;
         current.failed = true;
         current.retryable = isCopyRetryable(code);
         failText = `올리지 못했습니다. ${copyFailText(code, customerErrorText)} ${COPY_KEEP_TEXT}`;
@@ -399,21 +499,37 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
     if (job !== current) return;
     uploading = false;
     source.setLocked(false);
+    // 여러 장 차례에서 서버가 받지 않은 사본은 거래 칸 '못 올린 사본'으로 옮기고 다음 장으로 넘어간다(한 장만 골랐으면 지금까지처럼 창에 남김).
+    if (!done && current.failed && current.ready && run.total > 1) {
+      failedCopies.push({ dealId: current.dealId, blob: current.ready.blob, sha256: current.ready.sha256, code: lastCode, retryable: current.retryable, asking: false });
+      run.failed += 1;
+      blocks.get(current.dealId)?.refresh();
+      nextSheet(copyNextText(run.index, "failed"), "error");
+      return;
+    }
+    // 사본을 만들지 못한 장(10MB 넘음 등)은 뒤에 남은 장이 있으면 건너뛴다.
+    if (!done && prepareFailed && run.queue.length > 0) {
+      run.skipped += 1;
+      nextSheet(copyNextText(run.index, "skipped", failText), "error");
+      return;
+    }
     if (!done) {
       setStatus(status, failText, "error");
       renderDialog();
       (allowEmpty ? askTitle : title).focus();
       return;
     }
-    const dealId = current.dealId;
-    closeDialog(false);
-    let stale = false;
-    await options.reload().catch(() => {
-      stale = true;
-    });
-    const block = blocks.get(dealId);
-    block?.say(stale ? COPY_UPLOADED_STALE_TEXT : COPY_UPLOADED_TEXT, stale ? "error" : "success");
-    block?.focusStatus();
+    run.uploaded += 1;
+    nextSheet(copyNextText(run.index, "done"), "success");
+  }
+  // 이 장이 끝났다: 남은 장이 있으면 같은 창에 다음 장을 띄우고, 없으면 창을 닫고 거래 칸에 알린다.
+  function nextSheet(carry: string, carryState: "success" | "error") {
+    if ((batch?.queue.length ?? 0) > 0) {
+      clearSheet();
+      void startSheet(carry, carryState);
+      return;
+    }
+    void finishBatch(closeDialog(false), true);
   }
   go.addEventListener("click", () => void upload());
   askGo.addEventListener("click", () => void upload());
@@ -518,7 +634,14 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
     blockStatus.setAttribute("role", "status");
     blockStatus.setAttribute("aria-live", "polite");
     blockStatus.tabIndex = -1;
-    panel.append(head, list, note, off, full, actions, blockStatus);
+    // 여러 장 차례에서 못 올린 사본(화면 메모리에만). 줄마다 '다시 올리기'(같은 바이트)·'버리기'(한 번 더 물음).
+    const failBox = element("section", "cu-panel cu-panel--danger kc-failed");
+    failBox.dataset.kcFailed = dealId;
+    failBox.setAttribute("aria-label", "못 올린 계약서 사본");
+    const failHead = element("p", "cu-panel__title");
+    const failList = element("ul");
+    failBox.append(failHead, failList, element("p", "cu-soft", COPY_FAILED_KEEP_TEXT));
+    panel.append(head, list, failBox, note, off, full, actions, blockStatus);
     if (options.addon) panel.append(options.addon.slot(dealId));
     box.append(toggle, panel);
 
@@ -526,6 +649,85 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
     let open = false;
     let deleting: string | null = null;
     const deleteButton = (id: string) => list.querySelector<HTMLButtonElement>(`[data-kc-delete="${CSS.escape(id)}"]`);
+
+    async function retryFailed(item: FailedCopy, button: HTMLButtonElement) {
+      if (busy || step !== "closed" || !item.retryable || !options.enabled()) return;
+      busy = true;
+      button.disabled = true;
+      button.textContent = "올리는 중…";
+      setStatus(blockStatus, "올리고 있습니다…", "saving");
+      let stale = false;
+      try {
+        await sendCopy(item.blob, item.dealId, item.sha256);
+        failedCopies.splice(failedCopies.indexOf(item), 1);
+        busy = false;
+        await options.reload().catch(() => {
+          stale = true;
+        });
+        render();
+        setStatus(blockStatus, copyBatchDoneText({ uploaded: 1, failed: 0, skipped: 0, over: 0, stale }), stale ? "error" : "success");
+      } catch (error) {
+        const code = codeOf(error);
+        item.code = code;
+        item.retryable = isCopyRetryable(code);
+        busy = false;
+        render();
+        setStatus(blockStatus, `올리지 못했습니다. ${copyFailText(code, customerErrorText)}`, "error");
+      }
+      blockStatus.focus();
+    }
+    function renderFailed(enabled: boolean) {
+      const mine = failedCopies.filter((item) => item.dealId === dealId);
+      failBox.hidden = mine.length === 0;
+      failHead.textContent = copyFailedHeadText(mine.length);
+      failList.replaceChildren(...mine.map((item, index) => {
+        const row = element("li");
+        const label = copyFailedRowText(index + 1);
+        row.append(element("span", "", label));
+        const act = element("span", "kc-row__act");
+        if (item.asking) {
+          const yes = element("button", "work-primary-button cu-delete-go", "버리기");
+          yes.type = "button";
+          yes.setAttribute("aria-label", `${label} 버리기`);
+          const no = element("button", "work-secondary-button", "그만두기");
+          no.type = "button";
+          yes.addEventListener("click", () => {
+            failedCopies.splice(failedCopies.indexOf(item), 1);
+            render();
+            setStatus(blockStatus, `${label}을 버렸습니다.`, "idle");
+            blockStatus.focus();
+          });
+          no.addEventListener("click", () => {
+            item.asking = false;
+            render();
+            failList.querySelector<HTMLButtonElement>(`[data-kc-failed-drop="${index}"]`)?.focus();
+          });
+          act.append(yes, no);
+          row.append(act, element("p", "cu-soft", COPY_FAILED_DROP_TEXT));
+          return row;
+        }
+        if (enabled && item.retryable) {
+          const again = element("button", "work-secondary-button", COPY_RETRY_LABEL);
+          again.type = "button";
+          again.setAttribute("aria-label", `${label} 다시 올리기`);
+          again.addEventListener("click", () => void retryFailed(item, again));
+          act.append(again);
+        }
+        const dropIt = element("button", "work-secondary-button cu-danger", "버리기");
+        dropIt.type = "button";
+        dropIt.setAttribute("aria-label", `${label} 버리기`);
+        dropIt.dataset.kcFailedDrop = String(index);
+        dropIt.addEventListener("click", () => {
+          if (busy) return;
+          item.asking = true;
+          render();
+          failList.querySelector<HTMLButtonElement>(".cu-delete-go")?.focus();
+        });
+        act.append(dropIt);
+        row.append(act, element("p", "cu-soft", copyFailText(item.code, customerErrorText)));
+        return row;
+      }));
+    }
 
     function confirmPanel(file: CustomerFile) {
       const section = element("section", "cu-form cu-panel cu-panel--danger kc-del");
@@ -617,6 +819,7 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
         }
         return row;
       }));
+      renderFailed(enabled);
       note.hidden = !enabled;
       off.hidden = enabled;
       off.textContent = enabled ? "" : copyOffText(count);
@@ -635,6 +838,8 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
 
     return {
       root: box,
+      count: () => files.length,
+      refresh: render,
       update(nextFiles) {
         files = nextFiles;
         if (deleting && !files.some((file) => file.id === deleting)) deleting = null;
@@ -664,10 +869,11 @@ export function mountContractCopies(root: HTMLElement, options: CopySectionOptio
       block.update(copyFilesOf(deal) as CustomerFile[]);
       return block.root;
     },
-    // 아직 올리지 못한 사본(찍은 사진)이 화면 메모리에 있는지(떠날 때 묻기)
-    hasPending: () => job !== null,
+    // 아직 올리지 못한 사본(찍은 사진, 차례가 오지 않은 사진, 못 올린 사본)이 화면 메모리에 있는지(떠날 때 묻기)
+    hasPending: () => job !== null || (batch?.queue.length ?? 0) > 0 || failedCopies.length > 0,
     reset() {
       closeDialog(false);
+      failedCopies.length = 0;
       pickFor = null;
       blocks.clear();
     },

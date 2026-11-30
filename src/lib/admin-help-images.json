@@ -3,7 +3,7 @@
   "figures": {
     "contract-copy": {
       "route": "/admin/work/customers/detail/",
-      "sources": "5653385cce3504b8c9650375c851fcee401ff5e423463404d3727ed5a60c11f5",
+      "sources": "3368ae68d4a1ba2cf8357c6c96ade49935205b47dacb45fc5cf09e35afd2dd7d",
       "shots": {
         "contract-phone-1-panel": {
           "width": 712,
@@ -337,7 +337,7 @@
     },
     "contract-ai-box": {
       "route": "/admin/work/customers/detail/",
-      "sources": "887fa0476df36bd42aa09f8ebcbe63ef8d7b38e3913529894f1edc5da73177de",
+      "sources": "62cdf94ffa24cb6521085b9eaaab590be8c3ac78938723fbf960f7d6f823f35c",
       "shots": {
         "aibox-phone-1-start": {
           "width": 712,
@@ -423,7 +423,7 @@
       "files": {
         "src/lib/work-ai-section.ts": "61f2f691aba1d09ca2672f069d503f46f0e170ae8d11d1c8ec3ba1ee9165f06c",
         "src/lib/work/contract-ai-view.mjs": "3c78fa23c782c42f3b124b79699b05123cd6340fff75a1c3e6b6d6f4dd6650f1",
-        "src/pages/admin/work/customers/detail.astro": "8fb2093c742451adff57d37d468cec9c7e7e12f9ac4fd08481f9238fb5c81a9f"
+        "src/pages/admin/work/customers/detail.astro": "12efc8f5a5fb219561d78d6dc60a3200542d043d52b521c51a47602a2a9c0e0a"
       }
     },
     "contract-ai-review": {
