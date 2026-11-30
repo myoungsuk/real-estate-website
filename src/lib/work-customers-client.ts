@@ -82,6 +82,16 @@ export interface Note {
 export interface NoteFolder { id: string; name: string; sortOrder: number; version: number; createdAt: string; updatedAt: string; noteCount?: number }
 export interface NoteFolderList { items: NoteFolder[]; unfiledCount: number; max: number }
 export interface NoteTag { tag: string; count: number }
+// 메모 블록(0011). 모양 검사는 서버(worker/work-input.mjs parseNoteBlocks)와 화면 순수 함수(src/lib/work/note-blocks.mjs)가 한다.
+export type NoteBlock =
+  | { type: "text" | "heading"; text: string }
+  | { type: "check"; items: { text: string; done: boolean }[] }
+  | { type: "table"; header: boolean; rows: string[][] }
+  | { type: "callout"; tone: "note" | "ok" | "bad"; text: string }
+  | { type: "divider" }
+  | { type: "photo"; fileIds: string[]; caption: string };
+export interface NotePhoto { id: string; kind: string; mimeType: string; byteSize: number; caption: string; createdAt: string }
+export interface NoteSheet { note: Note & { blocks: NoteBlock[] | null }; photos: NotePhoto[] }
 
 export interface CustomerFile { id: string; kind: string; mimeType: string; byteSize: number; caption: string; dealId: string | null; createdAt: string }
 // 손님에 붙인 열린 할 일(0010, 날짜 빠른 순·날짜 없는 줄 맨 뒤, 20개까지). 옛 응답에는 없을 수 있다.
@@ -166,8 +176,11 @@ export const deleteCustomer = (id: string, confirmName: string) =>
 export const createDeal = (body: DealCreateInput) =>
   write<{ deal: { id: string; title: string; version: number }; parties: { customerId: string; role: string; displayName: string }[] }>("/deals", "POST", body);
 export const listNotes = (query: URLSearchParams) => read<Page<Note>>("/notes", query);
-export const createNote = (body: { body: string; customerId?: string | null; dealId?: string | null; folderId?: string | null }) => write<{ note: Note }>("/notes", "POST", body);
-export const updateNote = (id: string, body: { version: number; body?: string; title?: string; tags?: string[]; customerId?: string | null }) => write<{ note: Note }>(`/notes/${idPath(id)}`, "PATCH", body);
+// 메모 한 장(블록·이 메모의 사진 목록, 감사 note.view). 메모 한 장 편집 화면만 부른다.
+export const getNote = (id: string) => read<NoteSheet>(`/notes/${idPath(id)}`);
+// blocks가 있으면 body는 서버가 블록에서 만든다(보내지 않음).
+export const createNote = (body: { body?: string; blocks?: NoteBlock[]; title?: string; tags?: string[]; customerId?: string | null; dealId?: string | null; folderId?: string | null }) => write<{ note: Note }>("/notes", "POST", body);
+export const updateNote = (id: string, body: { version: number; body?: string; blocks?: NoteBlock[]; title?: string; tags?: string[]; folderId?: string | null; customerId?: string | null }) => write<{ note: Note }>(`/notes/${idPath(id)}`, "PATCH", body);
 export const deleteNote = (id: string) => write<{ deleted: boolean; trash?: TrashRef }>(`/notes/${idPath(id)}`, "DELETE", {});
 // 즐겨찾기·폴더 옮기기: version을 올리지 않는다(다른 기기에서 고치던 글이 막히지 않게, 설계서 6.18절).
 export const updateNoteFlags = (id: string, body: { starred?: boolean; folderId?: string | null }) => write<{ note: Note }>(`/notes/${idPath(id)}/flags`, "PATCH", body);

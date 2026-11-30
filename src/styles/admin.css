@@ -2492,6 +2492,94 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
   .nt-side-folders { display: block; }
   .nt-tags { flex-wrap: wrap; overflow: visible; }
 }
+/* ── 메모 한 장 편집 화면(11위 PR 4, 사용자 답 2026-11-30 15:27:11 "이대로 (추천)"). 색은 --ds-*·--ad-*만 쓴다. ── */
+.ne-edit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.ne-edit[hidden] { display: none; }
+.ne-title { box-sizing: border-box; width: 100%; min-height: 56px; padding: 10px 12px; border: 1px solid var(--ds-field-edge); border-radius: var(--ad-radius); color: var(--ds-navy); background: var(--ds-paper); font: inherit; font-size: 1.35rem; font-weight: 800; }
+.ne-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 12px 0 14px; }
+.ne-meta > * { min-width: 0; }
+.ne-meta__field { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.ne-meta select { min-height: 44px; max-width: 100%; padding: 0 10px; border: 1px solid var(--ds-field-edge); border-radius: var(--ad-radius); color: var(--ds-ink); background: var(--ds-paper); font: inherit; }
+.ne-tags { width: 12em; max-width: 100%; }
+.ne-tools { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 6px; overflow-x: auto; margin: 0 0 14px; padding: 8px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: var(--ds-paper-2); scrollbar-width: none; }
+.ne-tools__hint { flex: 0 0 auto; padding-right: 4px; color: var(--ds-ink-soft); font-size: 0.875rem; font-weight: 700; }
+.ne-tool { display: inline-flex; flex: 0 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 64px; min-height: 56px; padding: 4px 8px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); color: var(--ds-ink); background: var(--ds-paper); font: inherit; font-size: 0.875rem; font-weight: 750; cursor: pointer; }
+.ne-tool b { color: var(--ds-navy); font-size: 1.15rem; line-height: 1; }
+.ne-blocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.ne-b { position: relative; min-width: 0; padding: 10px 12px; border: 1px solid transparent; border-radius: var(--ad-radius); }
+.ne-b:hover { border-color: var(--ds-edge); }
+.ne-b:focus { outline: none; }
+.ne-b:focus-visible { outline: 2px solid var(--ad-blue); outline-offset: 2px; }
+.ne-b.is-selected { border-color: var(--ad-blue); box-shadow: 0 0 0 1px var(--ad-blue); }
+.ne-b__kind { display: none; position: absolute; top: -11px; left: 10px; padding: 0 6px; border-radius: 4px; color: var(--ds-paper); background: var(--ad-blue); font-size: 0.875rem; font-weight: 800; line-height: 1.4; }
+.ne-b.is-selected .ne-b__kind { display: inline-block; }
+.ne-b__ctl { display: none; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--ds-edge); }
+.ne-b.is-selected .ne-b__ctl { display: flex; }
+.ne-btn { min-height: 44px; padding: 0 12px; }
+.ne-btn--danger { color: var(--ds-stamp); }
+.ne-btn--check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.ne-btn--check input { width: 20px; height: 20px; margin: 0; accent-color: var(--ad-primary); }
+.ne-ed { box-sizing: border-box; display: block; width: 100%; min-height: 44px; padding: 8px; border: 1px solid transparent; border-radius: 6px; color: inherit; background: transparent; font: inherit; font-size: 1rem; resize: none; }
+.ne-ed:hover { border-color: var(--ds-edge); }
+.ne-ed:focus { outline: none; border-color: var(--ad-blue); background: var(--ds-paper); box-shadow: 0 0 0 2px var(--ad-blue); }
+textarea.ne-ed { overflow: hidden; }
+.ne-head { display: flex; align-items: center; gap: 4px; }
+.ne-head__mark { color: var(--ds-navy); font-weight: 900; }
+.ne-ed--head { color: var(--ds-navy); font-size: 1.15rem; font-weight: 800; }
+.ne-check { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.ne-check li { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.ne-check input[type="checkbox"] { flex: 0 0 22px; width: 22px; height: 22px; margin: 11px; accent-color: var(--ad-primary); }
+.ne-check .ne-ed { flex: 1 1 auto; width: auto; min-width: 0; }
+.ne-check li.is-done .ne-ed { color: var(--ds-ink-soft); text-decoration: line-through; }
+.ne-x { flex: 0 0 44px; width: 44px; height: 44px; border: 0; border-radius: 999px; color: var(--ds-ink-soft); background: transparent; font: inherit; font-size: 1.2rem; cursor: pointer; }
+.ne-hint { margin: 4px 0 0; color: var(--ds-ink-soft); font-size: 1rem; }
+.ne-tbl { overflow-x: auto; }
+.ne-table { width: 100%; border-collapse: collapse; font-size: 1rem; }
+.ne-table td { padding: 0; border: 1px solid var(--ds-edge); }
+.ne-table input { box-sizing: border-box; width: 100%; min-width: 88px; min-height: 44px; padding: 6px 8px; border: 0; color: inherit; background: transparent; font: inherit; }
+.ne-table input:focus { outline: 2px solid var(--ad-blue); outline-offset: -2px; background: var(--ds-paper); }
+.ne-table tr.is-head td { background: var(--ds-paper-2); }
+.ne-table tr.is-head input { font-weight: 800; }
+.ne-callout { display: flex; align-items: flex-start; gap: 6px; padding: 10px 12px; border-radius: var(--ad-radius); }
+.ne-callout--note { color: var(--ad-warn-ink); background: var(--ad-warn); }
+.ne-callout--ok { color: var(--ds-navy); background: var(--ad-fill-2); box-shadow: inset 3px 0 0 var(--ad-primary); }
+.ne-callout--bad { color: var(--ds-stamp); background: var(--ad-bad-soft); box-shadow: inset 3px 0 0 var(--ds-stamp); }
+.ne-tone { flex: 0 0 auto; min-height: 44px; padding: 0 6px; border: 1px solid var(--ds-field-edge); border-radius: 6px; color: inherit; background: var(--ds-paper); font: inherit; font-weight: 800; }
+.ne-ed--callout { flex: 1 1 auto; width: auto; min-width: 0; }
+.ne-divider { height: 0; margin: 10px 0; border: 0; border-top: 2px solid var(--ds-edge); }
+.ne-photo { padding: 10px 12px; border: 1.5px dashed var(--ds-field-edge); border-radius: var(--ad-radius); }
+.ne-photo p { margin: 0; }
+.ne-photo__n { color: var(--ds-navy); font-weight: 800; }
+.ne-savebar { position: fixed; inset: auto 0 calc(56px + env(safe-area-inset-bottom)) 0; z-index: 90; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; padding: 8px 14px; border-top: 2px solid var(--ds-navy); background: var(--ds-paper); }
+.ne-savebar__state { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: 700; }
+.ne-savebar .cu-save { flex: 0 0 auto; width: auto; }
+.ne-page { padding-bottom: 84px; }
+.ne-notice { margin: 0 0 12px; padding: 10px 12px; border-left: 3px solid var(--ds-navy); background: var(--ds-paper-2); }
+.ne-notice[data-state="error"] { border-color: var(--ds-stamp); background: var(--ad-bad-soft); }
+.ne-notice__btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ne-info { margin: 0 0 12px; padding: 10px 12px; border-left: 3px solid var(--ds-navy); background: var(--ds-paper-2); }
+.ne-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; }
+.ne-facts dt { color: var(--ds-ink-soft); }
+.ne-facts dd { margin: 0; font-weight: 700; text-align: right; }
+.ne-side__btns { display: grid; gap: 8px; }
+.ne-side__hint { margin-top: 10px; }
+.ne-gone { margin: 16px 0; }
+.nt-new-big { flex: 0 0 auto; text-decoration: none; }
+.cu-actions > a.cu-linkbtn { display: inline-flex; align-items: center; }
+.cu-memo__edit { display: inline-flex; align-items: center; min-height: 44px; margin-block: -10px; }
+@media (max-width: 979px) {
+  .ne-tools__hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (min-width: 980px) {
+  .ne-tools { flex-wrap: wrap; overflow: visible; }
+  .ne-tool { flex-direction: row; gap: 6px; min-height: 44px; font-size: 1rem; }
+  .ne-tool b { font-size: 1rem; }
+  .ne-savebar { position: sticky; inset: auto 0 0; z-index: 5; margin-top: 16px; padding: 10px 0; }
+  .ne-page { padding-bottom: 0; }
+}
+@media (min-width: 1221px) {
+  .ne-edit { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+}
 /* ── 업무 도구 아래 단계 묶음(사용자 선택 2026-11-21 03:09:45 B안): 전체 메뉴 창은 보이는 작은 제목, 위 알약 줄은 세로 줄로 나눔(제목은 화면 읽기 도구용, 2026-11-23 위 알약 메뉴) ── */
 .admin-menu__subhead { margin: 8px 0 2px; padding: 0 10px; color: var(--ds-ink-soft); font-size: 0.875rem; font-weight: 800; }
 .admin-subtabs ul ul { gap: 6px; width: auto; min-width: 0; padding: 0; }

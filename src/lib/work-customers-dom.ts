@@ -2,6 +2,7 @@
 // 이름·전화·메모 글은 textContent로만 넣는다(HTML로 해석하지 않음).
 import type { Customer, CustomerStatus, Note } from "./work-customers-client";
 import { CUSTOMER_STATUS_LABELS, agoText, customerHref, dateText, isCleanupDue, noteTimeText, phoneText } from "./work/customers-view.mjs";
+import { noteEditHref } from "./work/note-blocks.mjs";
 
 const statusLabels = CUSTOMER_STATUS_LABELS as Record<string, string>;
 
@@ -64,9 +65,16 @@ export function searchHit(href: string, head: string, sub: string) {
 }
 
 // 메모 한 개(시각·글). 단추는 화면마다 붙인다.
-export function noteItem(note: Note, today: string, className = "cu-memo") {
+// editFrom: 손님 카드 UUID. 칸(블록)으로 쓴 메모에만 '크게 열기'를 붙이고, 편집 화면은 그 손님 카드로 돌아온다.
+export function noteItem(note: Note, today: string, className = "cu-memo", editFrom: string | null = null) {
   const item = element("li", className);
-  item.append(element("p", "cu-memo__at", noteTimeText(note.createdAt, today)), element("p", "cu-memo__body", note.body));
+  const at = element("p", "cu-memo__at", noteTimeText(note.createdAt, today));
+  if (editFrom && note.hasBlocks === true) {
+    const link = element("a", "admin-text-link cu-memo__edit", "크게 열기");
+    link.href = noteEditHref(note.id, { from: editFrom });
+    at.append(" · ", link);
+  }
+  item.append(at, element("p", "cu-memo__body", note.body));
   return item;
 }
 

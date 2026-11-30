@@ -1,0 +1,18 @@
+---
+// 메모를 손님 카드로 옮기는 칸(손님 찾기 → 고르기 → 옮기기). 메모 창고 목록과 메모 한 장 편집 화면이 같이 쓴다.
+// 움직임은 src/lib/work-note-move.ts의 wireNoteMove 한 곳이다. 이 칸은 <template> 안에 두고 복사해서 쓴다.
+import { CUSTOMER_QUERY_MAX } from "../../lib/work/customers-view.mjs";
+---
+<div class="cu-move" role="group" aria-label="손님에게 옮기기">
+  <label class="work-row__label" data-nt-move-label>어느 손님에게 옮길까요?</label>
+  <div class="rt-find">
+    <input type="search" maxlength={CUSTOMER_QUERY_MAX} placeholder="손님 이름·전화번호" enterkeyhint="search" autocomplete="off" data-nt-move-q />
+    <button class="rt-find__go" type="button" data-nt-move-find>찾기</button>
+  </div>
+  <div class="cu-move__pick" role="radiogroup" aria-label="찾은 손님" data-nt-move-pick></div>
+  <div class="cu-actions">
+    <button class="work-primary-button cu-save" type="button" disabled data-nt-move-go>이 손님에게 옮기기</button>
+    <button class="work-secondary-button" type="button" data-nt-move-cancel>그만두기</button>
+  </div>
+  <p class="admin-form-status" role="status" aria-live="polite" data-nt-move-status></p>
+</div>

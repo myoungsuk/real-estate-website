@@ -1,0 +1,602 @@
+---
+import AdminIcon from "../../../../components/admin/AdminIcon.astro";
+import AdminPageHelp from "../../../../components/admin/AdminPageHelp.astro";
+import NoteMovePanel from "../../../../components/admin/NoteMovePanel.astro";
+import AdminLayout from "../../../../layouts/AdminLayout.astro";
+import { NOTE_BLOCK_NAMES, NOTE_BLOCK_TOOLS } from "../../../../lib/work/note-blocks.mjs";
+import { NOTE_TITLE_MAX } from "../../../../lib/work/notes-view.mjs";
+import { TRASH_MOVE_NOTICE } from "../../../../lib/work/trash-view.mjs";
+
+// 메모 한 장 편집 화면(중개날개 대조표 11위 PR 4, 설계서 6.18절 '편집 화면'). 사용자 답 2026-11-30 15:27:11
+// "둘 다 넣음 (추천)"('메모 지우기'·'손님에게 옮기기') · "고른 블록 바로 아래 (추천)" · 화면 모양 "이대로 (추천)".
+// - 서버 요청은 work-customers-client.ts 한 곳. 업무 세션이 꺼져 있으면 메모를 부르지 않는다. 서버를 부르므로 prerender 목록에 넣지 않는다.
+// - 주소에는 메모 UUID(id)·돌아갈 손님 UUID(from)·새 메모의 폴더 UUID(folder)만 싣는다. 제목·글·태그·폴더 이름은 주소·브라우저 저장소·탭 제목에 넣지 않는다.
+// - 저장은 '메모 저장'으로만 하고(자동 저장 없음), 고친 것이 있으면 떠날 때 묻는다. 저장한 뒤 메모를 다시 읽어(감사 note.view) 서버가 가린 글로 바꿔 보인다.
+// - 글 하나로 쓴 메모는 '글' 블록으로 열고, 저장하면 블록 메모가 된다(되돌리는 길 없음). 사진 블록은 다음 PR(옮기기·빼기만).
+const TOOL_MARKS: Record<string, string> = { text: "가", heading: "■", check: "☑", table: "▦", callout: "!", divider: "—" };
+---
+
+<AdminLayout
+  title="메모 고치기 | 행복한부동산 관리자"
+  description="메모 창고 메모를 글·소제목·체크·표·강조 상자·구분선 블록으로 고치는 관리자 업무 도구입니다."
+>
+  <div class="work-ui work-doc cu-doc cu-doc--wide ne-page" data-ne-page>
+    <p class="cu-back"><a class="admin-text-link" href="/admin/work/notes/" data-ne-back><span aria-hidden="true">←</span> <span data-ne-back-label>메모 창고</span></a></p>
+    <header class="work-doc__header">
+      <span class="work-round-icon work-round-icon--title" data-tone="navy">
+        <AdminIcon name="note" size={22} />
+      </span>
+      <h1>메모 고치기</h1>
+      <span class="admin-stage-badge">블록으로 나눠 쓰기</span>
+    </header>
+    <AdminPageHelp page="/admin/work/notes/edit/" />
+
+    <p class="rt-boot cu-boot" role="status" data-ne-boot>메모를 불러오고 있습니다…</p>
+    <section class="admin-panel rt-state cu-state" aria-labelledby="ne-state-title" data-ne-state hidden>
+      <div class="admin-empty-state">
+        <span aria-hidden="true" data-ne-state-symbol>!</span>
+        <div>
+          <h2 id="ne-state-title" data-ne-state-title></h2>
+          <p data-ne-state-body></p>
+          <button class="work-secondary-button cu-state__go" type="button" data-ne-state-retry hidden>다시 불러오기</button>
+          <a class="admin-text-link" href="/admin/work/notes/" data-ne-state-notes hidden>메모 창고로</a>
+          <a class="admin-text-link" href="/admin/work/" data-ne-state-home hidden>도구 모음으로</a>
+        </div>
+      </div>
+    </section>
+
+    <div data-ne-main hidden>
+      <div class="admin-form-status ne-notice" role="status" aria-live="polite" tabindex="-1" data-ne-notice hidden></div>
+      <p class="ne-info" data-ne-converted hidden><strong>글 하나로 쓴 메모입니다.</strong> 지금 글을 '글' 블록으로 열었습니다. 저장하면 블록 메모가 되고, 그 뒤 목록의 '고치기'에서는 제목·태그만 고칩니다.</p>
+
+      <div class="ne-edit" data-ne-editor>
+        <div class="ne-edit__main">
+          <label class="sr-only" for="ne-title">메모 제목</label>
+          <input id="ne-title" class="ne-title" type="text" maxlength={NOTE_TITLE_MAX} placeholder="제목(없어도 됨)" autocomplete="off" data-ne-title />
+          <div class="ne-meta">
+            <label class="ne-meta__field">폴더
+              <select data-ne-folder><option value="">미분류</option></select>
+            </label>
+            <button class="nt-chip ne-star" type="button" aria-pressed="false" data-ne-star>★ 즐겨찾기</button>
+            <label class="ne-meta__field" for="ne-tags">태그</label>
+            <input id="ne-tags" class="nt-input ne-tags" type="text" autocomplete="off" placeholder="#매매 #84㎡" aria-describedby="ne-tags-help" data-ne-tags />
+            <small id="ne-tags-help" class="nt-hint">띄어쓰기로 나눠 5개까지</small>
+          </div>
+
+          <div class="ne-tools" role="group" aria-label="블록 넣기" data-ne-tools>
+            <span class="ne-tools__hint">고른 블록 아래에 넣기</span>
+            {NOTE_BLOCK_TOOLS.map((type) => (
+              <button class="ne-tool" type="button" data-ne-tool={type}><b aria-hidden="true">{TOOL_MARKS[type]}</b>{NOTE_BLOCK_NAMES[type as keyof typeof NOTE_BLOCK_NAMES]}</button>
+            ))}
+          </div>
+
+          <div class="ne-blocks" data-ne-blocks></div>
+
+          <div class="ne-savebar" role="region" aria-label="저장">
+            <p class="admin-form-status ne-savebar__state" role="status" aria-live="polite" data-ne-save-status></p>
+            <button class="work-primary-button cu-save" type="button" data-ne-save>메모 저장</button>
+          </div>
+        </div>
+
+        <aside class="ne-side" aria-label="이 메모">
+          <section class="cu-block" aria-labelledby="ne-facts-title">
+            <h2 id="ne-facts-title" class="cu-block__title">이 메모</h2>
+            <dl class="ne-facts">
+              <dt>글 길이</dt><dd data-ne-length></dd>
+              <dt>블록</dt><dd data-ne-count></dd>
+              <dt>고친 때</dt><dd data-ne-updated></dd>
+            </dl>
+          </section>
+          <section class="cu-block" aria-labelledby="ne-do-title">
+            <h2 id="ne-do-title" class="cu-block__title">이 메모로</h2>
+            <div class="ne-side__btns">
+              <button class="work-secondary-button" type="button" data-ne-copy>글로 복사(문자·카톡에 붙이기)</button>
+              <button class="work-secondary-button" type="button" data-ne-move-open hidden>손님에게 옮기기</button>
+              <button class="work-secondary-button cu-danger" type="button" data-ne-delete-open hidden>메모 지우기</button>
+            </div>
+            <div data-ne-move-slot></div>
+            <div class="cu-move cu-panel--danger" role="group" aria-label="메모 지우기" data-ne-delete hidden>
+              <p>이 메모를 지울까요? {TRASH_MOVE_NOTICE}</p>
+              <p class="nt-hint" data-ne-delete-dirty hidden>저장하지 않은 고친 글은 함께 버려집니다.</p>
+              <div class="cu-actions">
+                <button class="work-primary-button cu-save cu-delete-go" type="button" data-ne-delete-go>지우기</button>
+                <button class="work-secondary-button" type="button" data-ne-delete-cancel>그만두기</button>
+              </div>
+              <p class="admin-form-status" role="status" aria-live="polite" data-ne-delete-status></p>
+            </div>
+            <p class="nt-hint ne-side__hint">복사하는 글은 저장 전이라도 지금 화면 그대로입니다. ☑·☐·■ 같은 표시가 붙습니다.</p>
+            <p class="admin-form-status" role="status" aria-live="polite" data-ne-side-status></p>
+          </section>
+        </aside>
+      </div>
+
+      <p class="ne-gone" data-ne-gone hidden><a class="admin-text-link" href="/admin/work/notes/" data-ne-gone-back><span aria-hidden="true">←</span> 메모 창고로 돌아가기</a></p>
+    </div>
+
+    <template data-ne-move-template>
+      <NoteMovePanel />
+    </template>
+  </div>
+
+  <script>
+    import {
+      WorkApiError,
+      createNote,
+      deleteNote,
+      getCustomerSession,
+      getNote,
+      listNoteFolders,
+      updateNote,
+      updateNoteFlags,
+      type Note,
+      type NoteBlock,
+      type NoteFolder,
+      type NoteSheet,
+    } from "../../../../lib/work-customers-client";
+    import { element, setStatus } from "../../../../lib/work-customers-dom";
+    import { createNoteEditor } from "../../../../lib/work-note-editor";
+    import { wireNoteMove } from "../../../../lib/work-note-move";
+    import { showMovedToTrash } from "../../../../lib/work-trash-dom";
+    import { todayInKorea } from "../../../../lib/work/legal-dates.mjs";
+    import { customerErrorText, customerHref, customerSaveErrorText, isRetryable, noteTimeText } from "../../../../lib/work/customers-view.mjs";
+    import {
+      checkNoteBlocks,
+      editorBlocksFrom,
+      newNoteBlock,
+      noteBackTarget,
+      noteBlocksProblemText,
+      noteCopyText,
+      noteEditErrorText,
+      noteEditHref,
+      noteEditParams,
+      noteSizeText,
+    } from "../../../../lib/work/note-blocks.mjs";
+    import { checkNoteTitle, noteFlagsOf, parseTagInput, tagInputText } from "../../../../lib/work/notes-view.mjs";
+
+    const root = document.querySelector<HTMLElement>("[data-ne-page]");
+    if (root) {
+      const pick = <T extends HTMLElement>(selector: string, from: ParentNode = root) => {
+        const found = from.querySelector<T>(selector);
+        if (!found) throw new Error(`메모 고치기 화면 칸이 없습니다: ${selector}`);
+        return found;
+      };
+      const boot = pick("[data-ne-boot]");
+      const statePanel = pick("[data-ne-state]");
+      const main = pick("[data-ne-main]");
+      const notice = pick("[data-ne-notice]");
+      const converted = pick("[data-ne-converted]");
+      const editorBox = pick("[data-ne-editor]");
+      const gone = pick("[data-ne-gone]");
+      const back = pick<HTMLAnchorElement>("[data-ne-back]");
+      const backLabel = pick("[data-ne-back-label]");
+      const title = pick<HTMLInputElement>("[data-ne-title]");
+      const folderSelect = pick<HTMLSelectElement>("[data-ne-folder]");
+      const star = pick<HTMLButtonElement>("[data-ne-star]");
+      const tags = pick<HTMLInputElement>("[data-ne-tags]");
+      const saveButton = pick<HTMLButtonElement>("[data-ne-save]");
+      const saveStatus = pick("[data-ne-save-status]");
+      const sideStatus = pick("[data-ne-side-status]");
+      const moveOpen = pick<HTMLButtonElement>("[data-ne-move-open]");
+      const moveSlot = pick("[data-ne-move-slot]");
+      const moveTemplate = pick<HTMLTemplateElement>("[data-ne-move-template]");
+      const deleteOpen = pick<HTMLButtonElement>("[data-ne-delete-open]");
+      const deletePanel = pick("[data-ne-delete]");
+      const deleteGo = pick<HTMLButtonElement>("[data-ne-delete-go]");
+      const deleteStatus = pick("[data-ne-delete-status]");
+
+      type Sheet = NoteSheet["note"];
+      let note: Sheet | null = null;
+      let params = noteEditParams(location.search);
+      let folders: NoteFolder[] | null = null;
+      let saved = "";
+      let starred = false;
+      let busy = false;
+      let removedNote = false;
+      let moveSeq = 0;
+      let today = todayInKorea();
+      const errorCode = (error: unknown) => (error instanceof WorkApiError ? error.code : null);
+
+      const editor = createNoteEditor(pick("[data-ne-blocks]"), {
+        onChange: () => refresh(),
+        onRemoved: (name, undo) => {
+          setStatus(saveStatus, `${name} 블록을 뺐습니다. `, "success");
+          const again = element("button", "admin-text-link cu-linkbtn", "되돌리기");
+          again.type = "button";
+          again.addEventListener("click", () => {
+            undo();
+            setStatus(saveStatus, `${name} 블록을 되돌렸습니다.`, "success");
+          });
+          saveStatus.append(again);
+        },
+        onLimit: (text) => setStatus(saveStatus, text, "error"),
+      });
+
+      const snapshot = () => JSON.stringify([title.value, folderSelect.value, tags.value, editor.blocks()]);
+      const dirty = () => !removedNote && main.hidden === false && snapshot() !== saved;
+
+      // 글·구조가 바뀔 때마다: '이 메모' 칸과 저장 줄의 '고친 내용이 있습니다'.
+      function refresh() {
+        const size = noteSizeText(editor.blocks());
+        pick("[data-ne-length]").textContent = size.lengthText;
+        pick("[data-ne-count]").textContent = size.countText;
+        pick("[data-ne-updated]").textContent = note ? noteTimeText(note.updatedAt, today) : "아직 저장하지 않음";
+        // '되돌리기' 단추가 붙은 알림은 남겨 둔다(한 번 되돌릴 수 있게).
+        if (dirty()) {
+          if (!saveStatus.querySelector("button")) setStatus(saveStatus, "고친 내용이 있습니다", "idle");
+        } else if (saveStatus.dataset.state === "idle") {
+          setStatus(saveStatus, "", "idle");
+        }
+      }
+
+      function showState(heading: string, body: string, { symbol = "!", retry = false, notes = false, home = false } = {}) {
+        boot.hidden = true;
+        main.hidden = true;
+        pick("[data-ne-state-symbol]").textContent = symbol;
+        pick("[data-ne-state-title]").textContent = heading;
+        pick("[data-ne-state-body]").textContent = body;
+        pick("[data-ne-state-retry]").hidden = !retry;
+        pick("[data-ne-state-notes]").hidden = !notes;
+        pick("[data-ne-state-home]").hidden = !home;
+        statePanel.hidden = false;
+      }
+
+      function showNotice(text: string, state: "success" | "error", ...extra: HTMLElement[]) {
+        setStatus(notice, text, state);
+        notice.append(...extra);
+        notice.hidden = false;
+      }
+      function clearNotice() {
+        setStatus(notice, "", "idle");
+        notice.hidden = true;
+      }
+
+      function setBack(customerId: string | null) {
+        const target = noteBackTarget({ from: params.from, customerId });
+        back.href = target.href;
+        backLabel.textContent = target.label;
+        pick<HTMLAnchorElement>("[data-ne-gone-back]").href = target.href;
+        pick<HTMLAnchorElement>("[data-ne-gone-back]").lastChild!.textContent = ` ${target.label}로 돌아가기`;
+      }
+
+      function fillFolders(current: string | null) {
+        const options = [element("option", "", "미분류")];
+        options[0].value = "";
+        for (const folder of [...(folders ?? [])].sort((a, b) => a.sortOrder - b.sortOrder)) {
+          const option = element("option", "", folder.name);
+          option.value = folder.id;
+          options.push(option);
+        }
+        folderSelect.replaceChildren(...options);
+        // 폴더 목록을 읽지 못하면 폴더 칸은 바꾸지 못하게 둔다(저장 때 폴더를 보내지 않음).
+        folderSelect.disabled = folders === null;
+        if (folders === null && current) {
+          const keep = element("option", "", "지금 폴더(목록을 읽지 못함)");
+          keep.value = current;
+          folderSelect.append(keep);
+        }
+        folderSelect.value = current && [...folderSelect.options].some((option) => option.value === current) ? current : "";
+      }
+
+      function setStar(on: boolean) {
+        starred = on;
+        star.setAttribute("aria-pressed", String(on));
+        star.textContent = on ? "★ 즐겨찾기" : "☆ 즐겨찾기";
+      }
+
+      function closeSidePanels() {
+        moveSlot.replaceChildren();
+        deletePanel.hidden = true;
+        setStatus(deleteStatus, "", "idle");
+      }
+
+      // 메모 한 장을 화면에 연다(처음·저장 뒤·다시 불러오기·되살린 뒤).
+      function open(sheet: NoteSheet | null) {
+        note = sheet ? sheet.note : null;
+        const flags = noteFlagsOf(note);
+        title.value = flags.title;
+        tags.value = tagInputText(flags.tags);
+        fillFolders(note ? flags.folderId : params.folder);
+        setStar(flags.starred);
+        const opened = sheet ? editorBlocksFrom(sheet.note, sheet.photos) : { blocks: [newNoteBlock("text")], converted: false };
+        editor.load(opened.blocks as never);
+        converted.hidden = !(sheet && opened.converted);
+        setBack(note?.customerId ?? null);
+        const inbox = Boolean(note) && !note!.customerId && !note!.dealId;
+        moveOpen.hidden = !inbox;
+        deleteOpen.hidden = !note;
+        closeSidePanels();
+        removedNote = false;
+        editorBox.hidden = false;
+        gone.hidden = true;
+        saved = snapshot();
+        refresh();
+      }
+
+      async function loadNote(id: string) {
+        const [sheet, folderList] = await Promise.all([getNote(id), listNoteFolders().catch(() => null)]);
+        folders = folderList ? folderList.items : null;
+        return sheet;
+      }
+
+      // ── 저장: 빈 블록은 빼고, 새 메모는 POST 뒤 주소를 ?id=로 바꾼다. 저장한 뒤 다시 읽는다. ──
+      async function save() {
+        if (busy) return;
+        const titleChecked = checkNoteTitle(title.value);
+        if (!titleChecked.ok) {
+          setStatus(saveStatus, titleChecked.error, "error");
+          title.focus();
+          return;
+        }
+        const tagChecked = parseTagInput(tags.value);
+        if (!tagChecked.ok) {
+          setStatus(saveStatus, tagChecked.error, "error");
+          tags.focus();
+          return;
+        }
+        const checked = checkNoteBlocks(editor.blocks());
+        if (!checked.ok) {
+          setStatus(saveStatus, noteBlocksProblemText(checked.code, checked.body.length), "error");
+          return;
+        }
+        const blocks = checked.blocks as NoteBlock[];
+        const folderId = folderSelect.disabled ? undefined : folderSelect.value || null;
+        busy = true;
+        saveButton.disabled = true;
+        clearNotice();
+        setStatus(saveStatus, "저장하고 있습니다…", "saving");
+        let result: Note;
+        try {
+          if (!note) {
+            const { note: created } = await createNote({ blocks, title: titleChecked.value, tags: tagChecked.value, folderId: folderId ?? null });
+            result = created;
+            history.replaceState(history.state, "", noteEditHref(created.id, { from: params.from }));
+            params = { ...params, id: created.id, folder: null };
+            if (starred) await updateNoteFlags(created.id, { starred: true }).catch(() => undefined);
+          } else {
+            const flags = noteFlagsOf(note);
+            const changes: Parameters<typeof updateNote>[1] = { version: note.version, blocks };
+            if (titleChecked.value !== flags.title) changes.title = titleChecked.value;
+            if (JSON.stringify(tagChecked.value) !== JSON.stringify(flags.tags)) changes.tags = tagChecked.value;
+            if (folderId !== undefined && folderId !== flags.folderId) changes.folderId = folderId;
+            result = (await updateNote(note.id, changes)).note;
+          }
+        } catch (error) {
+          const code = errorCode(error);
+          if (code === "VERSION_CONFLICT") {
+            const copy = element("button", "work-secondary-button ne-btn", "글로 복사");
+            copy.type = "button";
+            copy.addEventListener("click", () => void copyNow(notice));
+            const reload = element("button", "work-secondary-button ne-btn", "다시 불러오기");
+            reload.type = "button";
+            reload.addEventListener("click", () => void reopen());
+            const buttons = element("span", "ne-notice__btns");
+            buttons.append(copy, reload);
+            showNotice(`저장하지 않았습니다. ${noteEditErrorText(code)} `, "error", buttons);
+            setStatus(saveStatus, "저장하지 않았습니다. 위 알림을 보세요.", "error");
+            notice.focus();
+          } else {
+            setStatus(saveStatus, `저장하지 못했습니다. ${noteEditErrorText(code) || customerSaveErrorText(code, error)}`, "error");
+          }
+          busy = false;
+          saveButton.disabled = false;
+          return;
+        }
+        const done = `✓ 저장했습니다.${checked.dropped > 0 ? ` 빈 블록 ${checked.dropped}개는 빼고 저장했습니다.` : ""}`;
+        try {
+          open(await loadNote(result.id));
+          setStatus(saveStatus, done, "success");
+        } catch {
+          // 저장은 됐지만 다시 읽지 못함: 받은 version으로 이어 고칠 수 있게 두고 알린다.
+          note = { ...result, blocks };
+          setBack(note.customerId);
+          deleteOpen.hidden = false;
+          moveOpen.hidden = Boolean(note.customerId || note.dealId);
+          saved = snapshot();
+          refresh();
+          setStatus(saveStatus, `${done} 화면을 다시 읽지 못했으니 새로 고침해 주세요.`, "success");
+        } finally {
+          busy = false;
+          saveButton.disabled = false;
+        }
+      }
+      saveButton.addEventListener("click", () => void save());
+
+      async function copyNow(target: HTMLElement) {
+        const text = noteCopyText(title.value, editor.blocks());
+        if (!text) {
+          setStatus(sideStatus, "복사할 글이 없습니다.", "error");
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(text);
+          setStatus(target === notice ? sideStatus : target, "✓ 글을 복사했습니다. 문자·카카오톡에 붙여 넣으세요.", "success");
+        } catch {
+          setStatus(target === notice ? sideStatus : target, "자동 복사가 막혔습니다. 블록 글을 직접 골라 복사해 주세요.", "error");
+        }
+      }
+      pick("[data-ne-copy]").addEventListener("click", () => void copyNow(sideStatus));
+
+      // 다시 불러오기(409 뒤): 지금 고친 글은 버리고 서버 글로 연다.
+      async function reopen() {
+        if (busy || !note) return;
+        busy = true;
+        try {
+          open(await loadNote(note.id));
+          clearNotice();
+          setStatus(saveStatus, "메모를 다시 불러왔습니다.", "success");
+        } catch (error) {
+          const code = errorCode(error);
+          showNotice(`다시 불러오지 못했습니다. ${noteEditErrorText(code) || customerErrorText(code)}`, "error");
+        } finally {
+          busy = false;
+        }
+      }
+
+      for (const tool of root.querySelectorAll<HTMLButtonElement>("[data-ne-tool]")) {
+        tool.addEventListener("click", () => editor.insert(tool.dataset.neTool ?? "text"));
+      }
+      for (const field of [title, tags]) field.addEventListener("input", () => refresh());
+      folderSelect.addEventListener("change", () => refresh());
+
+      // 즐겨찾기: 저장한 메모는 바로 바꾼다(version을 올리지 않는 PATCH flags). 새 메모는 처음 저장할 때 함께 켠다.
+      star.addEventListener("click", async () => {
+        if (!note) {
+          setStar(!starred);
+          return;
+        }
+        if (busy) return;
+        busy = true;
+        star.disabled = true;
+        try {
+          const { note: flagged } = await updateNoteFlags(note.id, { starred: !starred });
+          note = { ...note, starred: flagged.starred };
+          setStar(flagged.starred === true);
+          setStatus(sideStatus, flagged.starred ? "✓ 즐겨찾기에 넣었습니다." : "✓ 즐겨찾기에서 뺐습니다.", "success");
+        } catch (error) {
+          setStatus(sideStatus, `즐겨찾기를 바꾸지 못했습니다. ${noteEditErrorText(errorCode(error)) || customerSaveErrorText(errorCode(error), error)}`, "error");
+        } finally {
+          busy = false;
+          star.disabled = false;
+        }
+      });
+
+      // ── 손님에게 옮기기(목록 화면과 같은 칸, work-note-move.ts). 고친 글이 있으면 먼저 저장하게 한다. ──
+      moveOpen.addEventListener("click", () => {
+        if (!note) return;
+        if (dirty()) {
+          setStatus(sideStatus, "고친 글이 있습니다. 먼저 '메모 저장'을 누른 뒤 옮겨 주세요.", "error");
+          return;
+        }
+        closeSidePanels();
+        setStatus(sideStatus, "", "idle");
+        const panel = moveTemplate.content.firstElementChild!.cloneNode(true) as HTMLElement;
+        moveSlot.append(panel);
+        pick<HTMLButtonElement>("[data-nt-move-cancel]", panel).addEventListener("click", () => {
+          panel.remove();
+          moveOpen.focus();
+        });
+        const current = note;
+        wireNoteMove(panel, {
+          seq: ++moveSeq,
+          isBusy: () => busy,
+          setBusy: (next) => {
+            busy = next;
+          },
+          move: (customerId) => updateNote(current.id, { version: current.version, customerId }),
+          onMoved: (customer) => {
+            panel.remove();
+            const link = element("a", "admin-text-link", "손님 카드 보기");
+            link.href = customerHref(customer.id);
+            void loadNote(current.id).then(open).catch(() => {
+              note = { ...current, customerId: customer.id };
+              setBack(customer.id);
+              moveOpen.hidden = true;
+            }).finally(() => {
+              setStatus(sideStatus, `✓ 메모를 '${customer.displayName}' 손님 카드로 옮겼습니다. `, "success");
+              sideStatus.append(link);
+              link.focus();
+            });
+          },
+          onStale: (code) => {
+            if (code !== "VERSION_CONFLICT" && code !== "NOT_FOUND") return false;
+            panel.remove();
+            showNotice(`옮기지 않았습니다. ${noteEditErrorText(code)}`, "error");
+            notice.focus();
+            return true;
+          },
+        });
+      });
+
+      // ── 메모 지우기: 휴지통으로(7일). 지운 뒤 이 화면에 '되살리기'·'휴지통 보기' 알림을 둔다. ──
+      deleteOpen.addEventListener("click", () => {
+        if (!note) return;
+        closeSidePanels();
+        pick("[data-ne-delete-dirty]").hidden = !dirty();
+        deletePanel.hidden = false;
+        deleteGo.disabled = false;
+        deleteGo.focus();
+      });
+      pick("[data-ne-delete-cancel]").addEventListener("click", () => {
+        deletePanel.hidden = true;
+        deleteOpen.focus();
+      });
+      deleteGo.addEventListener("click", async () => {
+        if (busy || !note) return;
+        const id = note.id;
+        busy = true;
+        deleteGo.disabled = true;
+        setStatus(deleteStatus, "지우고 있습니다…", "saving");
+        try {
+          const result = await deleteNote(id);
+          removedNote = true;
+          editorBox.hidden = true;
+          converted.hidden = true;
+          gone.hidden = false;
+          closeSidePanels();
+          showMovedToTrash(notice, "메모", result.trash, {
+            reload: async () => {
+              open(await loadNote(id));
+            },
+            begin: () => (busy ? false : (busy = true)),
+            end: () => {
+              busy = false;
+            },
+          });
+          notice.focus();
+        } catch (error) {
+          const code = errorCode(error);
+          setStatus(deleteStatus, `지우지 못했습니다. ${noteEditErrorText(code) || customerSaveErrorText(code, error)}`, "error");
+          deleteGo.disabled = false;
+        } finally {
+          busy = false;
+        }
+      });
+
+      // 저장하지 않은 고친 글이 있으면 떠나기 전에 묻는다.
+      window.addEventListener("beforeunload", (event) => {
+        if (!dirty()) return;
+        event.preventDefault();
+      });
+
+      // ── 처음 불러오기: 업무 세션(켜짐) → 메모 한 장·폴더 목록 ──
+      async function start() {
+        statePanel.hidden = true;
+        main.hidden = true;
+        boot.hidden = false;
+        today = todayInKorea();
+        params = noteEditParams(location.search);
+        clearNotice();
+        setStatus(saveStatus, "", "idle");
+        setStatus(sideStatus, "", "idle");
+        if (params.invalidId) {
+          showState("메모 주소가 올바르지 않습니다", "메모 창고에서 메모를 다시 골라 열어 주세요.", { notes: true });
+          return;
+        }
+        try {
+          const session = await getCustomerSession({ refresh: true });
+          if (!session.enabled) {
+            showState("손님 자료 저장이 아직 켜지지 않았습니다", "메모를 서버에 저장하는 기능은 운영자가 켜야 쓸 수 있습니다. 켜기 전에는 아무것도 저장하지 않습니다.", { symbol: "–", home: true });
+            return;
+          }
+          let sheet: NoteSheet | null = null;
+          if (params.id) sheet = await loadNote(params.id);
+          else folders = await listNoteFolders().then((list) => list.items).catch(() => null);
+          boot.hidden = true;
+          main.hidden = false;
+          open(sheet);
+          if (!sheet) title.focus();
+        } catch (error) {
+          const code = errorCode(error);
+          if (code === "WORK_DISABLED") showState("손님 자료 저장이 아직 켜지지 않았습니다", "메모를 서버에 저장하는 기능은 운영자가 켜야 쓸 수 있습니다. 켜기 전에는 아무것도 저장하지 않습니다.", { symbol: "–", home: true });
+          else if (code === "NOT_FOUND") showState("메모를 찾지 못했습니다", noteEditErrorText(code), { notes: true });
+          else showState("메모를 불러오지 못했습니다", customerErrorText(code), { retry: isRetryable(code), notes: true });
+        }
+      }
+      pick("[data-ne-state-retry]").addEventListener("click", () => void start());
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) void start();
+      });
+      void start();
+    }
+  </script>
+</AdminLayout>

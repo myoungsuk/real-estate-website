@@ -1,6 +1,7 @@
 ---
 import AdminIcon from "../../../components/admin/AdminIcon.astro";
 import AdminPageHelp from "../../../components/admin/AdminPageHelp.astro";
+import NoteMovePanel from "../../../components/admin/NoteMovePanel.astro";
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import { CUSTOMER_QUERY_MAX, NOTE_BODY_MAX } from "../../../lib/work/customers-view.mjs";
 import { NOTE_FOLDER_NAME_MAX, NOTE_TITLE_MAX } from "../../../lib/work/notes-view.mjs";
@@ -85,6 +86,7 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
             <div class="rt-strip cu-strip">
               <div class="rt-strip__text"><h2 id="nt-count"><span data-nt-view-name>모든 메모</span> <small class="nt-count" data-nt-count>메모</small></h2></div>
               <button class="rt-strip__clear" type="button" data-nt-clear hidden>찾기 지우기</button>
+              <a class="work-secondary-button nt-new-big" href="/admin/work/notes/edit/" data-nt-new-big>+ 새 메모 크게 쓰기</a>
             </div>
             <div class="nt-tools">
               <div class="nt-sort" role="group" aria-label="정렬" data-nt-sort>
@@ -124,19 +126,7 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
 
     <!-- 메모 한 개에 붙이는 '손님에게 옮기기' 칸(복사해서 씀) -->
     <template data-nt-move-template>
-      <div class="cu-move" role="group" aria-label="손님에게 옮기기">
-        <label class="work-row__label" data-nt-move-label>어느 손님에게 옮길까요?</label>
-        <div class="rt-find">
-          <input type="search" maxlength={CUSTOMER_QUERY_MAX} placeholder="손님 이름·전화번호" enterkeyhint="search" autocomplete="off" data-nt-move-q />
-          <button class="rt-find__go" type="button" data-nt-move-find>찾기</button>
-        </div>
-        <div class="cu-move__pick" role="radiogroup" aria-label="찾은 손님" data-nt-move-pick></div>
-        <div class="cu-actions">
-          <button class="work-primary-button cu-save" type="button" disabled data-nt-move-go>이 손님에게 옮기기</button>
-          <button class="work-secondary-button" type="button" data-nt-move-cancel>그만두기</button>
-        </div>
-        <p class="admin-form-status" role="status" aria-live="polite" data-nt-move-status></p>
-      </div>
+      <NoteMovePanel />
     </template>
     <!-- 메모 한 개를 폴더로 옮기는 칸(version을 올리지 않음) -->
     <template data-nt-fmove-template>
@@ -156,7 +146,7 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
         <input class="nt-input" type="text" maxlength={NOTE_TITLE_MAX} autocomplete="off" data-nt-edit-title />
         <label class="work-row__label" data-nt-edit-label>메모 글</label>
         <textarea rows="4" maxlength={NOTE_BODY_MAX} autocomplete="off" data-nt-edit-body></textarea>
-        <p class="nt-hint" data-nt-edit-blocks hidden>이 메모는 칸(블록)으로 나눠 쓴 메모라 글은 다음에 나올 편집 화면에서 고칩니다. 여기서는 제목·태그만 고칩니다.</p>
+        <p class="nt-hint" data-nt-edit-blocks hidden>이 메모는 칸(블록)으로 나눠 쓴 메모라 글은 '크게 열기'에서 고칩니다. 여기서는 제목·태그만 고칩니다.</p>
         <label class="work-row__label" data-nt-edit-tags-label>태그</label>
         <input class="nt-input" type="text" autocomplete="off" placeholder="#매매 #84㎡" data-nt-edit-tags />
         <small class="nt-hint">띄어쓰기로 나눠 5개까지, 한 개에 12자까지 넣습니다.</small>
@@ -210,23 +200,23 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
       deleteNote,
       deleteNoteFolder,
       getCustomerSession,
-      listCustomers,
       listNoteFolders,
       listNoteTags,
       listNotes,
       updateNote,
       updateNoteFlags,
       updateNoteFolder,
-      type Customer,
       type Note,
       type NoteFolder,
       type NoteTag,
     } from "../../../lib/work-customers-client";
-    import { element, setStatus, statusBadge } from "../../../lib/work-customers-dom";
+    import { element, setStatus } from "../../../lib/work-customers-dom";
+    import { wireNoteMove } from "../../../lib/work-note-move";
+    import { noteEditHref } from "../../../lib/work/note-blocks.mjs";
     import { folderButton, noteCard, setStar, tagButton } from "../../../lib/work-notes-dom";
     import { showMovedToTrash } from "../../../lib/work-trash-dom";
     import { todayInKorea } from "../../../lib/work/legal-dates.mjs";
-    import { checkNoteBody, cleanQuery, customerErrorText, customerHref, customerListQuery, customerSaveErrorText, isRetryable } from "../../../lib/work/customers-view.mjs";
+    import { checkNoteBody, cleanQuery, customerErrorText, customerHref, customerSaveErrorText, isRetryable } from "../../../lib/work/customers-view.mjs";
     import {
       NOTE_TAG_PILLS,
       NOTE_VIEW_ALL,
@@ -247,7 +237,6 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
       viewName,
     } from "../../../lib/work/notes-view.mjs";
 
-    const MOVE_PICK_MAX = 5;
     const root = document.querySelector<HTMLElement>("[data-nt-page]");
     if (root) {
       const list = root.querySelector<HTMLOListElement>("[data-nt-list]");
@@ -270,6 +259,7 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
         const viewTitle = pick("[data-nt-view-name]");
         const count = pick("[data-nt-count]");
         const clear = pick<HTMLButtonElement>("[data-nt-clear]");
+        const newBig = pick<HTMLAnchorElement>("[data-nt-new-big]");
         const done = pick("[data-nt-done]");
         const doneLink = pick<HTMLAnchorElement>("[data-nt-done-link]");
         const empty = pick("[data-nt-empty]");
@@ -390,6 +380,8 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
           folderUp.disabled = index <= 0;
           folderDown.disabled = index < 0 || index >= folders.length - 1;
           viewTitle.textContent = viewName(view, folders);
+          // '+ 새 메모 크게 쓰기'는 보고 있는 폴더에 새 메모를 넣는다.
+          newBig.href = noteEditHref(null, { folder: index < 0 ? null : view });
         }
 
         async function loadFolders() {
@@ -636,7 +628,7 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
           });
         }
 
-        // ── 메모 한 개: 카드 + '폴더 옮기기'·'손님에게 옮기기'·'고치기'·'지우기'. 펼친 칸은 한 번에 하나만 ──
+        // ── 메모 한 개: 카드 + '크게 열기'·'폴더 옮기기'·'손님에게 옮기기'·'고치기'·'지우기'. 펼친 칸은 한 번에 하나만 ──
         function closePanels() {
           for (const open of list!.querySelectorAll<HTMLElement>("[data-nt-panel]")) open.remove();
           for (const row of list!.querySelectorAll<HTMLElement>(".cu-memo.is-open")) row.classList.remove("is-open");
@@ -646,12 +638,14 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
           const { row, star } = noteCard(note, today, sort);
           star.addEventListener("click", () => void toggleStar(note, star));
           const actions = element("div", "cu-actions cu-actions--quiet");
+          const bigLink = element("a", "admin-text-link cu-linkbtn", "크게 열기");
+          bigLink.href = noteEditHref(note.id);
           const folderButtonEl = element("button", "admin-text-link cu-linkbtn", "폴더 옮기기");
           const moveButton = element("button", "admin-text-link cu-linkbtn", "손님에게 옮기기");
           const editButton = element("button", "admin-text-link cu-linkbtn", "고치기");
           const deleteButton = element("button", "admin-text-link cu-linkbtn cu-danger", "지우기");
           for (const button of [folderButtonEl, moveButton, editButton, deleteButton]) button.type = "button";
-          actions.append(folderButtonEl, moveButton, editButton, deleteButton);
+          actions.append(bigLink, folderButtonEl, moveButton, editButton, deleteButton);
           row.append(actions);
 
           const open = (template: HTMLTemplateElement, opener: HTMLButtonElement) => {
@@ -771,67 +765,14 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
         }
 
         function openMove(note: Note, panel: HTMLElement) {
-          const seq = ++panelSeq;
-          const input = pick<HTMLInputElement>("[data-nt-move-q]", panel);
-          const label = pick<HTMLLabelElement>("[data-nt-move-label]", panel);
-          const pickBox = pick("[data-nt-move-pick]", panel);
-          const go = pick<HTMLButtonElement>("[data-nt-move-go]", panel);
-          const status = pick("[data-nt-move-status]", panel);
-          input.id = `nt-move-q-${seq}`;
-          label.htmlFor = input.id;
-          let found: Customer[] = [];
-          const chosen = () => pickBox.querySelector<HTMLInputElement>("input:checked")?.value ?? "";
-          async function find() {
-            const text = cleanQuery(input.value);
-            input.value = text;
-            if (!text) {
-              setStatus(status, "손님 이름이나 전화번호(숫자 3자리 이상)를 넣고 '찾기'를 눌러 주세요.", "error");
-              input.focus();
-              return;
-            }
-            setStatus(status, "찾고 있습니다…", "saving");
-            try {
-              const page = await listCustomers(customerListQuery({ q: text }));
-              found = page.items.slice(0, MOVE_PICK_MAX);
-              pickBox.replaceChildren(...found.map((customer) => {
-                const option = element("label", "cu-move__opt");
-                const radio = element("input");
-                radio.type = "radio";
-                radio.name = `nt-move-${seq}`;
-                radio.value = customer.id;
-                radio.autocomplete = "off";
-                const text = element("span");
-                text.append(element("strong", "", customer.displayName), " ", statusBadge(customer.status));
-                if (customer.needs) text.append(" ", element("span", "cu-move__needs", customer.needs));
-                option.append(radio, text);
-                return option;
-              }));
-              go.disabled = true;
-              if (found.length === 0) setStatus(status, "찾는 손님이 없습니다. 손님 목록에서 먼저 손님을 넣어 주세요.", "error");
-              else setStatus(status, page.items.length > MOVE_PICK_MAX ? `먼저 찾은 ${MOVE_PICK_MAX}명입니다. 없으면 이름을 더 넣어 찾아 주세요.` : `${found.length}명을 찾았습니다. 옮길 손님을 고르세요.`, "idle");
-            } catch (error) {
-              setStatus(status, `찾지 못했습니다. ${customerErrorText(errorCode(error))}`, "error");
-            }
-          }
-          pick("[data-nt-move-find]", panel).addEventListener("click", () => void find());
-          input.addEventListener("keydown", (event) => {
-            if (event.key === "Enter" && !event.isComposing) {
-              event.preventDefault();
-              void find();
-            }
-          });
-          pickBox.addEventListener("change", () => {
-            go.disabled = !chosen();
-          });
-          go.addEventListener("click", async () => {
-            const customerId = chosen();
-            const customer = found.find((entry) => entry.id === customerId);
-            if (busy || !customer) return;
-            busy = true;
-            go.disabled = true;
-            setStatus(status, "옮기고 있습니다…", "saving");
-            try {
-              await updateNote(note.id, { version: note.version, customerId });
+          wireNoteMove(panel, {
+            seq: ++panelSeq,
+            isBusy: () => busy,
+            setBusy: (next) => {
+              busy = next;
+            },
+            move: (customerId) => updateNote(note.id, { version: note.version, customerId }),
+            onMoved: (customer) => {
               clearNotice();
               items = items.filter((entry) => entry.id !== note.id);
               bumpFolder(noteFlagsOf(note).folderId, -1);
@@ -842,16 +783,9 @@ import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
               doneLink.href = customerHref(customer.id);
               done.hidden = false;
               doneLink.focus();
-            } catch (error) {
-              const code = errorCode(error);
-              if (staleNote(code, "옮기기")) return;
-              setStatus(status, `옮기지 못했습니다. ${customerSaveErrorText(code, error)}`, "error");
-              go.disabled = false;
-            } finally {
-              busy = false;
-            }
+            },
+            onStale: (code) => staleNote(code, "옮기기"),
           });
-          input.focus();
         }
 
         // 고치기: 바뀐 칸(글·제목·태그)만 version과 함께 보낸다. 칸(블록)으로 쓴 메모는 글을 여기서 고치지 않는다(서버도 막음).
