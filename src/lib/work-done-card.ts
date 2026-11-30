@@ -8,7 +8,9 @@
 // 고친 부품만 overrides로 받는다({ 부품: { x, y, k } }, 겉 네모 왼쪽 위·처음 크기 배율). 사무소 명시사항 띠는 늘 마지막에 그려 어떤 부품도 덮지 못한다.
 import { DONE_CARD_SIZE } from "./work/promo-paper.mjs";
 import { DONE_PARTS, donePartLabel } from "./work/paper-layout.mjs";
+import { partsEdited } from "./work/paper-photo.mjs";
 import { CARD_COLORS, font, hline, loadLogo, rect, text, width, wrap, type Logo, type Pen } from "./work-card-draw";
+import { drawPhotos, photoBoxes, type PaperPartBox, type PaperPhoto, type PaperPlaces } from "./work-paper-compose";
 
 export type DoneNotice = {
   title: string;
@@ -33,9 +35,10 @@ export type DoneOverrides = Partial<Record<DonePartId, DonePlace>>;
 // 부품의 겉 네모(그림 px)와 지금 배율, 가장 작은 글자(그림만 있으면 null).
 export type DonePartBox = { id: DonePartId; label: string; kind: "title" | "body"; x: number; y: number; w: number; h: number; k: number; minPx: number | null };
 // parts·lockTop은 '기본' 모양 결과다(다른 모양은 work-done-shapes.ts DoneShapeResult, 13위 PR 3).
-export type DoneCardResult = { dataUrl: string; overflow: boolean; minBodyPx: number; parts?: DonePartBox[]; lockTop?: number };
+export type DoneCardResult = { dataUrl: string; overflow: boolean; minBodyPx: number; parts?: PaperPartBox[]; lockTop?: number };
 // 편집 종이: 한 번 준비한 뒤 배치만 바꿔 다시 그린다(글꼴·로고·자동 줄임 배율은 준비 때 정함).
-export type DonePaper = { lockTop: number; overflow: boolean; measure: (overrides: DoneOverrides) => DonePartBox[]; draw: (overrides: DoneOverrides) => { parts: DonePartBox[]; minPx: number } };
+// 넣은 사진(13위 PR 4)은 가로줄 뒤·부품 앞에 그리고 겉 네모 목록 앞에 둔다. 사진 열쇠(pic1 …)는 overrides에 함께 있다.
+export type DonePaper = { lockTop: number; overflow: boolean; measure: (overrides: PaperPlaces, photos?: readonly PaperPhoto[]) => PaperPartBox[]; draw: (overrides: PaperPlaces, photos?: readonly PaperPhoto[]) => { parts: PaperPartBox[]; minPx: number } };
 
 const W = DONE_CARD_SIZE.width;
 const H = DONE_CARD_SIZE.height;
@@ -299,9 +302,9 @@ export async function prepareDonePaper(canvas: HTMLCanvasElement, notice: DoneNo
   return {
     lockTop: footTop,
     overflow: first.bottom > footTop - 24,
-    measure: (overrides) => boxes(measurePen, place(overrides)),
-    draw: (overrides) => {
-      const list = place(overrides);
+    measure: (overrides, photos) => [...photoBoxes(photos, overrides), ...boxes(measurePen, place(overrides as DoneOverrides))],
+    draw: (overrides, photos) => {
+      const list = place(overrides as DoneOverrides);
       ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = C.paper;
       ctx.fillRect(0, 0, W, H);
@@ -309,21 +312,22 @@ export async function prepareDonePaper(canvas: HTMLCanvasElement, notice: DoneNo
       // 머리 줄 가로줄은 배경이라 부품보다 먼저 그린다(옮긴 로고·제목이 줄 밑에 깔리지 않게). 처음 배치에서는 줄이 로고·제목과 겹치지 않아
       // 나누기 전(로고 → 제목 → 가로줄) 차례와 같은 PNG가 나온다. 그다음 로고 → 제목 → 도장 → 단지 이름 → 면적 → 안내 글 → 상담 칸 → 잠금 띠.
       hline(pen, first.lineY);
+      drawPhotos(ctx, photos, overrides);
       const drawn = list.map(({ id, kind, fn, at, k }) => {
         const out = fn(pen, at, k);
         return { id, label: donePartLabel(id, priced), kind, x: out.x, y: out.y, w: out.w, h: out.h, k, minPx: out.minPx };
       });
       footer(pen, notice);
-      return { parts: drawn, minPx: pen.minPx };
+      return { parts: [...photoBoxes(photos, overrides), ...drawn], minPx: pen.minPx };
     },
   };
 }
 
 // 그리기: 처음 배치(overrides 없음)는 나누기 전 그림과 같고, 아래 칸 위로 넘치면 overflow로 알린다.
-// 고친 배치는 overflow 대신 parts·lockTop으로 checkPaperLayout()이 마지막 검사를 한다.
-export async function renderDoneCard(canvas: HTMLCanvasElement, notice: DoneNotice, overrides: DoneOverrides = {}): Promise<DoneCardResult> {
+// 고친 배치는 overflow 대신 parts·lockTop으로 checkPaperLayout()이 마지막 검사를 한다. 사진만 넣고 글을 옮기지 않았으면 처음 흐름 넘침도 그대로 본다.
+export async function renderDoneCard(canvas: HTMLCanvasElement, notice: DoneNotice, overrides: PaperPlaces = {}, photos: readonly PaperPhoto[] = []): Promise<DoneCardResult> {
   const paper = await prepareDonePaper(canvas, notice);
-  const { parts, minPx } = paper.draw(overrides);
-  const edited = Object.keys(overrides).length > 0;
+  const { parts, minPx } = paper.draw(overrides, photos);
+  const edited = partsEdited(overrides);
   return { dataUrl: canvas.toDataURL("image/png"), overflow: edited ? false : paper.overflow, minBodyPx: minPx, parts, lockTop: paper.lockTop };
 }

@@ -8,7 +8,7 @@ import { INTRO_CARD_SIZE } from "./work/intro-paper.mjs";
 import { PAPER_EDIT_RULES, paperZone, shapeParts, splitZones } from "./work/paper-layout.mjs";
 import { CARD_COLORS as C, text, type Pen } from "./work-card-draw";
 import { drawCover, drawOfficeFooter, fitPx, loadImage, measureOfficeFooter, paintBackground } from "./work-paper-parts";
-import { circleBox, composePaper, part, textBox, type Composer, type EditPaper, type PaperLayout, type PaperPartBox, type PaperPartDef, type PaperPlaces } from "./work-paper-compose";
+import { circleBox, composePaper, part, textBox, type Composer, type EditPaper, type PaperLayout, type PaperPartBox, type PaperPartDef, type PaperPhoto, type PaperPlaces } from "./work-paper-compose";
 
 export type IntroShape = "white" | "green" | "photo";
 export type IntroView = {
@@ -227,8 +227,9 @@ export async function prepareIntroPaper(canvas: HTMLCanvasElement, shape: IntroS
 }
 
 // overrides: 끌어 옮긴 부품 자리. 비면 처음 배치다. 고친 배치여도 처음 흐름이 넘치면 overflow로 막는다(손대지 않은 글이 겹치지 않게).
-export async function renderIntroCard(canvas: HTMLCanvasElement, shape: IntroShape, view: IntroView, overrides: PaperPlaces = {}): Promise<IntroResult> {
+// photos: 넣은 사진(13위 PR 4). 자리는 overrides의 같은 열쇠(pic1 …)에 있고, 바탕 위·글 아래에 그린다.
+export async function renderIntroCard(canvas: HTMLCanvasElement, shape: IntroShape, view: IntroView, overrides: PaperPlaces = {}, photos: readonly PaperPhoto[] = []): Promise<IntroResult> {
   const paper = await prepareIntroPaper(canvas, shape, view);
-  const { parts, minPx } = paper.draw(overrides);
+  const { parts, minPx } = paper.draw(overrides, photos);
   return { dataUrl: canvas.toDataURL("image/png"), overflow: paper.overflow, minBodyPx: minPx, parts, lockTop: paper.lockTop };
 }

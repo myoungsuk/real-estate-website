@@ -1,11 +1,17 @@
 ---
 // 홍보 종이 편집 칸(대조표 13위 PR 2·3): 그림과 같은 함수로 그린 canvas 위에 부품 손잡이를 얹는다(src/lib/work-paper-editor.ts가 채움).
 // 거래 완료·대표 소개 두 칸이 같이 쓴다. 배치는 화면 메모리에만 두고 서버 요청·저장·주소·브라우저 저장소에 넣지 않는다.
+// 13위 PR 4: 사진 넣기(파일 고르기·PC 붙여넣기, 종이 한 장 3장)·사진 빼기·얼굴·번호판 가리기(손님 카드 '얼굴 가려서 내보내기'와 같은 창 .ph-mask). 사진도 화면 메모리에만 둔다.
+import { PAPER_PHOTO_NOTICE, PAPER_PHOTO_RULES, photoCountText } from "../../lib/work/paper-photo.mjs";
+
 interface Props {
   // 안내 글 앞머리(움직이는 것). 거래 완료는 '글', 대표 소개는 '사진과 글'.
   what?: string;
+  // 한 화면에 편집 칸이 둘이라 창 제목 id를 나눈다.
+  name?: string;
 }
-const { what = "글" } = Astro.props;
+const { what = "글", name = "done" } = Astro.props;
+const maskTitle = `paper-mask-title-${name}`;
 ---
 <div class="paper-edit" data-paper-edit hidden>
   <div class="paper-edit__bar" role="group" aria-label="종이 편집">
@@ -13,6 +19,14 @@ const { what = "글" } = Astro.props;
     <button class="work-secondary-button" type="button" data-edit-act="redo" aria-keyshortcuts="Control+Shift+Z Control+Y" disabled>다시</button>
     <button class="work-secondary-button" type="button" data-edit-act="reset" disabled>처음 배치로</button>
     <p class="paper-edit__hint">종이 위 {what}을 끌어 옮기고 모서리로 크기를 바꿉니다. 맨 아래 사무소 명시사항 칸은 움직이지 않습니다.</p>
+  </div>
+  <div class="paper-edit__bar paper-edit__photos" role="group" aria-label="넣은 사진">
+    <button class="work-secondary-button" type="button" data-edit-photo-add>＋ 사진 넣기</button>
+    <button class="work-secondary-button" type="button" aria-keyshortcuts="Delete" disabled data-edit-photo-remove>사진 빼기</button>
+    <button class="work-secondary-button" type="button" disabled data-edit-photo-mask>얼굴·번호판 가리기</button>
+    <input type="file" accept={PAPER_PHOTO_RULES.accept} multiple autocomplete="off" tabindex="-1" hidden data-edit-photo-input />
+    <p class="paper-edit__hint" data-edit-photo-count>{photoCountText(0)} · PC에서는 사진을 복사한 뒤 종이를 누르고 Ctrl+V로 붙여넣을 수 있습니다.</p>
+    <p class="paper-edit__notice">{PAPER_PHOTO_NOTICE}</p>
   </div>
   <div class="paper-edit__paper" data-edit-paper>
     <canvas role="img" data-edit-canvas></canvas>
@@ -29,4 +43,28 @@ const { what = "글" } = Astro.props;
     <button class="work-secondary-button" type="button" data-edit-nudge="down">▼ 아래</button>
     <button class="work-secondary-button" type="button" data-edit-nudge="right">오른쪽 ▶</button>
   </div>
+  <!-- 넣은 사진 가리기: 화면 전체 창에서 네모를 그려 모자이크한다. 다 했으면 가린 그림이 종이의 그 사진을 바꾸고, 가리기 전 그림은 버린다(되돌려 풀 수 없음). -->
+  <dialog class="ph-mask" aria-labelledby={maskTitle} data-edit-mask>
+    <div class="ph-mask__head">
+      <h3 id={maskTitle}>얼굴·번호판 가리기</h3>
+      <button class="work-secondary-button ph-mask__close" type="button" data-edit-mask-close>그만두기</button>
+    </div>
+    <p class="ph-mask__guide">가릴 얼굴·차 번호판·현관 호수를 마우스나 손가락으로 끌어 네모를 그리세요. 여러 곳을 그릴 수 있습니다. 키보드로는 그릴 수 없습니다.</p>
+    <div class="ph-mask__stage">
+      <p class="ph-mask__wait" role="status" data-edit-mask-wait>사진을 준비하고 있습니다…</p>
+      <canvas aria-label="가릴 곳을 그리는 사진" data-edit-mask-canvas hidden></canvas>
+    </div>
+    <div class="ph-mask__tools">
+      <p class="ph-mask__count" role="status" aria-live="polite" data-edit-mask-count></p>
+      <div class="ph-mask__row">
+        <button class="work-secondary-button" type="button" disabled data-edit-mask-undo>되돌리기</button>
+        <button class="work-secondary-button" type="button" disabled data-edit-mask-redo>다시 하기</button>
+        <button class="work-secondary-button" type="button" disabled data-edit-mask-clear>다 지우기</button>
+      </div>
+      <div class="ph-mask__row">
+        <button class="work-primary-button" type="button" disabled data-edit-mask-apply>가린 사진으로 바꾸기</button>
+      </div>
+      <p class="ph-mask__guide">바꾸면 가리기 전 사진은 버립니다. 종이의 '되돌리기'로도 가린 것을 풀 수 없습니다.</p>
+    </div>
+  </dialog>
 </div>
