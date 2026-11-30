@@ -142,8 +142,8 @@ test("단지 이름에 날짜를 넣으면 만들지 않는다(대장 조건: �
 });
 
 test("모든 모양의 글에 날짜 모양이 없다(모양 문구·가격 켬·끔·거래 종류 셋)", () => {
-  // 13위 PR 6(2026-11-30): 지금 5가지 뒤에 다섯을 더한다(앞 5가지 순서는 그대로).
-  assert.deepEqual(DONE_SHAPES.map(([value]) => value), ["basic", "white", "green", "receipt", "stamp", "photo", "sold", "ribbon", "memo", "cork"]);
+  // 13위 PR 6(2026-11-30): 지금 5가지 뒤에 다섯을 더한다(앞 5가지 순서는 그대로). PR 6b: 11번째 '이번 달 모음'(글은 tests/work-done-month.test.mjs).
+  assert.deepEqual(DONE_SHAPES.map(([value]) => value), ["basic", "white", "green", "receipt", "stamp", "photo", "sold", "ribbon", "memo", "cork", "month"]);
   assert.equal(DONE_SHAPE_DEFAULT, "basic", "처음 값은 지금 그림");
   const copy = JSON.stringify(DONE_COPY);
   assert.deepEqual(findDateText([copy]), [], copy);

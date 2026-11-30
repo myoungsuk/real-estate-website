@@ -10,13 +10,13 @@
 import { DONE_CARD_SIZE, DONE_COPY, doneStampForm } from "./work/promo-paper.mjs";
 import { seededRandom } from "./work/paper-parts.mjs";
 import { defaultPaperCopy, stampLines, stampWords } from "./work/paper-copy.mjs";
-import { shapeParts, splitZones } from "./work/paper-layout.mjs";
+import { PAPER_EDIT_RULES, paperZone, shapeParts, splitZones } from "./work/paper-layout.mjs";
 import { CARD_COLORS as C, font, hline, inkOf, loadLogo, text, type Logo, type Pen } from "./work-card-draw";
 import { type DoneCardResult, type DoneNotice, prepareDonePaper, renderDoneCard } from "./work-done-card";
 import { PAPER_COLORS, drawContractDoc, drawOfficeFooter, drawPin, drawStamp, drawStampForm, drawTape, fillCork, fillLined, fitPx, measureOfficeFooter, paintBackground, stampFace, stampFormBox, type StampForm, type StampSpec } from "./work-paper-parts";
 import { circleBox, composePaper, contractDocBox, part, pieces, textBox, union, type Composer, type EditPaper, type PaperBox, type PaperLayout, type PaperPartBox, type PaperPartDef, type PaperPhoto, type PaperPlaces } from "./work-paper-compose";
 
-export type DoneShape = "basic" | "white" | "green" | "receipt" | "stamp" | "photo" | "sold" | "ribbon" | "memo" | "cork";
+export type DoneShape = "basic" | "white" | "green" | "receipt" | "stamp" | "photo" | "sold" | "ribbon" | "memo" | "cork" | "month";
 // 그림 결과: parts·lockTop은 모든 모양이 돌려준다(13위 PR 3부터).
 export type DoneShapeResult = Omit<DoneCardResult, "parts"> & { parts?: PaperPartBox[] };
 
@@ -901,7 +901,102 @@ const drawCork: Draw = (pen, notice, s, _logo, copy, cm) => {
   return { bottom: y, limit: tagTop - 24, lockTop: foot };
 };
 
-const DRAW: Record<Exclude<DoneShape, "basic">, Draw> = { white: drawWhite, green: drawGreen, receipt: drawReceipt, stamp: drawStampShape, photo: drawPhotoShape, sold: drawSold, ribbon: drawRibbon, memo: drawMemo, cork: drawCork };
+// ── 이번 달 모음(13위 PR 6b, 2026-11-30 사용자 답 "모양 11번째로 이대로 (추천)"·"6건 (추천)") ──
+// 크림 바탕 위에 상호 줄·큰 제목·한 줄 글(왼쪽)과 큰 도장(오른쪽 위), 그 아래 거래 목록(줄마다 작은 '완료' 동그라미 + 단지 이름 + 면적·거래 종류, 점선 구분),
+// 아래 짙은 초록 띠에 금색 전화·보호 문장·사무소 명시사항. 가격·날짜·달 숫자는 없다(notice.items는 promo-paper.mjs buildDoneMonthNotice()가 검사한 줄).
+// 줄 높이·글자는 건수로 정한다(3건 이하 150·56px, 4건 128·50px, 5 ~ 6건 104·44px). 긴 이름은 32px까지 줄이고, 그래도 길면 두 줄로 감아 그 줄만 길어진다.
+// 부품: 머리(상호 줄·큰 제목·한 줄 글) · 거래 목록 · 도장 · 전화·안내 글. 앞 셋은 크림색 칸, 전화·안내 글은 초록 띠 칸 안에서만 움직인다.
+const MONTH = { rule: "#C9C1AE", band: GREEN.deep, bandRule: "#3C6B54", mini: RED };
+function monthLook(count: number) {
+  if (count <= 3) return { row: 150, name: 56, fact: 36 };
+  if (count === 4) return { row: 128, name: 50, fact: 34 };
+  return { row: 104, name: 44, fact: 30 };
+}
+const drawMonth: Draw = (pen, notice, s, _logo, copy, cm) => {
+  const items = notice.items && notice.items.length > 0 ? notice.items : [{ name: notice.name, fact: notice.fact }];
+  const footTop = H - 40 - measureOfficeFooter(pen, notice.disclosure, MAXW) - 22;
+  // 띠 안(아래에서 위로): 보호 문장 → 전화. 띠 위 끝은 전화 위 36px.
+  const guardOpts = { px: 28, color: GREEN.light, lh: 1.45 };
+  const guardH = text({ ...pen, draw: false }, notice.guard, PAD, 0, guardOpts);
+  const guardTop = footTop - 26 - guardH;
+  const phonePx = 64;
+  const phoneTop = guardTop - 10 - phonePx * 1.2;
+  const bandTop = Math.round(phoneTop - 36);
+  if (pen.draw) {
+    paintBackground(pen, W, H, GREEN.cream);
+    pen.ctx.fillStyle = MONTH.band;
+    pen.ctx.fillRect(0, bandTop, W, H - bandTop);
+  }
+  const foot = officeFooter(pen, notice, { color: "#FFFFFF", soft: GREEN.light, rule: MONTH.bandRule });
+  cm.zones.cream = paperZone("cream", PAPER_EDIT_RULES.margin, bandTop - PAPER_EDIT_RULES.lockGap);
+  cm.zones.green = paperZone("green", bandTop + PAPER_EDIT_RULES.lockGap, H - PAPER_EDIT_RULES.margin);
+  // 큰 도장(오른쪽 위). 머리 글은 도장 왼쪽 폭까지만 쓴다.
+  const top = 64 + pen.dy;
+  const stampH = Math.round(210 * s);
+  const stamp = newStamp(pen, notice, copy, stampH, { right: W - PAD, cy: top + stampH / 2, maxW: Math.round(300 * s) }, { color: RED, deg: -12 });
+  const headW = MAXW - stampFace(pen, stamp).w - 32;
+  const headPx = fitPx(pen, copy.head, headW, Math.round(88 * s), Math.round(56 * s));
+  const heads = filled([
+    { value: brandOf(notice), px: 28, weight: 700, color: GREEN.soft, lh: 1.3 },
+    { value: copy.head, gap: Math.round(14 * s), px: headPx, weight: 900, color: GREEN.deep, lh: 1.2 },
+    { value: copy.line1, gap: Math.round(14 * s), px: Math.round(36 * s), color: GREEN.soft, lh: 1.4 },
+  ]);
+  const head = pieces(pen);
+  const headEnd = part(cm, pen, "head", () => column(pen, heads, PAD, top, headW, "left", head), head.box);
+  stampPart(cm, pen, stamp);
+  // 거래 목록: 맨 위 굵은 줄 + 줄마다 점선.
+  const look = monthLook(items.length);
+  const rowH = Math.round(look.row * s);
+  const miniR = Math.round(rowH * 0.3);
+  const textX = PAD + Math.round(104 * s);
+  const textW = W - PAD - textX;
+  const stampBox = stampFormBox(pen, stamp);
+  const ruleY = Math.max(headEnd, stampBox.y + stampBox.h) + Math.round(28 * s);
+  const list = pieces(pen);
+  const listEnd = part(cm, pen, "list", () => {
+    list.add(() => ({ x: PAD, y: ruleY, w: MAXW, h: 4 }));
+    if (pen.draw) { pen.ctx.fillStyle = GREEN.deep; pen.ctx.fillRect(PAD, ruleY, MAXW, 4); }
+    let y = ruleY + 4;
+    for (const item of items) {
+      const namePx = fitPx(pen, item.name, textW, Math.round(look.name * s), Math.round(32 * s));
+      const rows = filled([
+        { value: item.name, px: namePx, weight: 900, color: GREEN.ink, lh: 1.18 },
+        { value: item.fact, gap: Math.round(4 * s), px: Math.round(look.fact * s), color: GREEN.soft, lh: 1.35 },
+      ]);
+      const blockH = column({ ...pen, draw: false }, rows, textX, 0, textW);
+      const h = Math.max(rowH, blockH + Math.round(20 * s));
+      const cy = y + h / 2;
+      list.add(() => ({ x: PAD, y: cy - miniR, w: miniR * 2, h: miniR * 2 }));
+      drawStamp(pen, { cx: PAD + miniR, cy, r: miniR, lines: ["완료"], color: MONTH.mini, deg: -12 });
+      column(pen, rows, textX, y + (h - blockH) / 2, textW, "left", list);
+      y += h;
+      if (pen.draw) {
+        const { ctx } = pen;
+        ctx.save();
+        ctx.strokeStyle = MONTH.rule;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(PAD, y - 1);
+        ctx.lineTo(W - PAD, y - 1);
+        ctx.stroke();
+        ctx.restore();
+      }
+      list.add(() => ({ x: PAD, y: y - 2, w: MAXW, h: 2 }));
+    }
+    return y;
+  }, list.box);
+  // 띠: 금색 전화 + 보호 문장(한 부품).
+  const phone = phoneOf(notice);
+  const phoneOpts = { px: phonePx, weight: 900, color: GREEN.gold, lh: 1.2 };
+  part(cm, pen, "call", () => {
+    text(pen, phone, PAD, phoneTop, phoneOpts);
+    return text(pen, notice.guard, PAD, guardTop, guardOpts);
+  }, () => union(textBox(pen, phone, PAD, phoneTop, phoneOpts), textBox(pen, notice.guard, PAD, guardTop, guardOpts)));
+  return { bottom: listEnd, limit: bandTop - 24, lockTop: foot };
+};
+
+const DRAW: Record<Exclude<DoneShape, "basic">, Draw> = { white: drawWhite, green: drawGreen, receipt: drawReceipt, stamp: drawStampShape, photo: drawPhotoShape, sold: drawSold, ribbon: drawRibbon, memo: drawMemo, cork: drawCork, month: drawMonth };
 
 // 그리기: 본문이 아래 칸(전화 줄) 위로 넘치면 글자를 5%씩 줄인다(80%까지). 그래도 넘치면 overflow로 알린다. 남는 자리는 절반만큼 내린다(최대 60px).
 // '기본' 모양의 글: 머리 줄 제목·도장 글·안내 글(둘째 줄은 '문구 고치기'의 상담 문장)을 notice에 넣는다. 편집 종이도 같은 글로 그린다.

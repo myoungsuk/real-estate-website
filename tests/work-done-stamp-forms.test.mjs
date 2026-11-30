@@ -13,9 +13,9 @@ const office = JSON.parse(await readFile(new URL("../src/data/office.json", impo
 const NEW = ["photo", "sold", "ribbon", "memo", "cork"];
 const readSource = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("TK-330 모양 10가지: 앞 5가지 번호·이름은 그대로, 새 5가지가 뒤에 붙는다", () => {
+test("TK-330 모양: 앞 5가지 번호·이름은 그대로, 새 5가지가 그 뒤에 붙는다(11번째 '이번 달 모음'은 TK-340)", () => {
   assert.deepEqual(DONE_SHAPES.slice(0, 5), [["basic", "기본"], ["white", "흰 종이"], ["green", "초록 카드"], ["receipt", "영수증"], ["stamp", "도장"]]);
-  assert.deepEqual(DONE_SHAPES.slice(5), [["photo", "사진 배경"], ["sold", "SOLD 타원"], ["ribbon", "축하 리본"], ["memo", "손글씨 메모지"], ["cork", "코르크판 메모"]]);
+  assert.deepEqual(DONE_SHAPES.slice(5, 10), [["photo", "사진 배경"], ["sold", "SOLD 타원"], ["ribbon", "축하 리본"], ["memo", "손글씨 메모지"], ["cork", "코르크판 메모"]]);
   // 새 모양마다 끌어 옮기는 부품 목록이 있고 도장 부품이 있다(도장 꼴을 고를 수 있는 모양).
   for (const shape of NEW) {
     assert.ok(Object.hasOwn(SHAPE_PARTS, `done:${shape}`), shape);

@@ -7,7 +7,7 @@ import PaperEditSheet from "../../../components/admin/PaperEditSheet.astro";
 import office from "../../../data/office.json";
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import { INTRO_SHAPES, INTRO_SHAPE_DEFAULT } from "../../../lib/work/intro-paper.mjs";
-import { CARD_SHAPES, CARD_SHAPE_DEFAULT, DONE_DEAL_TYPES, DONE_LIMITS, DONE_SHAPES, DONE_SHAPE_DEFAULT, DONE_STAMP_DEFAULTS, DONE_STAMP_FORMS, businessCardView } from "../../../lib/work/promo-paper.mjs";
+import { CARD_SHAPES, CARD_SHAPE_DEFAULT, DONE_DEAL_TYPES, DONE_LIMITS, DONE_MONTH_LIMITS, DONE_MONTH_WARN, DONE_SHAPES, DONE_SHAPE_DEFAULT, DONE_STAMP_DEFAULTS, DONE_STAMP_FORMS, businessCardView } from "../../../lib/work/promo-paper.mjs";
 import { paperCopyFields } from "../../../lib/work/paper-copy.mjs";
 
 // 홍보 종이 1차(보드 45번 C, 운영자 결정 2026-11-20 18:09). 명함 글은 빌드 때 사무소 확정 공개 정보로 채운다.
@@ -16,6 +16,8 @@ const card = businessCardView(office);
 const doneCopy = paperCopyFields("done", office);
 const introCopy = paperCopyFields("intro", office);
 const cardCopy = paperCopyFields("card", office);
+// '이번 달 모음'(13위 PR 6b)의 2번째 ~ 6번째 거래 줄(1번째는 위 한 건 칸을 그대로 씀).
+const monthExtra = Array.from({ length: DONE_MONTH_LIMITS.max - 1 }, (_, index) => index + 2);
 
 // A4 10장 판: 2열 × 5줄(90×50mm). 가로 여백 15mm·세로 23.5mm로 위아래·좌우가 같아 양면(긴 쪽 넘기기)으로 뽑아도 앞뒤 칸이 맞는다.
 const SHEET = { left: 15, top: 23.5, w: 90, h: 50, cols: 2, rows: 5 };
@@ -87,6 +89,11 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
           ))}
         </div>
       </div>
+      <div class="paper-month-head" data-done-month-head hidden>
+        <p>거래 목록 <strong data-done-month-count>{DONE_MONTH_LIMITS.min}/{DONE_MONTH_LIMITS.max}건</strong> · 가격은 넣지 않습니다</p>
+        <p class="paper-month-warn">{DONE_MONTH_WARN}</p>
+        <p class="paper-month-cap">1번째 거래</p>
+      </div>
       <div class="work-row">
         <label class="work-row__label" for="done-name">단지 이름</label>
         <div class="work-row__control">
@@ -109,7 +116,39 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
           <small data-done-area-preview>그림에는 정수로 내려 '전용 84㎡대'처럼 나옵니다.</small>
         </div>
       </div>
-      <div class="work-row">
+      <div class="paper-month-rows" data-done-month-rows hidden>
+        {monthExtra.map((n) => (
+          <fieldset class="paper-month-row" data-done-month-row={n} hidden>
+            <legend class="sr-only">{n}번째 거래</legend>
+            <div class="paper-month-row__head">
+              <p class="paper-month-cap" aria-hidden="true">{n}번째 거래</p>
+              <button class="work-secondary-button" type="button" aria-label={`${n}번째 거래 줄 빼기`} data-done-month-remove>이 줄 빼기</button>
+            </div>
+            <div class="work-row">
+              <label class="work-row__label" for={`done-month-name-${n}`}><span class="sr-only">{n}번째 </span>단지명</label>
+              <div class="work-row__control">
+                <input id={`done-month-name-${n}`} type="text" maxlength={DONE_LIMITS.complexName} autocomplete="off" data-done-month-field="complexName" />
+              </div>
+            </div>
+            <div class="work-row">
+              <label class="work-row__label" for={`done-month-deal-${n}`}><span class="sr-only">{n}번째 </span>거래</label>
+              <div class="work-row__control">
+                <select id={`done-month-deal-${n}`} autocomplete="off" data-done-month-field="dealType">
+                  {DONE_DEAL_TYPES.map((type) => <option value={type.value}>{type.label}</option>)}
+                </select>
+              </div>
+            </div>
+            <div class="work-row">
+              <label class="work-row__label" for={`done-month-area-${n}`}><span class="sr-only">{n}번째 </span>면적(㎡)</label>
+              <div class="work-row__control">
+                <input id={`done-month-area-${n}`} type="text" inputmode="decimal" maxlength="6" autocomplete="off" data-done-month-field="areaM2" />
+              </div>
+            </div>
+          </fieldset>
+        ))}
+        <button class="work-secondary-button paper-month-add" type="button" data-done-month-add>＋ 한 건 더</button>
+      </div>
+      <div class="work-row" data-done-price-field>
         <span class="work-row__label">가격</span>
         <div class="work-row__control">
           <label class="work-check"><input type="checkbox" autocomplete="off" data-done-price-on /> 가격 넣기</label>
@@ -256,7 +295,7 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
     import { createPaperEditor, type PaperEditChange } from "../../../lib/work-paper-editor";
     import { checkPaperLayout, isFirstLayout, pulledMessage } from "../../../lib/work/paper-layout.mjs";
     import { prepareIntroPaper, renderIntroCard, type IntroShape, type IntroView } from "../../../lib/work-intro-card";
-    import { CARD_SHAPE_VERTICAL, areaBandText, buildDoneNotice, doneFileName, doneStampForm } from "../../../lib/work/promo-paper.mjs";
+    import { CARD_SHAPE_VERTICAL, DONE_MONTH_LIMITS, DONE_MONTH_SHAPE, areaBandText, buildDoneMonthNotice, buildDoneNotice, doneFileName, doneStampForm } from "../../../lib/work/promo-paper.mjs";
     import { buildIntroView, introFileName } from "../../../lib/work/intro-paper.mjs";
     import { todayInKorea } from "../../../lib/work/legal-dates.mjs";
     import { checkPaperCopy } from "../../../lib/work/paper-copy.mjs";
@@ -293,6 +332,13 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
       const canvas = root.querySelector<HTMLCanvasElement>("[data-done-canvas]");
       const sheet = root.querySelector<HTMLElement>("[data-done-sheet]");
       const editHost = root.querySelector<HTMLElement>("[data-done-tool] [data-paper-edit]");
+      // '이번 달 모음'(13위 PR 6b): 2번째 ~ 6번째 거래 줄과 머리(건수·위험 안내). 다른 모양에서는 숨기고 읽지 않는다.
+      const monthHead = root.querySelector<HTMLElement>("[data-done-month-head]");
+      const monthCountText = root.querySelector<HTMLElement>("[data-done-month-count]");
+      const monthBox = root.querySelector<HTMLElement>("[data-done-month-rows]");
+      const monthRows = [...root.querySelectorAll<HTMLElement>("[data-done-month-row]")];
+      const monthAdd = root.querySelector<HTMLButtonElement>("[data-done-month-add]");
+      const priceField = root.querySelector<HTMLElement>("[data-done-price-field]");
 
       // 인쇄: 누른 단추에 맞는 인쇄 칸 하나만 보이게 body에 표시를 달고, 인쇄 창이 닫히면 뗀다.
       const printAs = (mode: "done" | "card" | "sheet" | "sheet-v") => {
@@ -303,7 +349,7 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
         delete document.body.dataset.paperPrint;
       });
 
-      if (name && deal && area && priceOn && amount && deposit && monthly && amountLabel && areaPreview && make && download && share && copy && print && status && preview && image && canvas && sheet) {
+      if (name && deal && area && priceOn && amount && deposit && monthly && amountLabel && areaPreview && make && download && share && copy && print && status && preview && image && canvas && sheet && monthHead && monthCountText && monthBox && monthAdd && priceField) {
         const AREA_HINT = "그림에는 정수로 내려 '전용 84㎡대'처럼 나옵니다.";
         // 입력이 바뀌면 만든 그림을 버린다(그림을 만드는 중에 바뀌면 끝난 그림도 버림). 입력값·고른 모양은 이 칸과 변수에만 있고 저장·전송하지 않는다.
         let token = 0;
@@ -339,21 +385,50 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
             })
           : null;
         // 가격 칸: '가격 넣기'를 켰을 때만 보이고, 월세는 보증금·월세 두 칸, 매매·전세는 한 칸(이름만 바뀜).
+        // '이번 달 모음'에서는 '가격 넣기'와 가격 칸을 숨기고 읽지 않는다.
         const syncPriceRows = () => {
           const rent = deal.value === "monthly-rent";
-          for (const row of amountRows) row.hidden = !priceOn.checked || rent;
-          for (const row of monthlyRows) row.hidden = !priceOn.checked || !rent;
+          const off = !priceOn.checked || isMonth();
+          priceField.hidden = isMonth();
+          for (const row of amountRows) row.hidden = off || rent;
+          for (const row of monthlyRows) row.hidden = off || !rent;
           amountLabel.textContent = deal.value === "jeonse" ? "보증금(만 원)" : "매매가(만 원)";
         };
         const refresh = () => {
           clearImage();
           make.disabled = false;
+          syncMonth();
           syncPriceRows();
           const band = areaBandText(area.value);
           areaPreview.textContent = band ? `그림에는 '${band}'로 나옵니다.` : AREA_HINT;
           setStatus("", "idle");
         };
         const shape = () => (shapes.find((input) => input.checked)?.value ?? "basic") as DoneShape;
+        // 거래 목록: 보이는 줄 수(2 ~ 6). 1번째 줄은 위 한 건 칸이다. 값은 이 칸들에만 있고 저장·전송하지 않는다.
+        const isMonth = () => shape() === DONE_MONTH_SHAPE;
+        let monthCount: number = DONE_MONTH_LIMITS.min;
+        type MonthValues = { complexName: string; dealType: string; areaM2: string };
+        const EMPTY_ROW: MonthValues = { complexName: "", dealType: "sale", areaM2: "" };
+        const monthField = (row: HTMLElement, key: string) => row.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-done-month-field="${key}"]`);
+        const monthValues = (row: HTMLElement): MonthValues => ({ complexName: monthField(row, "complexName")?.value ?? "", dealType: monthField(row, "dealType")?.value ?? "", areaM2: monthField(row, "areaM2")?.value ?? "" });
+        const setMonthValues = (row: HTMLElement, values: MonthValues) => {
+          for (const key of ["complexName", "dealType", "areaM2"] as const) {
+            const field = monthField(row, key);
+            if (field) field.value = values[key];
+          }
+        };
+        function syncMonth() {
+          const on = isMonth();
+          monthHead!.hidden = !on;
+          monthBox!.hidden = !on;
+          monthRows.forEach((row, index) => {
+            row.hidden = !on || index + 2 > monthCount;
+            const remove = row.querySelector<HTMLButtonElement>("[data-done-month-remove]");
+            if (remove) remove.disabled = monthCount <= DONE_MONTH_LIMITS.min;
+          });
+          monthAdd!.disabled = monthCount >= DONE_MONTH_LIMITS.max;
+          monthCountText!.textContent = `${monthCount}/${DONE_MONTH_LIMITS.max}건`;
+        }
         // 도장 꼴(13위 PR 6): 꼴만 고르고 글은 '문구 고치기'의 도장 글 그대로다. 모양을 바꾸면 그 모양의 처음 꼴로 돌아가고, 도장이 그림 자체인 '도장' 모양에서는 칸을 숨긴다.
         const stampForm = () => doneStampForm(shape(), stampForms.find((input) => input.checked)?.value);
         const syncStampForms = () => {
@@ -363,15 +438,17 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
         };
         // '문구 고치기': 글을 고치면 만든 그림을 버린다(다른 칸과 같음).
         const doneCopy = bindCopyFields(root, "done", () => refresh(), shape);
-        const current = () => buildDoneNotice({
-          complexName: name.value,
-          dealType: deal.value,
-          areaM2: area.value,
-          priceOn: priceOn.checked,
-          amountMan: amount.value,
-          depositMan: deposit.value,
-          monthlyMan: monthly.value,
-        }, office);
+        const current = () => isMonth()
+          ? buildDoneMonthNotice([{ complexName: name.value, dealType: deal.value, areaM2: area.value }, ...monthRows.slice(0, monthCount - 1).map(monthValues)], office)
+          : buildDoneNotice({
+              complexName: name.value,
+              dealType: deal.value,
+              areaM2: area.value,
+              priceOn: priceOn.checked,
+              amountMan: amount.value,
+              depositMan: deposit.value,
+              monthlyMan: monthly.value,
+            }, office);
 
         const render = async () => {
           const built = current();
@@ -391,7 +468,10 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
           make.disabled = true;
           const notice = { ...built.notice, stampForm: stampForm() ?? undefined };
           try {
-            const alt = `거래 완료 알림: ${built.notice.name} · ${built.notice.fact}${built.notice.price ? ` · ${built.notice.price}` : ""}`;
+            const items = (built.notice as { items?: { name: string; fact: string }[] }).items;
+            const alt = items
+              ? `거래 완료 알림: 이번 달 ${items.length}건 — ${items.map((item) => `${item.name} · ${item.fact}`).join(", ")}`
+              : `거래 완료 알림: ${built.notice.name} · ${built.notice.fact}${built.notice.price ? ` · ${built.notice.price}` : ""}`;
             // 편집 종이를 먼저 그 모양·같은 글로 다시 준비한다(13위 PR 3부터 모든 모양). 글이 길어져 고친 글이 칸 밖이면 왼쪽 위를 두고 칸 안으로 당긴다.
             const editing = editor && editHost ? editor : null;
             let pulled: string[] = [];
@@ -448,6 +528,8 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
             const had = !preview.hidden;
             doneCopy?.show(shape());
             syncStampForms();
+            syncMonth();
+            syncPriceRows();
             clearImage();
             setStatus("", "idle");
             if (had) void render();
@@ -461,6 +543,29 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
             if (had) void render();
           });
         }
+        // 거래 목록 줄: 입력이 바뀌면 다른 칸과 같이 만든 그림을 버린다. '이 줄 빼기'는 뒤 줄 값을 한 줄씩 당기고 마지막 줄을 비운다(2건일 때는 꺼짐).
+        for (const row of monthRows) {
+          for (const field of row.querySelectorAll("[data-done-month-field]")) {
+            field.addEventListener("input", refresh);
+            field.addEventListener("change", refresh);
+          }
+          row.querySelector("[data-done-month-remove]")?.addEventListener("click", () => {
+            if (monthCount <= DONE_MONTH_LIMITS.min) return;
+            const at = monthRows.indexOf(row);
+            for (let index = at; index < monthCount - 2; index += 1) setMonthValues(monthRows[index], monthValues(monthRows[index + 1]));
+            setMonthValues(monthRows[monthCount - 2], EMPTY_ROW);
+            monthCount -= 1;
+            refresh();
+            const next = monthRows[Math.min(at, monthCount - 2)];
+            (next && !next.hidden ? monthField(next, "complexName") : monthAdd)?.focus();
+          });
+        }
+        monthAdd.addEventListener("click", () => {
+          if (monthCount >= DONE_MONTH_LIMITS.max) return;
+          monthCount += 1;
+          refresh();
+          monthField(monthRows[monthCount - 2], "complexName")?.focus();
+        });
         make.addEventListener("click", () => void render());
         print.addEventListener("click", () => printAs("done"));
 
@@ -472,6 +577,8 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
           amount.value = "";
           deposit.value = "";
           monthly.value = "";
+          for (const row of monthRows) setMonthValues(row, EMPTY_ROW);
+          monthCount = DONE_MONTH_LIMITS.min;
           for (const input of shapes) input.checked = input.value === "basic";
           syncStampForms();
           doneCopy?.resetAll();

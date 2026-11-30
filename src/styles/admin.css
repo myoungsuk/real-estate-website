@@ -1895,6 +1895,16 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
 .paper-shapes { grid-template-columns: repeat(auto-fit, minmax(6.5em, 1fr)); }
 .paper-shape-field { margin: 4px 0 14px; }
 .paper-shape-field > p { margin: 0 0 6px; color: var(--ds-ink); font-weight: 800; }
+/* '이번 달 모음'(13위 PR 6b): 거래 목록 머리(건수·위험 안내)와 2번째 ~ 6번째 거래 줄. */
+.paper-month-head > p { margin: 0 0 4px; color: var(--ds-ink); }
+.paper-month-head > .paper-month-warn { padding: 6px 10px; border-radius: var(--ad-radius); color: var(--ad-warn-ink); background: var(--ad-warn); font-weight: 700; }
+.paper-month-cap { margin: 8px 0 0; color: var(--ds-ink-soft); font-weight: 800; }
+.paper-month-row { min-width: 0; margin: 10px 0 0; padding: 4px 12px 8px; border: 1px solid var(--ds-edge); border-radius: 8px; }
+.paper-month-row[hidden] { display: none; }
+.paper-month-row__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.paper-month-row__head .paper-month-cap { margin: 0; }
+.paper-month-row__head .work-secondary-button { flex: 0 0 auto; }
+.paper-month-add { width: 100%; margin: 12px 0 6px; border-style: dashed; }
 /* '문구 고치기' 접는 상자(글 초안의 .bl-fold 모양을 그대로 씀, 2판) */
 .paper-copy { margin: 0 0 14px; }
 .paper-copy > :last-child { padding-bottom: 14px; }
