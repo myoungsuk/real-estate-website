@@ -2466,6 +2466,8 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
 .rc-go { margin: 0 0 8px; }
 .rc-go .admin-text-link { display: inline-flex; align-items: center; min-height: 44px; }
 .rc-pick { display: block; margin: 8px 0 4px; color: var(--ds-ink-soft); font-size: 1rem; }
+/* 넣은 뒤 알림을 당길 때 휴대폰 아래 고정 막대 위로 조금 띄움(막대 + 아래 탭 높이가 scroll-padding-bottom보다 1px 남짓 큼) */
+[data-rc-status] { scroll-margin-bottom: 12px; }
 .work-ui .rc-quick .work-choice[aria-pressed="true"] { border-color: var(--ds-navy); color: var(--ds-paper); background: var(--ds-navy); font-weight: 800; }
 .work-ui .rc-quick .work-choice[aria-pressed="true"]::before { content: "✓"; font-weight: 900; }
 .tk-status { display: inline-flex; align-items: center; min-height: 26px; padding: 0 7px; border: 1px solid var(--ds-field-edge); border-radius: var(--ad-radius); font-size: 1rem; font-weight: 800; white-space: nowrap; }

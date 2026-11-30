@@ -54,6 +54,8 @@ export function mountRecontactSection(root: HTMLElement, { customerId, reload }:
   const showTitleCount = () => {
     titleCount.textContent = `${Array.from(titleInput.value).length} / ${TASK_TITLE_MAX}`;
   };
+  // 넣은 뒤 목록이 길어져 알림 줄이 휴대폰 아래 고정 막대('메모 추가') 밑으로 밀리면 보이는 곳까지 당긴다(막대 높이는 html scroll-padding-bottom)
+  const revealStatus = () => status.scrollIntoView({ block: "nearest" });
   const markQuick = () => {
     for (const button of quick.querySelectorAll<HTMLButtonElement>("button")) button.setAttribute("aria-pressed", String(button.dataset.rcDate === dateInput.value));
   };
@@ -133,6 +135,7 @@ export function mountRecontactSection(root: HTMLElement, { customerId, reload }:
       showTitleCount();
       markQuick();
       setStatus(status, recontactSavedText(task), "success");
+      revealStatus();
     };
     try {
       const { task } = await createTask({ title: checked.value.title, dueOn: checked.value.dueOn, customerId: id });
@@ -161,6 +164,7 @@ export function mountRecontactSection(root: HTMLElement, { customerId, reload }:
       const details = error instanceof WorkApiError ? error.details : [];
       if (code === "VALIDATION_FAILED") showFieldErrors(root, Object.fromEntries(details.filter((field) => field === "title" || field === "dueOn").map((field) => [field, field === "title" ? `제목은 1 ~ ${TASK_TITLE_MAX}자로 넣어 주세요.` : "날짜를 확인해 주세요."])));
       setStatus(status, `넣지 못했습니다. ${recontactErrorText(code, details, customerSaveErrorText(code, error))}`, "error");
+      revealStatus();
     } finally {
       busy = false;
       save.disabled = false;

@@ -79,6 +79,8 @@ test("T2-182 다시 연락할 날 칸은 서버를 직접 부르지 않고(creat
   assert.match(section, /import \{ WorkApiError, createTask \} from "\.\/work-tasks-client";/u);
   assert.match(section, /createTask\(\{ title: checked\.value\.title, dueOn: checked\.value\.dueOn, customerId: id \}\)/u, "보내는 칸은 제목·날짜·손님 ID 셋뿐");
   assert.match(section, /dealSaveUnsure\(code, httpStatus\)/u, "답을 잃으면 다시 읽어 확인(같은 할 일 둘 막기)");
+  assert.match(section, /const revealStatus = \(\) => status\.scrollIntoView\(\{ block: "nearest" \}\);/u, "넣은 뒤·실패 알림을 아래 고정 막대 위로 당김");
+  assert.equal((section.match(/revealStatus\(\);/gu) ?? []).length, 2, "성공 알림·실패 알림 두 곳");
 });
 
 test("T2-183 손님 카드는 기본 정보 다음(PC는 오른쪽 칸 맨 위)에 '다시 연락할 날' 칸을 두고, 다시 읽기·떠나기 전 묻기·열 때 비우기에 잇는다. 할 일 줄은 붙인 손님을 손님 카드 고리로 보인다", async () => {
