@@ -166,7 +166,7 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
       <figure class="paper-done__preview" data-intro-preview hidden>
         <img alt="" data-intro-image />
         <!-- 편집 종이(대조표 13위 PR 3): 대표 사진·한 줄 글 두 부품. 배치는 모양마다 화면 메모리에만 둔다. -->
-        <PaperEditSheet what="사진과 글" />
+        <PaperEditSheet what="사진과 글" name="intro" />
       </figure>
       <canvas data-intro-canvas hidden></canvas>
     </section>
@@ -383,7 +383,7 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
               pulled = editing.load(paper, alt, `done:${chosen}`);
             }
             const overrides = editing ? editing.overrides() : {};
-            const result = await renderDoneShape(canvas, chosen, built.notice, words.copy, overrides);
+            const result = await renderDoneShape(canvas, chosen, built.notice, words.copy, overrides, editing ? editing.photos() : []);
             if (mine !== token) return;
             if (result.overflow) {
               setStatus("글이 길어 그림에 다 들어가지 않습니다. 단지 이름이나 '문구 고치기'의 글을 줄여 주세요.", "error");
@@ -522,7 +522,7 @@ const SHEET_LABEL_V = `A4 ${SHEET_V.cols * SHEET_V.rows}장 판`;
               pulled = introEditor.load(paper, alt, `intro:${chosen}`);
             }
             const overrides = introEditor ? introEditor.overrides() : {};
-            const result = await renderIntroCard(introCanvas, chosen, view, overrides);
+            const result = await renderIntroCard(introCanvas, chosen, view, overrides, introEditor ? introEditor.photos() : []);
             if (mine !== introToken) return;
             if (result.overflow) {
               setIntroStatus("글이 길어 그림 안 다른 글과 겹칩니다. '문구 고치기'의 글을 줄이거나 사무소 정보를 확인해 주세요.", "error");

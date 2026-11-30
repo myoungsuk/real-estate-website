@@ -1682,6 +1682,10 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
 .paper-edit__bar { display: flex; flex-wrap: wrap; gap: 8px; }
 .paper-edit__bar .work-secondary-button { flex: 1 1 0; min-width: max-content; }
 .paper-edit__hint { flex: 1 1 100%; margin: 0; color: var(--ds-ink-soft); font-size: 1rem; }
+/* 넣은 사진 줄(13위 PR 4): 넣기·빼기·가리기 단추 + 장수 + 개인정보 안내 한 줄(왼쪽 굵은 선으로 구분, 색만으로 전하지 않음). */
+.paper-edit__photos { padding-top: 10px; border-top: 1px solid var(--ds-edge); }
+.paper-edit__photos .work-secondary-button:disabled { border-style: dashed; }
+.paper-edit__notice { flex: 1 1 100%; margin: 0; padding-left: 10px; border-left: 3px solid var(--ds-stamp); color: var(--ds-ink); font-size: 1rem; font-weight: 700; }
 .paper-edit__paper { position: relative; margin-bottom: 24px; border: 1px solid var(--ds-edge); background: var(--ds-paper); user-select: none; -webkit-user-select: none; }
 .paper-edit__paper canvas { display: block; width: 100%; height: auto; }
 .paper-edit__parts { position: absolute; inset: 0; }

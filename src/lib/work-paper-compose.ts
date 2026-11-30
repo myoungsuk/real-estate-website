@@ -4,6 +4,7 @@
 // (canvas 변환: 새 자리로 옮기기 → k배 → 처음 겉 네모 왼쪽 위를 0으로). 옮겨도 다른 부품의 자리는 바뀌지 않는다(흐름 계산은 처음 자리 그대로).
 // 겉 네모는 재기만 하는 차례(pen.draw false)에서만 잰다. 그리는 차례에는 canvas 상태를 바꾸는 재기를 하나도 더하지 않는다.
 // 서버 요청·저장·주소·브라우저 저장소를 쓰지 않는다. 배치 계산은 src/lib/work/paper-layout.mjs, 화면 손잡이는 src/lib/work-paper-editor.ts.
+// 넣은 사진(13위 PR 4): 바탕 위·글 아래에 그린다(그리는 차례의 첫 부품 바로 앞, 결정 4 "사진은 늘 글 뒤"). 사진이 없으면 아무것도 더 그리지 않아 그림이 바이트까지 같다.
 import { font, wrap, type Pen, type TextOptions } from "./work-card-draw";
 
 export type PaperBox = { x: number; y: number; w: number; h: number };
@@ -11,27 +12,58 @@ export type PaperBox = { x: number; y: number; w: number; h: number };
 export type PaperZone = { left: number; top: number; right: number; bottom: number; name: string };
 export type PaperPlace = { x: number; y: number; k: number };
 export type PaperPlaces = Record<string, PaperPlace>;
-export type PaperPartKind = "title" | "body";
+export type PaperPartKind = "title" | "body" | "photo";
 export type PaperPartDef = { id: string; label: string; kind: PaperPartKind; pricedLabel?: string; zone?: string };
 // 부품의 겉 네모(그림 px)와 배율, 가장 작은 글자(그림만 있으면 null). edited가 false면 손대지 않은 처음 자리다(꾸밈이 가장자리를 넘을 수 있어 자리 검사를 건너뜀).
-export type PaperPartBox = { id: string; label: string; kind: PaperPartKind; x: number; y: number; w: number; h: number; k: number; minPx: number | null; edited?: boolean; zone?: PaperZone };
+export type PaperPartBox = { id: string; label: string; kind: PaperPartKind; x: number; y: number; w: number; h: number; k: number; minPx: number | null; edited?: boolean; zone?: PaperZone; photo?: boolean };
+// 넣은 사진 한 장: 다시 그린 canvas(긴 변 2,000px까지)와 크기 배율 1의 종이 위 크기(긴 변 360px). 자리는 배치 덮어쓰기(places)의 같은 열쇠(pic1 …)에 있다.
+export type PaperPhoto = { id: string; label: string; image: CanvasImageSource; w: number; h: number };
 // 편집 종이: 한 번 준비한 뒤 배치만 바꿔 다시 그린다. '기본' 모양의 DonePaper(work-done-card.ts)도 같은 꼴이다.
 export type EditPaper = {
   lockTop: number;
   overflow: boolean;
-  measure: (places: PaperPlaces) => PaperPartBox[];
-  draw: (places: PaperPlaces) => { parts: PaperPartBox[]; minPx: number };
+  // photos: 넣은 사진(자리가 places에 있는 것만 그림). 겉 네모 목록은 사진이 먼저(그리는 차례 = 손잡이 차례, 사진이 글 아래).
+  measure: (places: PaperPlaces, photos?: readonly PaperPhoto[]) => PaperPartBox[];
+  draw: (places: PaperPlaces, photos?: readonly PaperPhoto[]) => { parts: PaperPartBox[]; minPx: number };
 };
 // 모양 그리기 한 번의 결과: bottom·limit은 넘침 검사(원래 그대로), lockTop은 사무소 명시사항 칸 위 끝.
 export type PaperLayout = { bottom: number; limit: number; lockTop: number };
 // zones: 그 모양이 그리는 중에 정한 색 칸(경계가 글 길이에 따라 바뀌므로 그리는 차례마다 다시 적음). 부품 목록(paper-layout.mjs SHAPE_PARTS)은 칸 열쇠만 들고 있다.
-export type Composer = { places: PaperPlaces; records: Map<string, PaperBox & { minPx: number | null }>; zones: Record<string, PaperZone> };
+// under: 그리는 차례의 첫 부품 바로 앞에 한 번 부르는 것(넣은 사진 그리기). 없으면 아무것도 하지 않는다.
+export type Composer = { places: PaperPlaces; records: Map<string, PaperBox & { minPx: number | null }>; zones: Record<string, PaperZone>; under?: (() => void) | null };
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
+
+// 넣은 사진의 겉 네모(자리가 있는 것만, 넣은 차례). 사진은 글자 하한이 없고 늘 고친 자리다.
+export function photoBoxes(photos: readonly PaperPhoto[] | undefined, places: PaperPlaces): PaperPartBox[] {
+  return (photos ?? []).flatMap((photo) => {
+    const place = places[photo.id];
+    if (!place) return [];
+    return [{ id: photo.id, label: photo.label, kind: "photo" as const, x: place.x, y: place.y, w: photo.w * place.k, h: photo.h * place.k, k: place.k, minPx: null, edited: true, photo: true }];
+  });
+}
+// 넣은 사진을 그린다(자리가 있는 것만). canvas 상태는 save·restore로 되돌린다. 그릴 사진이 없으면 canvas를 건드리지 않는다.
+export function drawPhotos(ctx: CanvasRenderingContext2D, photos: readonly PaperPhoto[] | undefined, places: PaperPlaces) {
+  const list = photoBoxes(photos, places);
+  if (list.length === 0) return;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  for (const box of list) {
+    const photo = photos?.find((item) => item.id === box.id);
+    if (photo) ctx.drawImage(photo.image, box.x, box.y, box.w, box.h);
+  }
+  ctx.restore();
+}
 
 // 부품 하나를 그린다. box는 재기만 하는 차례에서만 불러 처음 겉 네모를 적어 둔다(그리는 차례에는 적어 둔 값을 씀).
 // 감싼 안에서 쓴 가장 작은 글자를 그 부품 것으로 따로 세고, 바깥 pen.minPx에도 그대로 남긴다(감싸기 전과 같은 값).
 export function part<T>(cx: Composer, pen: Pen, id: string, draw: () => T, box: () => PaperBox): T {
+  if (pen.draw && cx.under) {
+    const under = cx.under;
+    cx.under = null;
+    under();
+  }
   const place = pen.draw ? cx.places[id] : undefined;
   const first = cx.records.get(id);
   const was = pen.minPx;
@@ -123,7 +155,7 @@ export function composePaper(options: {
   const dy = Math.max(0, Math.min(options.maxDy, (layout.limit - layout.bottom) / 2));
   cx.records.clear();
   layout = options.run({ ctx, draw: false, minPx: 999, dy, pad, maxW }, cx, scale);
-  const measure = (places: PaperPlaces): PaperPartBox[] => defs.flatMap((def) => {
+  const measure = (places: PaperPlaces, photos?: readonly PaperPhoto[]): PaperPartBox[] => [...photoBoxes(photos, places), ...defs.flatMap((def) => {
     const first = cx.records.get(def.id);
     if (!first) return [];
     const place = places[def.id];
@@ -141,18 +173,21 @@ export function composePaper(options: {
       edited: Boolean(place),
       ...(def.zone && cx.zones[def.zone] ? { zone: cx.zones[def.zone] } : {}),
     }];
-  });
+  })];
   return {
     lockTop: layout.lockTop,
     overflow: layout.bottom > layout.limit,
     measure,
-    draw: (places) => {
+    draw: (places, photos) => {
       options.base(ctx);
       const pen: Pen = { ctx, draw: true, minPx: 999, dy, pad, maxW };
       cx.places = places;
+      cx.under = photoBoxes(photos, places).length > 0 ? () => drawPhotos(ctx, photos, places) : null;
       options.run(pen, cx, scale);
+      cx.under?.();
+      cx.under = null;
       cx.places = {};
-      return { parts: measure(places), minPx: pen.minPx };
+      return { parts: measure(places, photos), minPx: pen.minPx };
     },
   };
 }

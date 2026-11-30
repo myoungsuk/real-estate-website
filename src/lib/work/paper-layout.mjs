@@ -20,6 +20,9 @@ export const PAPER_EDIT_RULES = Object.freeze({
   scaleStep: 0.05,
   // 거래 완료 알림은 사진이 글을 덮어도 된다(사진은 늘 글 뒤에 그림, 13위 결정 4). 명시 글은 어떤 경우에도 덮지 못한다.
   photoOverText: true,
+  // 넣은 사진(13위 PR 4)의 크기 배율: 처음 긴 변 360px의 40% ~ 280%(144 ~ 1,008px). 사진에는 글자 하한이 없다.
+  photoMinRatio: 0.4,
+  photoMaxRatio: 2.8,
 });
 
 // 거래 완료 '기본' 모양의 움직이는 부품. 차례는 그리는 차례(뒤에 그린 것이 위)이자 Tab 차례다.
@@ -121,6 +124,7 @@ export function clampPlace(box, area) {
 // 크기 배율의 아래·위 끝. part.minPx는 지금 배율 k에서 그 부품의 가장 작은 글자(px, 그림만 있으면 null).
 // 24px 하한은 글자가 배율에 비례한다고 보고 어림하므로, 화면은 줄인 뒤 다시 재어 24px 밑이면 되돌린다.
 export function scaleLimits(part, rules = PAPER_EDIT_RULES) {
+  if (part.photo) return { min: rules.photoMinRatio, max: rules.photoMaxRatio };
   const ratio = rules.minRatio[part.kind] ?? rules.minRatio.body;
   const byPx = part.minPx ? (rules.minTextPx * part.k) / part.minPx : 0;
   return { min: round3(Math.max(ratio, byPx)), max: rules.maxRatio };
@@ -212,7 +216,7 @@ export function copyOverrides(overrides) {
 }
 export const isFirstLayout = (overrides) => Object.keys(overrides ?? {}).length === 0;
 
-// 되돌리기 기록(화면 메모리에만). 기록마다 배치 덮어쓰기 한 벌을 둔다(사진은 그림 대신 번호만 — PR 4).
+// 되돌리기 기록(화면 메모리에만). 기록마다 배치 덮어쓰기 한 벌을 둔다. 넣은 사진은 그림 대신 열쇠(pic1 …)와 자리만 남긴다(13위 PR 4, 그림은 편집기가 따로 둠).
 /** @typedef {Record<string, { x: number; y: number; k: number }>} PaperOverrides */
 /** @typedef {{ undo: PaperOverrides[]; redo: PaperOverrides[]; lastKey: string | null; lastAt: number }} PaperHistory */
 /** @returns {PaperHistory} */
