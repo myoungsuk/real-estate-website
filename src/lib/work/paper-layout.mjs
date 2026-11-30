@@ -35,6 +35,63 @@ export const DONE_PARTS = Object.freeze([
 ]);
 export const DONE_PRICED_MESSAGE_LABEL = "가격·안내 글";
 
+// 나머지 모양의 움직이는 부품(대조표 13위 PR 3, 2026-11-30 "11·13위 모두 끝까지"). 열쇠는 "종이:모양", 차례는 그리는 차례이자 Tab 차례다.
+// 사무소 명시사항 칸은 어느 모양에서도 부품이 아니다. zone이 있는 부품은 제 바탕색 칸 안에서만 움직인다(초록 글자를 크림색 바탕에 두면 보이지 않으므로).
+// 거래 완료 초록 카드는 가격을 위 '단지 이름·면적·가격'에, 보호 문장을 아래 '안내 글'에 묶는다(대장 전달 사용자 답 2026-11-30 15:21:22 "따로 묶음 (추천)").
+// 대표 소개는 그림에 로고가 없어 '대표 사진'·'한 줄 글' 둘만 움직인다. 영수증은 종이와 안의 글이 한 장이라 '영수증' 한 부품이다.
+const partDef = (id, label, kind, extra = {}) => Object.freeze({ id, label, kind, ...extra });
+export const SHAPE_PARTS = Object.freeze({
+  "done:basic": DONE_PARTS,
+  "done:white": Object.freeze([
+    partDef("logo", "로고", "title"),
+    partDef("name", "단지 이름·면적", "body"),
+    partDef("head", "큰 제목", "title"),
+    partDef("doc", "계약서 그림", "title"),
+    partDef("message", "안내 글", "body", { pricedLabel: DONE_PRICED_MESSAGE_LABEL }),
+    partDef("call", "상담 칸", "body"),
+  ]),
+  "done:green": Object.freeze([
+    partDef("brand", "상호", "body", { zone: "green" }),
+    partDef("head", "큰 제목", "title", { zone: "green" }),
+    partDef("name", "단지 이름·면적", "body", { zone: "green", pricedLabel: "단지 이름·면적·가격" }),
+    partDef("doc", "계약서 그림", "title"),
+    partDef("message", "안내 글", "body", { zone: "cream" }),
+    partDef("call", "전화·영업시간", "body", { zone: "cream" }),
+  ]),
+  "done:receipt": Object.freeze([
+    partDef("receipt", "영수증", "body"),
+    partDef("stamp", "도장", "title"),
+  ]),
+  "done:stamp": Object.freeze([
+    partDef("brand", "상호 줄", "body"),
+    partDef("seal", "큰 도장", "title"),
+    partDef("message", "안내 글", "body", { pricedLabel: DONE_PRICED_MESSAGE_LABEL }),
+    partDef("call", "상담 전화", "body"),
+  ]),
+  "intro:white": Object.freeze([partDef("photo", "대표 사진", "title"), partDef("line", "한 줄 글", "title")]),
+  "intro:green": Object.freeze([partDef("photo", "대표 사진", "title"), partDef("line", "한 줄 글", "title", { zone: "green" })]),
+  "intro:photo": Object.freeze([partDef("line", "한 줄 글", "title", { zone: "photo" }), partDef("photo", "대표 사진", "title")]),
+});
+/** @param {string} key */
+export const shapeParts = (key) => SHAPE_PARTS[key] ?? [];
+
+// 색 칸 이름(알림 글에 씀)과 칸 네모. 좌우는 종이 자유 칸과 같고, 두 색의 경계에서는 잠금 띠와 같은 16px을 띄운다.
+export const PAPER_ZONE_NAMES = Object.freeze({ green: "초록 칸", cream: "크림색 칸", photo: "큰 사진 칸" });
+/** @param {string} key @param {number} top @param {number} bottom */
+export function paperZone(key, top, bottom, rules = PAPER_EDIT_RULES) {
+  return { left: rules.margin, top, right: rules.width - rules.margin, bottom, name: PAPER_ZONE_NAMES[key] ?? key };
+}
+// 위 초록 칸·아래 크림색 칸(split: 두 색의 경계 y).
+/** @param {number} split */
+export function splitZones(split, rules = PAPER_EDIT_RULES) {
+  return { green: paperZone("green", rules.margin, split - rules.lockGap, rules), cream: paperZone("cream", split + rules.lockGap, rules.height - rules.margin, rules) };
+}
+// 편집 칸 = 종이 자유 칸과 색 칸이 겹친 곳.
+export function zoneArea(area, zone) {
+  if (!zone) return area;
+  return { left: Math.max(area.left, zone.left), top: Math.max(area.top, zone.top), right: Math.min(area.right, zone.right), bottom: Math.min(area.bottom, zone.bottom) };
+}
+
 /** @param {string} id @param {boolean} priced */
 export function donePartLabel(id, priced = false) {
   if (id === "message" && priced) return DONE_PRICED_MESSAGE_LABEL;
@@ -108,21 +165,27 @@ export function resizePlace(start, corner, dx, limits) {
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const fail = (code, part, message) => ({ ok: /** @type {const} */ (false), error: { code, partId: part?.id ?? null, message } });
 
-// 마지막 검사(그림 만들기 직전): ① 모두 종이 안 ② 잠금 띠와 겹치지 않음 ③ 글자 하한 ④ 명시 글이 사진에 덮이지 않음.
-// layout = { lockTop, parts: [{ id, label, kind, x, y, w, h, k, minPx, photo?, disclosure? }] }. 하나라도 어긋나면 까닭 한 줄을 돌려준다.
+// 마지막 검사(그림 만들기 직전): ① 모두 종이 안 ② 잠금 띠와 겹치지 않음 ③ 글자 하한 ④ 명시 글이 사진에 덮이지 않음 ⑤ 색 칸이 있는 부품은 제 칸 안(13위 PR 3).
+// layout = { lockTop, parts: [{ id, label, kind, x, y, w, h, k, minPx, edited?, zone?, photo?, disclosure? }] }. 하나라도 어긋나면 까닭 한 줄을 돌려준다.
+// edited가 false인 부품은 손대지 않은 처음 자리라 ①·②·③·⑤를 건너뛴다(계약서 그림의 도장처럼 처음부터 가장자리를 넘는 꾸밈이 있음). 값이 없으면('기본' 모양) 지금처럼 모두 본다.
 export function checkPaperLayout(layout, rules = PAPER_EDIT_RULES) {
   const parts = layout?.parts ?? [];
+  const moved = parts.filter((part) => part.edited !== false);
   const tol = 0.5;
   const bottom = layout.lockTop - rules.lockGap;
-  for (const part of parts) {
+  for (const part of moved) {
     if (part.x < rules.margin - tol || part.y < rules.margin - tol || part.x + part.w > rules.width - rules.margin + tol || part.y + part.h > rules.height - rules.margin + tol) {
       return fail("PAPER_OUTSIDE", part, `'${part.label}' 자리가 종이 밖이라 그림을 만들지 않았습니다. 종이 안으로 옮겨 주세요.`);
     }
     if (part.y + part.h > bottom + tol) {
       return fail("PAPER_LOCK_OVERLAP", part, `'${part.label}' 자리가 사무소 명시사항 띠에 닿아 그림을 만들지 않았습니다. 위로 옮기거나 작게 해 주세요.`);
     }
+    const zone = part.zone;
+    if (zone && (part.x < zone.left - tol || part.y < zone.top - tol || part.x + part.w > zone.right + tol || part.y + part.h > zone.bottom + tol)) {
+      return fail("PAPER_ZONE", part, `'${part.label}' 자리가 ${zone.name} 밖이라 그림을 만들지 않았습니다. ${zone.name} 안으로 옮겨 주세요.`);
+    }
   }
-  for (const part of parts) {
+  for (const part of moved) {
     if (part.photo) continue;
     const limits = scaleLimits(part, rules);
     if ((part.minPx !== null && part.minPx !== undefined && part.minPx < rules.minTextPx) || part.k < limits.min - 0.0005 || part.k > limits.max + 0.0005) {

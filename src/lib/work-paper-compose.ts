@@ -1,0 +1,158 @@
+// 홍보 종이 부품 나누기(대조표 13위 PR 3, 사용자 결정 2026-11-30 "11·13 추천대로"·"11·13위 모두 끝까지"): 거래 완료 나머지 4 모양·대표 소개 3 모양을 편집 종이에 싣는 바탕.
+// 모양 그리기 함수는 원래 차례 그대로 그리고, 움직이는 부품만 part()로 감싼다. 손대지 않은 부품은 감싸기 전과 같은 호출을 그대로 하므로 편집하지 않은 그림은 PNG 바이트까지 같다
+// (e2e/admin-paper-edit-shapes.spec.mjs가 e2e/support/paper-before/의 고정 사본과 견줌). 고친 부품만 겉 네모 왼쪽 위를 새 자리에 두고 배율 k로 늘이거나 줄여 그린다
+// (canvas 변환: 새 자리로 옮기기 → k배 → 처음 겉 네모 왼쪽 위를 0으로). 옮겨도 다른 부품의 자리는 바뀌지 않는다(흐름 계산은 처음 자리 그대로).
+// 겉 네모는 재기만 하는 차례(pen.draw false)에서만 잰다. 그리는 차례에는 canvas 상태를 바꾸는 재기를 하나도 더하지 않는다.
+// 서버 요청·저장·주소·브라우저 저장소를 쓰지 않는다. 배치 계산은 src/lib/work/paper-layout.mjs, 화면 손잡이는 src/lib/work-paper-editor.ts.
+import { font, wrap, type Pen, type TextOptions } from "./work-card-draw";
+
+export type PaperBox = { x: number; y: number; w: number; h: number };
+// 바탕색이 둘로 나뉜 모양에서 그 부품이 움직일 수 있는 색 칸(그림 px). 편집 칸은 이 칸과 종이 자유 칸이 겹친 곳이다.
+export type PaperZone = { left: number; top: number; right: number; bottom: number; name: string };
+export type PaperPlace = { x: number; y: number; k: number };
+export type PaperPlaces = Record<string, PaperPlace>;
+export type PaperPartKind = "title" | "body";
+export type PaperPartDef = { id: string; label: string; kind: PaperPartKind; pricedLabel?: string; zone?: string };
+// 부품의 겉 네모(그림 px)와 배율, 가장 작은 글자(그림만 있으면 null). edited가 false면 손대지 않은 처음 자리다(꾸밈이 가장자리를 넘을 수 있어 자리 검사를 건너뜀).
+export type PaperPartBox = { id: string; label: string; kind: PaperPartKind; x: number; y: number; w: number; h: number; k: number; minPx: number | null; edited?: boolean; zone?: PaperZone };
+// 편집 종이: 한 번 준비한 뒤 배치만 바꿔 다시 그린다. '기본' 모양의 DonePaper(work-done-card.ts)도 같은 꼴이다.
+export type EditPaper = {
+  lockTop: number;
+  overflow: boolean;
+  measure: (places: PaperPlaces) => PaperPartBox[];
+  draw: (places: PaperPlaces) => { parts: PaperPartBox[]; minPx: number };
+};
+// 모양 그리기 한 번의 결과: bottom·limit은 넘침 검사(원래 그대로), lockTop은 사무소 명시사항 칸 위 끝.
+export type PaperLayout = { bottom: number; limit: number; lockTop: number };
+// zones: 그 모양이 그리는 중에 정한 색 칸(경계가 글 길이에 따라 바뀌므로 그리는 차례마다 다시 적음). 부품 목록(paper-layout.mjs SHAPE_PARTS)은 칸 열쇠만 들고 있다.
+export type Composer = { places: PaperPlaces; records: Map<string, PaperBox & { minPx: number | null }>; zones: Record<string, PaperZone> };
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+// 부품 하나를 그린다. box는 재기만 하는 차례에서만 불러 처음 겉 네모를 적어 둔다(그리는 차례에는 적어 둔 값을 씀).
+// 감싼 안에서 쓴 가장 작은 글자를 그 부품 것으로 따로 세고, 바깥 pen.minPx에도 그대로 남긴다(감싸기 전과 같은 값).
+export function part<T>(cx: Composer, pen: Pen, id: string, draw: () => T, box: () => PaperBox): T {
+  const place = pen.draw ? cx.places[id] : undefined;
+  const first = cx.records.get(id);
+  const was = pen.minPx;
+  pen.minPx = 999;
+  let out: T;
+  if (place && first) {
+    const { ctx } = pen;
+    ctx.save();
+    ctx.translate(place.x, place.y);
+    ctx.scale(place.k, place.k);
+    ctx.translate(-first.x, -first.y);
+    out = draw();
+    ctx.restore();
+  } else out = draw();
+  const minPx = pen.minPx === 999 ? null : pen.minPx;
+  pen.minPx = Math.min(was, pen.minPx);
+  if (!pen.draw) cx.records.set(id, { ...box(), minPx });
+  return out;
+}
+
+// ── 겉 네모 재기(재기만 하는 차례에서만 부름) ──
+// 여러 조각으로 된 부품: 조각마다 겉 네모를 모아 합친다. add는 재기만 하는 차례에서만 네모를 잰다.
+export function pieces(pen: Pen) {
+  const list: PaperBox[] = [];
+  return { add: (box: () => PaperBox) => { if (!pen.draw) list.push(box()); }, box: () => union(...list) };
+}
+// text()와 같은 줄 나누기로 가장 긴 줄의 폭과 줄 수를 잰다. 정렬이 오른쪽·가운데면 x가 오른쪽 끝·가운데다.
+export function textBox(pen: Pen, value: string, x: number, y: number, { px, weight = 400, align = "left", maxW = pen.maxW, lh = 1.35 }: TextOptions): PaperBox {
+  pen.ctx.font = font(px, weight);
+  const lines = wrap(pen.ctx, value, maxW);
+  const w = Math.max(0, ...lines.map((line) => pen.ctx.measureText(line).width));
+  const left = align === "right" || align === "end" ? x - w : align === "center" ? x - w / 2 : x;
+  return { x: left, y, w, h: lines.length * px * lh };
+}
+export function union(...boxes: (PaperBox | null | undefined)[]): PaperBox {
+  const list = boxes.filter((box): box is PaperBox => Boolean(box));
+  if (list.length === 0) return { x: 0, y: 0, w: 0, h: 0 };
+  const left = Math.min(...list.map((box) => box.x));
+  const top = Math.min(...list.map((box) => box.y));
+  const right = Math.max(...list.map((box) => box.x + box.w));
+  const bottom = Math.max(...list.map((box) => box.y + box.h));
+  return { x: left, y: top, w: right - left, h: bottom - top };
+}
+export const circleBox = (cx: number, cy: number, r: number): PaperBox => ({ x: cx - r, y: cy - r, w: r * 2, h: r * 2 });
+// (cx, cy)를 가운데로 deg도 돌린 네모의 겉 네모.
+export function rotatedBox(box: PaperBox, cx: number, cy: number, deg: number): PaperBox {
+  const a = (deg * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const points = [[box.x, box.y], [box.x + box.w, box.y], [box.x, box.y + box.h], [box.x + box.w, box.y + box.h]].map(([x, y]) => [cx + (x - cx) * cos - (y - cy) * sin, cy + (x - cx) * sin + (y - cy) * cos]);
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+}
+// drawContractDoc(work-paper-parts.ts)과 같은 계산: 돌린 종이 + 아래 오른쪽 모서리에 걸친 도장(반지름 75·s, 종이와 같이 돈다).
+export function contractDocBox(x: number, y: number, w: number, deg: number): PaperBox {
+  const s = w / 420;
+  const h = Math.round(470 * s);
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const r = 75 * s;
+  const at = rotatedBox({ x: x + w - r + 30 * s, y: y + h - r + 30 * s, w: 0, h: 0 }, cx, cy, deg);
+  return union(rotatedBox({ x, y, w, h }, cx, cy, deg), circleBox(at.x, at.y, r));
+}
+
+// 준비: 모양 그리기(run)를 재기만 해서 자동 줄임 배율(scales 차례로, 넘치지 않는 첫 배율)과 내림(dy, 남는 세로 공간의 절반·maxDy까지)을 정하고, 그 값으로 한 번 더 재어 부품 겉 네모를 적는다.
+// 이 차례는 지금 모양 그리기(renderDoneShape·renderIntroCard)가 하던 것과 같다. draw(places)는 base(바탕 지우기) → run을 그리는 차례로 부른다.
+export function composePaper(options: {
+  ctx: CanvasRenderingContext2D;
+  defs: readonly PaperPartDef[];
+  priced?: boolean;
+  pad: number;
+  maxW: number;
+  scales: readonly number[];
+  maxDy: number;
+  base: (ctx: CanvasRenderingContext2D) => void;
+  run: (pen: Pen, cx: Composer, s: number) => PaperLayout;
+}): EditPaper {
+  const { ctx, defs, pad, maxW } = options;
+  const cx: Composer = { places: {}, records: new Map(), zones: {} };
+  const probe: Pen = { ctx, draw: false, minPx: 999, dy: 0, pad, maxW };
+  let scale = options.scales[0] ?? 1;
+  let layout: PaperLayout = { bottom: 0, limit: 0, lockTop: 0 };
+  for (const s of options.scales) {
+    scale = s;
+    layout = options.run(probe, cx, s);
+    if (layout.bottom <= layout.limit) break;
+  }
+  const dy = Math.max(0, Math.min(options.maxDy, (layout.limit - layout.bottom) / 2));
+  cx.records.clear();
+  layout = options.run({ ctx, draw: false, minPx: 999, dy, pad, maxW }, cx, scale);
+  const measure = (places: PaperPlaces): PaperPartBox[] => defs.flatMap((def) => {
+    const first = cx.records.get(def.id);
+    if (!first) return [];
+    const place = places[def.id];
+    const k = place ? place.k : 1;
+    return [{
+      id: def.id,
+      label: options.priced && def.pricedLabel ? def.pricedLabel : def.label,
+      kind: def.kind,
+      x: place ? place.x : first.x,
+      y: place ? place.y : first.y,
+      w: first.w * k,
+      h: first.h * k,
+      k,
+      minPx: first.minPx === null ? null : round2(first.minPx * k),
+      edited: Boolean(place),
+      ...(def.zone && cx.zones[def.zone] ? { zone: cx.zones[def.zone] } : {}),
+    }];
+  });
+  return {
+    lockTop: layout.lockTop,
+    overflow: layout.bottom > layout.limit,
+    measure,
+    draw: (places) => {
+      options.base(ctx);
+      const pen: Pen = { ctx, draw: true, minPx: 999, dy, pad, maxW };
+      cx.places = places;
+      options.run(pen, cx, scale);
+      cx.places = {};
+      return { parts: measure(places), minPx: pen.minPx };
+    },
+  };
+}

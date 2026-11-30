@@ -1,11 +1,14 @@
 // 홍보 종이 끌어 옮기기(대조표 13위 PR 2, 사용자 결정 2026-11-30 "11·13 추천대로") 순수 함수(src/lib/work/paper-layout.mjs).
 // 배치 당기기·크기 한계·마지막 검사·되돌리기 20단계를 본다. 그림이 지금과 바이트까지 같은지는 e2e/admin-paper-edit.spec.mjs가 본다.
+// 13위 PR 3: 모양별 부품 목록·색 칸(초록 칸·크림색 칸·큰 사진 칸)·손대지 않은 부품 건너뛰기를 더 본다(다른 모양 그림 바이트는 e2e/admin-paper-edit-shapes.spec.mjs).
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   DONE_PARTS,
   PAPER_EDIT_RULES,
+  PAPER_ZONE_NAMES,
+  SHAPE_PARTS,
   checkPaperLayout,
   clampPlace,
   copyOverrides,
@@ -15,14 +18,18 @@ import {
   freeArea,
   isFirstLayout,
   nudgePlace,
+  paperZone,
   pulledMessage,
   recordStep,
   redoStep,
   resizePlace,
   scaleLimits,
   selectionLine,
+  shapeParts,
+  splitZones,
   stepScale,
   undoStep,
+  zoneArea,
 } from "../src/lib/work/paper-layout.mjs";
 
 const LOCK = 1150;
@@ -173,8 +180,78 @@ test("알림 글", () => {
 });
 
 test("편집 부품은 서버 요청·저장·주소·브라우저 저장소를 쓰지 않는다", async () => {
-  for (const file of ["src/lib/work/paper-layout.mjs", "src/lib/work-paper-editor.ts", "src/lib/work-done-card.ts"]) {
+  for (const file of ["src/lib/work/paper-layout.mjs", "src/lib/work-paper-editor.ts", "src/lib/work-done-card.ts", "src/lib/work-paper-compose.ts", "src/components/admin/PaperEditSheet.astro"]) {
     const source = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /\bfetch\(|localStorage|sessionStorage|indexedDB|history\.(push|replace)State|location\.(href|search|hash)\s*=|sendBeacon|XMLHttpRequest/u, file);
   }
+});
+
+// ── 13위 PR 3: 다른 모양 편집 ──
+test("모양마다 부품 목록이 있고, 7가지 모양 모두 사무소 명시사항은 부품이 아니다", () => {
+  const ids = (key) => shapeParts(key).map((item) => item.id);
+  assert.equal(shapeParts("done:basic"), DONE_PARTS);
+  assert.deepEqual(ids("done:white"), ["logo", "name", "head", "doc", "message", "call"]);
+  assert.deepEqual(ids("done:green"), ["brand", "head", "name", "doc", "message", "call"]);
+  assert.deepEqual(ids("done:receipt"), ["receipt", "stamp"]);
+  assert.deepEqual(ids("done:stamp"), ["brand", "seal", "message", "call"]);
+  // 대표 소개는 그림에 로고가 없어 두 부품이다. 사진 크게는 한 줄 글이 사진 위에 먼저 그려진다(그리는 차례 = Tab 차례).
+  assert.deepEqual(ids("intro:white"), ["photo", "line"]);
+  assert.deepEqual(ids("intro:green"), ["photo", "line"]);
+  assert.deepEqual(ids("intro:photo"), ["line", "photo"]);
+  assert.deepEqual(shapeParts("done:없는모양"), []);
+  for (const [key, list] of Object.entries(SHAPE_PARTS)) {
+    assert.ok(Object.isFrozen(list), key);
+    assert.equal(list.some((item) => /명시/u.test(item.label)), false, key);
+    assert.equal(new Set(list.map((item) => item.id)).size, list.length, key);
+  }
+});
+
+test("초록 카드는 가격을 위 '단지 이름·면적'에, 보호 문장을 아래 '안내 글'에 묶고 각자 자기 색 칸에만 둔다", () => {
+  const green = Object.fromEntries(shapeParts("done:green").map((item) => [item.id, item]));
+  assert.equal(green.name.pricedLabel, "단지 이름·면적·가격");
+  assert.equal(green.message.pricedLabel, undefined);
+  assert.deepEqual(["brand", "head", "name"].map((id) => green[id].zone), ["green", "green", "green"]);
+  assert.deepEqual(["message", "call"].map((id) => green[id].zone), ["cream", "cream"]);
+  assert.equal(green.doc.zone, undefined, "계약서 그림은 두 색에 걸쳐 있어 칸 제한이 없다");
+  const intro = (key) => Object.fromEntries(shapeParts(key).map((item) => [item.id, item.zone]));
+  assert.deepEqual(intro("intro:white"), { photo: undefined, line: undefined });
+  assert.deepEqual(intro("intro:green"), { photo: undefined, line: "green" });
+  assert.deepEqual(intro("intro:photo"), { line: "photo", photo: undefined });
+});
+
+test("색 칸: 좌우는 자유 칸과 같고 두 색 경계에서 16px 띄운다, 편집 칸은 자유 칸과 겹친 곳", () => {
+  assert.deepEqual(PAPER_ZONE_NAMES, { green: "초록 칸", cream: "크림색 칸", photo: "큰 사진 칸" });
+  assert.deepEqual(splitZones(700), {
+    green: { left: 24, top: 24, right: 1056, bottom: 684, name: "초록 칸" },
+    cream: { left: 24, top: 716, right: 1056, bottom: 1326, name: "크림색 칸" },
+  });
+  assert.deepEqual(paperZone("photo", 24, 604), { left: 24, top: 24, right: 1056, bottom: 604, name: "큰 사진 칸" });
+  const area = freeArea(LOCK);
+  assert.equal(zoneArea(area, undefined), area);
+  assert.deepEqual(zoneArea(area, splitZones(700).green), { left: 24, top: 24, right: 1056, bottom: 684 });
+  // 크림색 칸 아래 끝보다 잠금 띠 위 16px이 먼저다.
+  assert.deepEqual(zoneArea(area, splitZones(700).cream), { left: 24, top: 716, right: 1056, bottom: LOCK - 16 });
+  // 칸 안으로 당기기: 초록 칸 아래 끝을 넘으면 칸 끝에 붙인다.
+  const pulled = clampPlace({ x: 72, y: 650, w: 400, h: 80 }, zoneArea(area, splitZones(700).green));
+  assert.deepEqual(pulled, { x: 72, y: 604, pulled: true, fits: true });
+});
+
+test("마지막 검사: 고친 부품이 자기 색 칸 밖이면 PAPER_ZONE, 손대지 않은 부품(edited false)은 자리·크기 검사를 건너뛴다", () => {
+  const zone = splitZones(700).green;
+  const inZone = part({ y: 500, h: 120, zone, edited: true });
+  assert.equal(checkPaperLayout({ lockTop: LOCK, parts: [inZone] }).ok, true);
+  const out = checkPaperLayout({ lockTop: LOCK, parts: [part({ y: 600, h: 120, zone, edited: true })] });
+  assert.equal(out.ok, false);
+  assert.equal(out.error.code, "PAPER_ZONE");
+  assert.equal(out.error.message, "'단지 이름' 자리가 초록 칸 밖이라 그림을 만들지 않았습니다. 초록 칸 안으로 옮겨 주세요.");
+  // 처음 자리 그대로인 부품은 꾸밈(계약서 그림 도장 등)이 가장자리를 넘거나, 자동으로 줄여 글자가 24px 밑이어도 막지 않는다.
+  const untouched = [part({ id: "doc", label: "계약서 그림", x: 700, w: 400, edited: false }), part({ id: "message", label: "안내 글", minPx: 22.4, edited: false })];
+  assert.equal(checkPaperLayout({ lockTop: LOCK, parts: untouched }).ok, true);
+  // 같은 부품을 고치면 막는다(24px 기준은 그대로).
+  const small = checkPaperLayout({ lockTop: LOCK, parts: [part({ id: "message", label: "안내 글", minPx: 22.4, edited: true })] });
+  assert.equal(small.error.code, "PAPER_TEXT_SIZE");
+  const outside = checkPaperLayout({ lockTop: LOCK, parts: [part({ id: "doc", label: "계약서 그림", x: 700, w: 400, edited: true })] });
+  assert.equal(outside.error.code, "PAPER_OUTSIDE");
+  // edited가 없는 옛 부품('기본' 모양)은 전처럼 모두 본다.
+  assert.equal(checkPaperLayout({ lockTop: LOCK, parts: [part({ x: 700, w: 400 })] }).error.code, "PAPER_OUTSIDE");
 });
