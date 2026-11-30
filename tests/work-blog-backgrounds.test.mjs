@@ -118,7 +118,8 @@ test("배경 그림: 3장을 받아 그대로 돌려주고, 하루 1편·실제 
   assert.equal(rows(database, "SELECT COUNT(*) AS n FROM blog_drafts")[0].n, 0, "초안 행을 만들지 않음");
   assert.doesNotMatch(dumpAll(database), /ZZDESC|벚꽃/u, "D1 어디에도 설명 0");
   const logText = JSON.stringify(logs);
-  assert.doesNotMatch(logText, /ZZDESC|벚꽃|b64|\/9j\//u, "로그에 설명·그림 0");
+  // 요청 번호(무작위 UUID)에 "b64"가 우연히 들어갈 수 있어, 응답 칸 이름 b64_json 전체로 찾는다(2026-11-30 로컬 시험에서 한 번 떨어짐).
+  assert.doesNotMatch(logText, /ZZDESC|벚꽃|b64_json|\/9j\//u, "로그에 설명·그림 0");
   const openaiLog = logs.find((entry) => entry.event === "blog_image_openai");
   assert.equal(openaiLog.status, 200);
   assert.equal(openaiLog.outputTokens, 4_500);
