@@ -13,6 +13,7 @@ import { formatDate } from "../../../lib/work/ad-disclosure.mjs";
 import { INTAKE_KINDS, INTAKE_KIND_DEFAULT } from "../../../lib/work/listing-intake.mjs";
 import { LISTING_PICK_MAX, LISTING_SHAPES, LISTING_SHAPE_DEFAULT, bigPriceText, listingOfficeBlockReason, listingPaperSources } from "../../../lib/work/listing-paper.mjs";
 import { paperCopyFields } from "../../../lib/work/paper-copy.mjs";
+import { LIST_PICK_MAX, LIST_PICK_MIN, LIST_SHAPES, LIST_SHAPE_DEFAULT } from "../../../lib/work/listing-list.mjs";
 
 // 매물 안내지·비교표(보드 45번 D, 운영자 결정 2026-11-20 23:32:49 "관리자 화면에서만", 23:41:16 "A 매물 종이"·"만들 때마다 넣고 저장 안 함"·"넣지 않기").
 // - 공개 매물(naver-listings.json)만 빌드 때 목록으로 그린다. 고른 매물마다 글 초안(P3)과 같은 명시사항 칸(work-disclosure-fields.ts)을 채운다.
@@ -27,7 +28,11 @@ const listingCopy = paperCopyFields("listing", office);
 const shapeComplexes = complexes
   .filter((complex) => complex.status === "published" && complex.image?.src)
   .map((complex) => ({ slug: complex.slug, name: complex.name, aliases: complex.aliases ?? [], status: complex.status, image: { src: complex.image.src, alt: complex.image.alt ?? "" } }));
-const pageData = JSON.stringify({ checkedAt: naverListings.checkedAt, sources, complexes: shapeComplexes }).replace(/</gu, "\\u003c");
+// 한 단지 목록지(대조표 13위 PR 7a)가 같은 단지인지 볼 때 쓰는 공개 단지 이름·별칭(사진이 없는 공개 단지도 넣음).
+const listComplexes = complexes
+  .filter((complex) => complex.status === "published")
+  .map((complex) => ({ slug: complex.slug, name: complex.name, aliases: complex.aliases ?? [], status: complex.status }));
+const pageData = JSON.stringify({ checkedAt: naverListings.checkedAt, sources, complexes: shapeComplexes, listComplexes }).replace(/</gu, "\\u003c");
 const officeBlocked = listingOfficeBlockReason(office);
 const tradeLabels: Record<string, string> = { sale: "매매", jeonse: "전세", "monthly-rent": "월세" };
 const metaOf = (source: (typeof sources)[number]) => {
@@ -39,7 +44,7 @@ const metaOf = (source: (typeof sources)[number]) => {
 
 <AdminLayout
   title="매물 안내지 | 행복한부동산 관리자"
-  description="공개 매물 1 ~ 3건으로 손님에게 보낼 매물 안내지·비교표 그림을 만드는 관리자 업무 도구입니다."
+  description="공개 매물 1 ~ 3건으로 매물 안내지·비교표를, 같은 단지 2 ~ 4건으로 한 단지 목록지를 만드는 관리자 업무 도구입니다."
 >
   <div class="work-ui work-doc paper lp" data-lp>
     <header class="work-doc__header">
@@ -50,7 +55,7 @@ const metaOf = (source: (typeof sources)[number]) => {
       <span class="admin-stage-badge">저장하지 않음</span>
     </header>
 
-    <p class="work-doc__lead">공개 매물 1건은 안내지로, 2 ~ {LISTING_PICK_MAX}건은 비교표로 그림을 만듭니다. 넣은 값은 저장하지 않고 화면을 닫으면 사라집니다.</p>
+    <p class="work-doc__lead">공개 매물 1건은 안내지로, 2 ~ {LISTING_PICK_MAX}건은 비교표로, 같은 단지 {LIST_PICK_MIN} ~ {LIST_PICK_MAX}건은 한 단지 목록지로 그림을 만듭니다. 넣은 값은 저장하지 않고 화면을 닫으면 사라집니다.</p>
 
     <AdminPageHelp page="/admin/work/listing-paper/" />
 
@@ -65,7 +70,16 @@ const metaOf = (source: (typeof sources)[number]) => {
       <>
         <section class="work-tool lp-step" aria-labelledby="lp-pick-title">
           <h2 id="lp-pick-title"><span class="lp-step__no" aria-hidden="true">1</span>매물 담기</h2>
-          <p class="work-help">한 장에 {LISTING_PICK_MAX}건까지, 처음 담은 매물과 종류·거래 형태가 같은 매물만 담습니다. 분양권은 명시 기준을 정하지 않아 담을 수 없습니다. 네이버 부동산 공개 매물 {sources.length}건({formatDate(naverListings.checkedAt)} 확인).</p>
+          {/* 만들 것(대조표 13위 PR 7a, 사용자 답 2026-11-30 19:29:54 "전부 추천대로"): 바꾸면 담은 매물·넣은 값·만든 그림을 모두 비운다(담은 것이 있으면 한 번 묻는다). 고른 값은 화면 메모리(라디오)에만 있다. */}
+          <div class="paper-shape-field">
+            <p id="lp-kind-title">만들 것</p>
+            <div class="rt-styles paper-shapes" role="radiogroup" aria-labelledby="lp-kind-title">
+              <label class="rt-style"><input type="radio" name="lp-kind" value="single" checked autocomplete="off" data-lp-kind /><span>안내지·비교표(1 ~ {LISTING_PICK_MAX}건)</span></label>
+              <label class="rt-style"><input type="radio" name="lp-kind" value="list" autocomplete="off" data-lp-kind /><span>한 단지 목록지({LIST_PICK_MIN} ~ {LIST_PICK_MAX}건)</span></label>
+            </div>
+          </div>
+          <p class="work-help" data-lp-help="single">한 장에 {LISTING_PICK_MAX}건까지, 처음 담은 매물과 종류·거래 형태가 같은 매물만 담습니다. 분양권은 명시 기준을 정하지 않아 담을 수 없습니다. 네이버 부동산 공개 매물 {sources.length}건({formatDate(naverListings.checkedAt)} 확인).</p>
+          <p class="work-help" data-lp-help="list" hidden>한 장에 {LIST_PICK_MAX}건까지, 처음 담은 매물과 같은 단지·종류·거래 형태인 매물만 담습니다. 분양권은 담을 수 없습니다. 네이버 부동산 공개 매물 {sources.length}건({formatDate(naverListings.checkedAt)} 확인).</p>
           <div class="work-row">
             <label class="work-row__label" for="lp-query">매물 찾기</label>
             <div class="work-row__control">
@@ -97,6 +111,7 @@ const metaOf = (source: (typeof sources)[number]) => {
         <section class="work-tool lp-step" aria-labelledby="lp-make-title">
           <h2 id="lp-make-title"><span class="lp-step__no" aria-hidden="true">3</span>그림 만들기</h2>
           <p class="work-help">그림에는 담은 순서대로 싣고, '가장 낮은' 같은 표시는 하지 않습니다. 호수·손님 정보는 넣지 않고 파일 이름에는 날짜만 들어갑니다.</p>
+          <div data-lp-mode="single">
           <div class="paper-shape-field">
             <p id="lp-shape-title">모양</p>
             <div class="rt-styles paper-shapes" role="radiogroup" aria-labelledby="lp-shape-title">
@@ -107,6 +122,25 @@ const metaOf = (source: (typeof sources)[number]) => {
           </div>
           <p class="work-help">'기본' 밖의 모양은 위에 가격을 크게, 아래에 명시사항 표를 싣습니다. 표 글씨를 20px보다 작게 하지 않으므로, 자리가 모자라면 만들지 않습니다. 그때는 담은 매물을 줄이거나 '기본'을 고릅니다. '사진 크게'는 담은 매물이 모두 같은 단지일 때만 그 단지 사진을 쓰고, 아니면 건물 그림을 씁니다.</p>
           <PaperCopyFields tool="listing" fields={listingCopy} shape={LISTING_SHAPE_DEFAULT} note="고른 모양에 새로 쓴 글(상담 줄·큰 제목·꼬리표)만 고칩니다. 가격·매물 줄·명시사항 표·사무소 명시사항은 여기서 바꾸지 않습니다. 동 번호·호수·다른 전화번호는 넣을 수 없습니다." />
+          </div>
+          {/* 한 단지 목록지 칸(13위 PR 7a). 모양 5개·'추천' 한 줄은 화면 메모리에만. 편집 종이는 7b에서 붙인다. */}
+          <div data-lp-mode="list" hidden>
+            <p class="work-help">한 줄에 매물 하나씩 싣습니다. 모든 줄에 같은 값은 위 '공통' 칸에 한 번만 싣고, 줄마다 다른 값은 줄 아래 작은 글로 싣습니다. 소재지는 지번이 모두 같으면 공통 칸에 싣고 층은 줄마다 싣습니다. 작은 글은 20px보다 작게 하지 않으므로, 자리가 모자라면 만들지 않습니다.</p>
+            <div class="paper-shape-field">
+              <p id="lp-list-shape-title">모양</p>
+              <div class="rt-styles paper-shapes" role="radiogroup" aria-labelledby="lp-list-shape-title">
+                {LIST_SHAPES.map(([value, label]) => (
+                  <label class="rt-style"><input type="radio" name="lp-list-shape" value={value} checked={value === LIST_SHAPE_DEFAULT} autocomplete="off" data-lp-list-shape /><span>{label}</span></label>
+                ))}
+              </div>
+            </div>
+            <div class="work-row">
+              <label class="work-row__label" for="lp-recommend">'추천' 꼬리표(한 줄만)</label>
+              <div class="work-row__control">
+                <select id="lp-recommend" autocomplete="off" data-lp-recommend><option value="">달지 않음</option></select>
+              </div>
+            </div>
+          </div>
           <div class="work-receipt__actions">
             <button class="work-primary-button" type="button" disabled data-lp-make>안내지 그림 만들기</button>
             <a class="work-primary-button" data-lp-download hidden>그림 저장</a>
@@ -155,6 +189,7 @@ const metaOf = (source: (typeof sources)[number]) => {
     import disclosureRules from "../../../data/work/ad-disclosure-rules.json";
     import { prepareComparePaper, prepareListingPaper, renderCompareCard, renderListingCard, type CompareSheet, type ListingSheet } from "../../../lib/work-listing-card";
     import { prepareListingShape, renderListingShape, type ListingShape, type ShapeSheet } from "../../../lib/work-listing-shapes";
+    import { renderListShape, type ListShape } from "../../../lib/work-listing-list-card";
     import type { PaperPartBox } from "../../../lib/work-paper-compose";
     import { createPaperEditor, type PaperEditChange } from "../../../lib/work-paper-editor";
     import { LISTING_EDIT_RULES, checkPaperLayout, isFirstLayout, pulledMessage } from "../../../lib/work/paper-layout.mjs";
@@ -173,11 +208,14 @@ const metaOf = (source: (typeof sources)[number]) => {
       pickBlockReason,
       shapeComplex,
     } from "../../../lib/work/listing-paper.mjs";
+    import { LIST_PICK_MAX, LIST_PICK_MIN, LIST_SHAPE_DEFAULT, buildListSheet, listFileName, listPickBlockReason } from "../../../lib/work/listing-list.mjs";
     import { matchesBlogSourceQuery } from "../../../lib/work/blog-sources.mjs";
     import { INTAKE_KINDS, INTAKE_KIND_DEFAULT } from "../../../lib/work/listing-intake.mjs";
 
     type Source = DisclosureSource & { blockedReason: string | null; facts: Record<string, unknown> };
-    type Picked = { source: Source; box: HTMLElement; count: HTMLElement; fields: ReturnType<typeof createDisclosureFields> };
+    type Picked = { source: Source; box: HTMLElement; count: HTMLElement; copyFirst: HTMLButtonElement; fields: ReturnType<typeof createDisclosureFields> };
+    // '첫 매물 값 가져오기'(13위 PR 7a)가 1번 매물에서 옮겨 넣는 칸: 같은 단지면 대개 같은 값.
+    const COPY_FIRST_KEYS = ["location", "kind", "approvalDate", "parking"];
 
     const root = document.querySelector<HTMLElement>("[data-lp]");
 
@@ -233,9 +271,18 @@ const metaOf = (source: (typeof sources)[number]) => {
         const editHost = preview.querySelector<HTMLElement>("[data-paper-edit]");
         const lockName = LISTING_EDIT_RULES.lockName;
 
-        const pageData = JSON.parse(root.querySelector("[data-lp-data]")?.textContent ?? "{}") as { checkedAt?: string; sources?: Source[]; complexes?: { slug: string; name: string; aliases: string[]; status: string; image: { src: string; alt: string } }[] };
+        const pageData = JSON.parse(root.querySelector("[data-lp-data]")?.textContent ?? "{}") as { checkedAt?: string; sources?: Source[]; complexes?: { slug: string; name: string; aliases: string[]; status: string; image: { src: string; alt: string } }[]; listComplexes?: { slug: string; name: string; aliases: string[]; status: string }[] };
         const shapeInputs = [...root.querySelectorAll<HTMLInputElement>("[data-lp-shape]")];
         const chosenShape = () => (shapeInputs.find((input) => input.checked)?.value ?? "basic") as ListingShape;
+        // 만들 것(안내지·비교표 / 한 단지 목록지)과 목록지 모양·'추천' 줄. 모두 화면 메모리(라디오·고르기 칸)에만 있다.
+        const kindInputs = [...root.querySelectorAll<HTMLInputElement>("[data-lp-kind]")];
+        const listShapeInputs = [...root.querySelectorAll<HTMLInputElement>("[data-lp-list-shape]")];
+        const recommend = pick<HTMLSelectElement>("[data-lp-recommend]");
+        const listComplexes = pageData.listComplexes ?? [];
+        let paperKind = "single";
+        const listMode = () => paperKind === "list";
+        const pickMax = () => (listMode() ? LIST_PICK_MAX : LISTING_PICK_MAX);
+        const chosenListShape = () => (listShapeInputs.find((input) => input.checked)?.value ?? LIST_SHAPE_DEFAULT) as ListShape;
         const sources = pageData.sources ?? [];
         const byId = new Map(sources.map((source) => [source.id, source]));
         const items = [...list.querySelectorAll<HTMLElement>("[data-lp-item]")];
@@ -290,7 +337,7 @@ const metaOf = (source: (typeof sources)[number]) => {
             const reasonEl = li.querySelector<HTMLElement>("[data-lp-reason]");
             if (!source || !button || !mark || !reasonEl) continue;
             const isPicked = picked.some((entry) => entry.source.id === id);
-            const reason = isPicked ? null : pickBlockReason(source, picked.map((entry) => entry.source));
+            const reason = isPicked ? null : blockReason(source);
             button.setAttribute("aria-pressed", String(isPicked));
             button.disabled = Boolean(reason);
             li.classList.toggle("lp-item--picked", isPicked);
@@ -302,10 +349,24 @@ const metaOf = (source: (typeof sources)[number]) => {
             if (visible) shown += 1;
           }
           empty.hidden = shown > 0;
-          pickedLine.textContent = `담은 매물 ${picked.length} / ${LISTING_PICK_MAX}`;
+          pickedLine.textContent = `담은 매물 ${picked.length} / ${pickMax()}`;
           fillEmpty.hidden = picked.length > 0;
           make.disabled = picked.length === 0;
-          make.textContent = picked.length > 1 ? "비교표 그림 만들기" : "안내지 그림 만들기";
+          make.textContent = listMode() ? "목록지 그림 만들기" : picked.length > 1 ? "비교표 그림 만들기" : "안내지 그림 만들기";
+          renderRecommend();
+        }
+        // 담기 막기: 목록지는 같은 단지·종류·거래 형태 4건까지, 안내지·비교표는 지금 그대로(3건).
+        function blockReason(source: Source) {
+          const pickedSources = picked.map((entry) => entry.source);
+          return listMode() ? listPickBlockReason(source, pickedSources, listComplexes) : pickBlockReason(source, pickedSources);
+        }
+        // '추천' 꼬리표 고르기: 담은 매물 줄만, 한 줄만. 뺀 매물을 고르고 있었으면 '달지 않음'으로 돌린다.
+        function renderRecommend() {
+          const keep = recommend.value;
+          const options = [new Option("달지 않음", "")];
+          picked.forEach((entry, index) => options.push(new Option(`${index + 1}번 · ${entry.source.title}`, entry.source.id)));
+          recommend.replaceChildren(...options);
+          recommend.value = picked.some((entry) => entry.source.id === keep) ? keep : "";
         }
 
         function renderCount(entry: Picked) {
@@ -329,11 +390,18 @@ const metaOf = (source: (typeof sources)[number]) => {
           count.className = "bl-count";
           count.setAttribute("role", "status");
           const fieldsBox = document.createElement("div");
-          box.append(head, count, fieldsBox);
+          // '첫 매물 값 가져오기'는 목록지에서 2번째 줄부터만 보인다(renumber).
+          const copyFirst = document.createElement("button");
+          copyFirst.type = "button";
+          copyFirst.className = "work-secondary-button lp-form__copy";
+          copyFirst.textContent = "첫 매물 값 가져오기";
+          copyFirst.hidden = true;
+          box.append(head, count, copyFirst, fieldsBox);
           forms.append(box);
           const fields = createDisclosureFields(fieldsBox, { rules: disclosureRules, office, officePhone: office.mobile, idPrefix: `lp${formNo}` });
           fields.build(source);
-          const entry: Picked = { source, box, count, fields };
+          const entry: Picked = { source, box, count, copyFirst, fields };
+          copyFirst.addEventListener("click", () => copyFromFirst(entry));
           const onChange = () => {
             fields.refresh();
             renderCount(entry);
@@ -351,7 +419,34 @@ const metaOf = (source: (typeof sources)[number]) => {
           picked.forEach((entry, index) => {
             const head = entry.box.querySelector<HTMLElement>(".lp-form__title");
             if (head) head.textContent = picked.length > 1 ? `${index + 1}. ${entry.source.title}` : entry.source.title;
+            entry.copyFirst.hidden = !(listMode() && index > 0);
           });
+        }
+        // 1번 매물의 소재지·건물 종류·사용승인일·주차 칸을 이 매물 칸에 옮겨 넣는다. 같은 종류면 칸 모양이 같으므로 같은 차례의 입력끼리 옮긴다.
+        // 1번에서 비어 있는 칸은 옮기지 않는다(이 매물에 넣은 값을 지우지 않음). 층·방·관리비처럼 매물마다 다른 칸은 건드리지 않는다.
+        function copyFromFirst(entry: Picked) {
+          const first = picked[0];
+          const at = picked.indexOf(entry);
+          if (!first || at < 1) return;
+          const copied: string[] = [];
+          for (const key of COPY_FIRST_KEYS) {
+            const from = [...(first.fields.rows.get(key)?.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select") ?? [])];
+            const to = [...(entry.fields.rows.get(key)?.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select") ?? [])];
+            if (from.length === 0 || from.length !== to.length) continue;
+            const isChoice = (input: HTMLInputElement | HTMLSelectElement) => input instanceof HTMLInputElement && (input.type === "radio" || input.type === "checkbox");
+            const filled = from.some((input) => (isChoice(input) ? (input as HTMLInputElement).checked : input.value.trim() !== ""));
+            if (!filled) continue;
+            from.forEach((input, index) => {
+              const target = to[index];
+              if (isChoice(input) && target instanceof HTMLInputElement) target.checked = (input as HTMLInputElement).checked;
+              else target.value = input.value;
+            });
+            copied.push(disclosureFieldLabel(key));
+          }
+          entry.fields.refresh();
+          renderCount(entry);
+          clearImage();
+          setStatus(copied.length > 0 ? `${at + 1}번 매물에 1번 매물의 ${copied.join("·")} 값을 넣었습니다. 층·방·관리비처럼 매물마다 다른 칸은 직접 확인해 주세요.` : "1번 매물에 넣은 소재지·건물 종류·사용승인일·주차 값이 아직 없습니다.", copied.length > 0 ? "success" : "idle");
         }
 
         list.addEventListener("click", (event) => {
@@ -364,7 +459,7 @@ const metaOf = (source: (typeof sources)[number]) => {
             picked[at].box.remove();
             picked.splice(at, 1);
             renumber();
-          } else if (!pickBlockReason(source, picked.map((entry) => entry.source))) {
+          } else if (!blockReason(source)) {
             addPicked(source);
           }
           clearImage();
@@ -384,6 +479,11 @@ const metaOf = (source: (typeof sources)[number]) => {
 
         make.addEventListener("click", async () => {
           if (picked.length === 0) return;
+          if (listMode() && picked.length < LIST_PICK_MIN) {
+            clearImage();
+            setStatus(`목록지는 ${LIST_PICK_MIN}건부터 만듭니다. 1건은 '안내지·비교표'로 만들어 주세요.`, "error");
+            return;
+          }
           touched = true;
           clearImage();
           const ready: { title: string; price: string }[] = [];
@@ -403,6 +503,10 @@ const metaOf = (source: (typeof sources)[number]) => {
               return;
             }
             ready.push(checked.item);
+          }
+          if (listMode()) {
+            await makeList(ready);
+            return;
           }
           const compare = ready.length > 1;
           const shape = chosenShape();
@@ -482,6 +586,83 @@ const metaOf = (source: (typeof sources)[number]) => {
           }
         });
 
+        // 한 단지 목록지 그리기(13위 PR 7a). 편집 종이는 아직 붙이지 않아(7b) 그림을 그대로 보인다.
+        async function makeList(ready: { title: string; price: string }[]) {
+          const built = buildListSheet(ready, office, pageData.checkedAt ?? null, { complexes: listComplexes, pick: recommend.value || null });
+          if (!built.ok || !built.sheet) {
+            setStatus(built.error ?? "그림을 만들 수 없습니다.", "error");
+            return;
+          }
+          const sheet = built.sheet;
+          const mine = ++token;
+          make.disabled = true;
+          try {
+            const result = await renderListShape(canvas, chosenListShape(), sheet);
+            if (mine !== token) return;
+            if (!result.fits) {
+              setStatus("명시사항을 20px보다 작게 하지 않으므로 자리가 모자라 만들지 않았습니다. 담은 매물을 줄이거나 다른 모양을 골라 주세요.", "error");
+              return;
+            }
+            const alt = `매물 목록: ${sheet.heading} ${sheet.rows.length}건`;
+            if (editHost) editHost.hidden = true;
+            image.hidden = false;
+            image.src = result.dataUrl;
+            image.alt = alt;
+            preview.hidden = false;
+            download.href = result.dataUrl;
+            download.download = listFileName(todayInKorea());
+            download.hidden = false;
+            syncShare();
+            const printed = document.createElement("img");
+            printed.src = result.dataUrl;
+            printed.alt = alt;
+            sheetBox.replaceChildren(printed);
+            print.hidden = false;
+            setStatus(`✓ 목록지 그림을 만들었습니다(${sheet.rows.length}건 · 작은 글 ${result.detailPx}px). 보내기 전에 숫자를 한 번 더 확인하고 '그림 저장'이나 '종이로 뽑기(A4)'를 누르세요.`, "success");
+          } catch {
+            if (mine === token) setStatus("그림을 만들지 못했습니다. 다시 눌러 주세요.", "error");
+          } finally {
+            if (mine === token) make.disabled = picked.length === 0;
+          }
+        }
+
+        // 만들 것을 바꾸면 담은 매물·넣은 값·만든 그림을 비운다. 담은 것이 있으면 한 번 묻고, 그만두면 고른 값을 되돌린다.
+        function showPaperKind(next: string) {
+          paperKind = next === "list" ? "list" : "single";
+          for (const input of kindInputs) input.checked = input.value === paperKind;
+          for (const box of root!.querySelectorAll<HTMLElement>("[data-lp-help]")) box.hidden = box.dataset.lpHelp !== paperKind;
+          for (const box of root!.querySelectorAll<HTMLElement>("[data-lp-mode]")) box.hidden = box.dataset.lpMode !== paperKind;
+        }
+        for (const input of kindInputs) {
+          input.addEventListener("change", () => {
+            if (!input.checked || input.value === paperKind) return;
+            if (picked.length > 0 && !window.confirm("만들 것을 바꾸면 담은 매물과 넣은 값을 모두 비웁니다. 바꿀까요?")) {
+              showPaperKind(paperKind);
+              return;
+            }
+            for (const entry of picked) entry.box.remove();
+            picked = [];
+            touched = false;
+            showPaperKind(input.value);
+            clearImage();
+            setStatus("", "idle");
+            renderList();
+          });
+        }
+        // 목록지 모양을 바꾸면 그림이 있을 때만 같은 값으로 다시 그린다.
+        for (const input of listShapeInputs) {
+          input.addEventListener("change", () => {
+            const had = !preview.hidden;
+            clearImage();
+            setStatus("", "idle");
+            if (had) make.click();
+          });
+        }
+        recommend.addEventListener("change", () => {
+          clearImage();
+          setStatus("", "idle");
+        });
+
         // '문구 고치기': 글을 고치면 만든 그림을 버린다.
         const listingCopy = bindCopyFields(root, "listing", () => {
           clearImage();
@@ -500,6 +681,8 @@ const metaOf = (source: (typeof sources)[number]) => {
 
         const reset = () => {
           for (const input of shapeInputs) input.checked = input.value === "basic";
+          for (const input of listShapeInputs) input.checked = input.value === LIST_SHAPE_DEFAULT;
+          showPaperKind("single");
           listingCopy?.resetAll();
           for (const entry of picked) entry.box.remove();
           picked = [];
