@@ -3612,3 +3612,43 @@ button.cal-row .cal-row__go { color: var(--ad-blue); font-size: 1rem; font-weigh
 .dn-judge ul { margin: 6px 0 0; padding-left: 1.2em; font-weight: 500; }
 .dn-quiet { margin: 0; color: var(--ds-ink-soft); font-size: 0.95rem; }
 .dn-page .work-primary-button:disabled { border: 1px solid var(--ds-edge); color: var(--ds-ink-soft); background: var(--ds-paper-2); opacity: 1; cursor: not-allowed; }
+
+/* 안내 문자 '저장한 문구'(중개날개 대조표 12위). 특약 메모 바로 아래 접힌 칸. 고른 거르기는 짙은 채움 + "✓"(색만으로 알리지 않음). */
+.ms-box { display: grid; gap: 10px; margin-top: 12px; }
+.ms-box [hidden] { display: none !important; }
+.ms-toggle { justify-self: start; flex: 0 0 auto; gap: 4px; }
+.ms-toggle[aria-expanded="true"] { color: var(--ds-paper); background: var(--ds-navy); }
+.ms-panel { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: var(--ds-paper-2); }
+.ms-panel p { margin: 0; }
+.ms-note { color: var(--ds-ink-soft); font-size: 1rem; }
+.ms-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 0; }
+.ms-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+.ms-filter__go { min-height: 44px; padding: 6px 14px; border: 1px solid var(--ds-edge); border-radius: 999px; color: var(--ds-ink); background: var(--ds-paper); font: inherit; font-weight: 700; cursor: pointer; }
+.ms-filter__go[aria-pressed="true"] { border-color: var(--ds-navy); color: var(--ds-paper); background: var(--ds-navy); }
+.ms-filter__go[aria-pressed="true"]::before { content: "✓ "; }
+.ms-count { color: var(--ds-ink-soft); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.ms-list { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.ms-row { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: var(--ds-paper); }
+.ms-row__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.ms-row__title { overflow-wrap: anywhere; }
+.ms-row__preview { color: var(--ds-ink-soft); font-size: 1rem; overflow-wrap: anywhere; }
+.ms-row__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ms-row__actions .work-secondary-button { flex: 1 1 auto; min-width: 0; }
+.ms-kind { padding: 0 6px; border: 1px solid currentColor; border-radius: 4px; font-size: 0.875rem; font-weight: 800; white-space: nowrap; }
+.ms-kind--clause { color: var(--ds-navy); }
+.ms-kind--notice { color: var(--ds-ink-soft); }
+.ms-new { justify-self: start; flex: 0 0 auto; margin-top: 10px; }
+.ms-new:disabled { border-style: dashed; color: var(--ds-ink-soft); cursor: not-allowed; }
+.ms-editor { display: grid; gap: 4px; margin-top: 10px; padding: 12px; border: 1.5px solid var(--ds-navy); border-radius: var(--ad-radius); background: var(--ds-paper); }
+.ms-editor__title { margin: 0 0 4px; font-size: 1.0625rem; }
+.ms-label { margin-top: 8px; font-weight: 700; }
+.ms-editor select,
+.ms-editor input,
+.ms-editor textarea { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--ds-field-edge); border-radius: var(--ad-radius); font: inherit; font-size: 16px; }
+.ms-editor textarea { resize: vertical; }
+.ms-counter { color: var(--ds-ink-soft); font-size: 1rem; text-align: right; font-variant-numeric: tabular-nums; }
+.ms-from-memo { justify-self: start; flex: 0 0 auto; margin-top: 4px; }
+.ms-confirm { margin-top: 10px; padding: 12px; }
+/* 알림 줄: 열기 단추 바로 아래, 칸 안에서 화면 맨 위에 붙는다(관리자 위 줄은 고정하지 않음). 비었을 때는 .work-ui 규칙이 화면에서만 숨긴다. */
+.ms-status:not(:empty) { position: sticky; top: 0; z-index: 2; margin: 0; padding: 8px 12px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: var(--ds-paper); font-size: 1rem; box-shadow: 0 2px 6px rgba(16, 24, 40, 0.12); }
+.ms-row .ms-editor { margin-top: 4px; }

@@ -43,9 +43,9 @@ for (const width of [1024, 1280]) {
     const memo = page.locator("#message-memo");
     const preview = page.locator("#message-preview");
 
-    // 키보드: 다음 칸(미리보기)에서 Shift+Tab으로 메모 칸에 온다(날짜 칸에서 Tab은 날짜 안 연·월·일을 먼저 돈다)
-    // 미리보기 칸은 포커스를 받으면 스스로 화면 안으로 오므로(F6-2), 먼저 포커스를 준 뒤 메모 칸 자리를 잡는다
-    await preview.evaluate((element) => element.focus({ preventScroll: true }));
+    // 키보드: 다음 칸('저장한 문구 열기' 단추, 12위)에서 Shift+Tab으로 메모 칸에 온다(날짜 칸에서 Tab은 날짜 안 연·월·일을 먼저 돈다)
+    // 먼저 그 단추에 화면을 움직이지 않고 포커스를 준 뒤 메모 칸 자리를 잡는다
+    await page.locator("[data-ms-toggle]").evaluate((element) => element.focus({ preventScroll: true }));
     const before = await cutMemoBottom(page, 63);
     expect(before.bottom - before.viewport, "시험 준비: 칸 아래 36px쯤이 화면 밖").toBeGreaterThan(30);
     expect(before.top, "시험 준비: 칸 위는 화면 안").toBeLessThan(before.viewport);
