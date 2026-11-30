@@ -26,7 +26,7 @@ import {
   undoStep,
   zoneArea,
 } from "./work/paper-layout.mjs";
-import { PAPER_PHOTO_RULES, isPhotoId, nextPhotoId, photoCountText, photoIds, photoLabel, photoStartPlace, referencedPhotoIds, resetWithPhotos, sameLayout } from "./work/paper-photo.mjs";
+import { PAPER_PHOTO_RULES, isPhotoId, nextPhotoId, photoCountText, photoIds, photoFillPlace, photoLabel, photoStartPlace, referencedPhotoIds, resetWithPhotos, sameLayout } from "./work/paper-photo.mjs";
 import { maskCountText } from "./work/mosaic.mjs";
 import { openMaskEditor, type MaskEditor, type MaskState } from "./work-mask-canvas";
 import type { EditPaper, PaperPartBox, PaperPhoto, PaperPlace, PaperPlaces } from "./work-paper-compose";
@@ -340,7 +340,11 @@ export function createPaperEditor(host: HTMLElement, onChange: (change: PaperEdi
         if (!paper || key !== shapeKey) { releasePhoto(loaded.canvas); break; }
         const id = nextPhotoId(nextPhoto);
         nextPhoto += 1;
-        const first = photoStartPlace({ w: loaded.w, h: loaded.h }, freeArea(paper.lockTop), count);
+        const area = freeArea(paper.lockTop);
+        // '사진 배경'(13위 PR 6)은 첫 사진을 종이 폭 가득·아래 띠 위에 둔다. 다른 모양·둘째부터는 가운데 긴 변 360px.
+        const first = count === 0 && paper.photoFillBottom !== undefined
+          ? photoFillPlace({ w: loaded.w, h: loaded.h }, { ...area, bottom: Math.min(area.bottom, paper.photoFillBottom - PAPER_EDIT_RULES.lockGap) }, { min: PAPER_EDIT_RULES.photoMinRatio, max: PAPER_EDIT_RULES.photoMaxRatio })
+          : photoStartPlace({ w: loaded.w, h: loaded.h }, area, count);
         store.set(id, { image: loaded.canvas, w: loaded.w, h: loaded.h, first });
         const before = copyOverrides(overrides);
         overrides = { ...overrides, [id]: first };

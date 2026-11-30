@@ -7,16 +7,16 @@
 // - 새로 쓴 글은 '문구 고치기' 칸에서 고친 글(paper-copy.mjs checkPaperCopy()가 검사한 copy)을 쓴다. 빈 optional 칸은 그 줄을 뺀다(2판, 2026-11-24 "문구도 수정할 수 있게").
 // 끌어 옮기기(대조표 13위 PR 3): 네 모양도 움직이는 부품을 part()로 감쌌다(부품 목록은 paper-layout.mjs SHAPE_PARTS). 그리는 차례·계산은 감싸기 전과 같아
 // 편집하지 않은 그림은 감싸기 전 PNG와 바이트까지 같다(e2e/admin-paper-edit-shapes.spec.mjs가 e2e/support/paper-before/ 고정 사본과 견줌). 사무소 명시사항 칸은 배경이다.
-import { DONE_CARD_SIZE, DONE_COPY } from "./work/promo-paper.mjs";
+import { DONE_CARD_SIZE, DONE_COPY, doneStampForm } from "./work/promo-paper.mjs";
 import { seededRandom } from "./work/paper-parts.mjs";
-import { defaultPaperCopy, stampLines } from "./work/paper-copy.mjs";
+import { defaultPaperCopy, stampLines, stampWords } from "./work/paper-copy.mjs";
 import { shapeParts, splitZones } from "./work/paper-layout.mjs";
 import { CARD_COLORS as C, font, hline, inkOf, loadLogo, text, type Logo, type Pen } from "./work-card-draw";
 import { type DoneCardResult, type DoneNotice, prepareDonePaper, renderDoneCard } from "./work-done-card";
-import { drawContractDoc, drawOfficeFooter, drawStamp, fitPx, measureOfficeFooter, paintBackground } from "./work-paper-parts";
+import { PAPER_COLORS, drawContractDoc, drawOfficeFooter, drawPin, drawStamp, drawStampForm, drawTape, fillCork, fillLined, fitPx, measureOfficeFooter, paintBackground, stampFace, stampFormBox, type StampForm, type StampSpec } from "./work-paper-parts";
 import { circleBox, composePaper, contractDocBox, part, pieces, textBox, union, type Composer, type EditPaper, type PaperBox, type PaperLayout, type PaperPartBox, type PaperPartDef, type PaperPhoto, type PaperPlaces } from "./work-paper-compose";
 
-export type DoneShape = "basic" | "white" | "green" | "receipt" | "stamp";
+export type DoneShape = "basic" | "white" | "green" | "receipt" | "stamp" | "photo" | "sold" | "ribbon" | "memo" | "cork";
 // 그림 결과: parts·lockTop은 모든 모양이 돌려준다(13위 PR 3부터).
 export type DoneShapeResult = Omit<DoneCardResult, "parts"> & { parts?: PaperPartBox[] };
 
@@ -91,7 +91,7 @@ const drawWhite: Draw = (pen, notice, s, logo, copy, cm) => {
   const docX = W - PAD - docW + 20;
   const leftW = docX - PAD - 28;
   const docTop = y + Math.round(24 * s);
-  const docH = part(cm, pen, "doc", () => drawContractDoc(pen, { x: docX, y: docTop, w: docW, deg: 6, seed: 11, stampLines: stampLines(copy) }), () => contractDocBox(docX, docTop, docW, 6));
+  const docH = part(cm, pen, "doc", () => drawContractDoc(pen, { x: docX, y: docTop, w: docW, deg: 6, seed: 11, stampLines: stampLines(copy), stampForm: formOf(notice) }), () => contractDocBox(docX, docTop, docW, 6, docFace(pen, notice, copy, docW)));
   const message = pieces(pen);
   y = part(cm, pen, "message", () => {
     let at = y;
@@ -197,7 +197,7 @@ const drawGreen: Draw = (pen, notice, s, _logo, copy, cm) => {
   const topBottom = top(pen);
   let y = topBottom;
   const docTop = Math.max(split - Math.round(200 * s), topBottom - Math.round(120 * s));
-  const docH = part(cm, pen, "doc", () => drawContractDoc(pen, { x: docX, y: docTop, w: docW, deg: 5, seed: 21, stampLines: stampLines(copy) }), () => contractDocBox(docX, docTop, docW, 5));
+  const docH = part(cm, pen, "doc", () => drawContractDoc(pen, { x: docX, y: docTop, w: docW, deg: 5, seed: 21, stampLines: stampLines(copy), stampForm: formOf(notice) }), () => contractDocBox(docX, docTop, docW, 5, docFace(pen, notice, copy, docW)));
   y = split + Math.round(46 * s);
   const leftW = docX - PAD - 24;
   const message = pieces(pen);
@@ -350,7 +350,9 @@ const drawReceipt: Draw = (pen, notice, s, logo, copy, cm) => {
   // 도장은 종이 아래 오른쪽 모서리에 걸쳐 찍는다(전화번호를 가리지 않게).
   const stampX = paperX + paperW - 34;
   const stampY = bottom - Math.round(r * 0.55);
-  part(cm, pen, "stamp", () => drawStamp(pen, { cx: stampX, cy: stampY, r, deg: -12, lines: stampLines(copy) }), () => circleBox(stampX, stampY, r));
+  const form = formOf(notice);
+  if (form === "circle") part(cm, pen, "stamp", () => drawStamp(pen, { cx: stampX, cy: stampY, r, deg: -12, lines: stampLines(copy) }), () => circleBox(stampX, stampY, r));
+  else stampPart(cm, pen, { form, cx: stampX, cy: stampY, size: r, lines: stampLines(copy), deg: -12 });
   return { bottom: end, limit: paperBottom, lockTop: foot };
 };
 // 글자 사이를 띄운 가운데 제목(서류 제목처럼). 다음 y를 돌려준다.
@@ -507,7 +509,399 @@ const drawStampShape: Draw = (pen, notice, s, _logo, copy, cm) => {
   return { bottom: y, limit: phoneTop - 16, lockTop: foot };
 };
 
-const DRAW: Record<Exclude<DoneShape, "basic">, Draw> = { white: drawWhite, green: drawGreen, receipt: drawReceipt, stamp: drawStampShape };
+// ── 도장 꼴(13위 PR 6) ──
+// 고른 꼴(prepareDoneShape가 채움). 없으면 동그라미(지금 그림).
+const formOf = (notice: DoneNotice): StampForm => notice.stampForm ?? "circle";
+// 계약서 그림 도장이 네모·타원일 때 그 얼굴 크기(겉 네모 재기용). 동그라미는 undefined(지금 계산 그대로).
+function docFace(pen: Pen, notice: DoneNotice, copy: DoneCopy, docW: number) {
+  const form = formOf(notice);
+  if (form === "circle") return undefined;
+  const face = stampFace(pen, { form, cx: 0, cy: 0, size: (75 * docW) / 420, lines: stampLines(copy) });
+  return { w: face.w, h: face.h };
+}
+function stampPart(cm: Composer, pen: Pen, spec: StampSpec) {
+  part(cm, pen, "stamp", () => drawStampForm(pen, spec), () => stampFormBox(pen, spec));
+}
+// 꼴마다 얼굴 높이가 h쯤 되는 size(동그라미는 반지름, 네모 높이 = 글자 1.7배, 타원 높이 = 글자 2.1배, 글자 = size의 절반).
+const stampSize = (form: StampForm, h: number) => Math.round(form === "circle" ? h / 2 : form === "rect" ? h / 0.85 : h / 1.05);
+// 새 모양 도장: 꼴·크기·글을 정하고 (가운데 x, y)에 둔다. right가 있으면 얼굴 오른쪽 끝을 그 x에 맞춘다.
+// maxW: 얼굴 폭 상한(네모·타원은 글이 길면 넓어져 옆 글을 덮으므로 크기를 그만큼 줄임).
+function newStamp(pen: Pen, notice: DoneNotice, copy: DoneCopy, h: number, at: { cx?: number; right?: number; cy: number; maxW?: number }, look: Partial<StampSpec> = {}): StampSpec {
+  const form = formOf(notice);
+  let base: StampSpec = { form, cx: 0, cy: at.cy, size: stampSize(form, h), lines: stampWords(copy), deg: -10, ...look };
+  let face = stampFace(pen, base);
+  if (at.maxW !== undefined && face.w > at.maxW) {
+    base = { ...base, size: Math.floor((base.size * at.maxW) / face.w) };
+    face = stampFace(pen, base);
+  }
+  return { ...base, cx: at.right !== undefined ? at.right - face.w / 2 : (at.cx ?? 0) };
+}
+
+// 글 줄 여러 개를 위에서부터 차례로 쓴다(새 모양 다섯이 씀). price면 priceLine()으로(칸에 맞춰 줄임). 재기만 하는 차례에는 box에 겉 네모를 모은다.
+type Row = { value: string; gap?: number; px: number; weight?: number; color: string; lh?: number; price?: boolean };
+function column(pen: Pen, rows: Row[], x: number, y: number, maxW: number, align: CanvasTextAlign = "left", box?: ReturnType<typeof pieces>) {
+  let at = y;
+  for (const row of rows) {
+    const top = at + (row.gap ?? 0);
+    if (row.price) {
+      box?.add(() => priceBox(pen, row.value, x, top, maxW, row.px, align));
+      at = priceLine(pen, row.value, x, top, maxW, row.px, row.color, align);
+      continue;
+    }
+    const opts = { px: row.px, weight: row.weight ?? 400, color: row.color, maxW, align, lh: row.lh ?? 1.35 };
+    box?.add(() => textBox(pen, row.value, x, top, opts));
+    at = text(pen, row.value, x, top, opts);
+  }
+  return at;
+}
+// 빈 글(빼도 되는 칸을 비운 것) 줄은 뺀다.
+const filled = (rows: (Row | false | null | undefined)[]) => rows.filter((row): row is Row => Boolean(row && row.value));
+// 사진 위 차례("over")에서만 글에 그림자를 준다. 사진이 없으면 그림자 없이 그려 그림이 시안 그대로다.
+function shadowed<T>(pen: Pen, fn: () => T): T {
+  if (pen.layer !== "over") return fn();
+  const { ctx } = pen;
+  ctx.save();
+  ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 2;
+  try { return fn(); } finally { ctx.restore(); }
+}
+const phoneOf = (notice: DoneNotice) => notice.mobile ?? notice.phone;
+type NameLook = { name: string; fact: string; price: string; namePx: number; factPx: number; pricePx: number };
+const nameRows = (notice: DoneNotice, s: number, look: NameLook): Row[] => filled([
+  { value: notice.name, px: Math.round(look.namePx * s), weight: 900, color: look.name, lh: 1.18 },
+  { value: notice.fact, gap: Math.round(4 * s), px: Math.round(look.factPx * s), weight: 600, color: look.fact },
+  notice.price ? { value: notice.price, gap: Math.round(14 * s), px: Math.round(look.pricePx * s), color: look.price, price: true } : null,
+]);
+
+// ── 사진 배경 ──
+// 바탕: 하늘색 그라데이션 + 아파트 실루엣(사진을 넣지 않아도 그림이 됨) + 아래로 갈수록 어두운 덧칠. 아래 진한 띠에 전화·도장.
+// 첫 사진은 처음에 종이 폭 가득·띠 위에 놓인다(fillBottom). 사진은 글 아래에 오므로 흰 글은 사진이 있을 때만 그림자를 준다.
+// 부품: 도장(띠 오른쪽) · 단지 이름·면적(·가격) · 안내 글(한 줄 + 보호 문장) · 상담 전화(띠 왼쪽).
+const PHOTO = { sky1: "#A7C4D6", sky2: "#4F7690", sky3: "#2F4A5E", city: "#22384A", lit: "rgba(244, 213, 141, 0.85)", band: "#17222D", gold: "#F2C14E", light: "#DCE6EE", rule: "#3A4A58" };
+function skyline(pen: Pen, bottom: number) {
+  if (!pen.draw) return;
+  const { ctx } = pen;
+  const random = seededRandom(31);
+  let x = -20;
+  while (x < W) {
+    const w = 110 + Math.floor(random() * 70);
+    const h = 260 + Math.floor(random() * 260);
+    ctx.fillStyle = PHOTO.city;
+    ctx.fillRect(x, bottom - h, w - 8, h);
+    ctx.fillStyle = PHOTO.lit;
+    for (let wy = bottom - h + 24; wy < bottom - 30; wy += 34) {
+      for (let wx = x + 14; wx < x + w - 30; wx += 26) if (random() < 0.32) ctx.fillRect(wx, wy, 12, 16);
+    }
+    x += w;
+  }
+}
+const drawPhotoShape: Draw = (pen, notice, s, _logo, copy, cm) => {
+  const footTop = H - 40 - measureOfficeFooter(pen, notice.disclosure, MAXW) - 22;
+  const phonePx = Math.round(64 * s);
+  const stampH = Math.round(112 * s);
+  const rowH = Math.max(phonePx * 1.2, stampH);
+  const bandTop = footTop - Math.round(32 * s) * 2 - rowH;
+  if (pen.draw) {
+    const { ctx } = pen;
+    const sky = ctx.createLinearGradient(0, 0, 0, bandTop);
+    sky.addColorStop(0, PHOTO.sky1);
+    sky.addColorStop(0.6, PHOTO.sky2);
+    sky.addColorStop(1, PHOTO.sky3);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, bandTop);
+    ctx.fillStyle = "rgba(255, 244, 214, 0.55)";
+    ctx.beginPath();
+    ctx.arc(W - 230, 230, 90, 0, Math.PI * 2);
+    ctx.fill();
+    skyline(pen, bandTop);
+    const shade = ctx.createLinearGradient(0, bandTop - 560, 0, bandTop);
+    shade.addColorStop(0, "rgba(15, 24, 33, 0)");
+    shade.addColorStop(1, "rgba(15, 24, 33, 0.82)");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, bandTop - 560, W, 560);
+    ctx.fillStyle = PHOTO.band;
+    ctx.fillRect(0, bandTop, W, H - bandTop);
+  }
+  const foot = officeFooter(pen, notice, { color: "#FFFFFF", soft: PHOTO.light, rule: PHOTO.rule });
+  // 글 덩이는 띠 위에 아래를 맞춘다(먼저 재고 그 높이만큼 올림). 칸이 모자라면 위 끝(300)에서 멈추고 넘침으로 알려 글자를 줄인다.
+  const names = nameRows(notice, s, { name: "#FFFFFF", fact: PHOTO.light, price: PHOTO.gold, namePx: 92, factPx: 40, pricePx: 72 });
+  const lines = filled([
+    { value: copy.line1, gap: Math.round(22 * s), px: Math.round(40 * s), weight: 700, color: "#FFFFFF", lh: 1.4 },
+    { value: notice.guard, gap: Math.round(12 * s), px: Math.round(28 * s), color: PHOTO.light, lh: 1.45 },
+  ]);
+  const probe = { ...pen, draw: false };
+  const blockH = column(probe, lines, PAD, column(probe, names, PAD, 0, MAXW), MAXW);
+  const top = Math.max(300, bandTop - Math.round(44 * s) - blockH);
+  const name = pieces(pen);
+  const nameEnd = part(cm, pen, "name", () => shadowed(pen, () => column(pen, names, PAD, top, MAXW, "left", name)), name.box);
+  const message = pieces(pen);
+  const y = part(cm, pen, "message", () => shadowed(pen, () => column(pen, lines, PAD, nameEnd, MAXW, "left", message)), message.box);
+  const rowTop = bandTop + Math.round(32 * s);
+  const phone = phoneOf(notice);
+  const phoneTop = rowTop + (rowH - phonePx * 1.2) / 2;
+  const phoneOpts = { px: phonePx, weight: 900, color: "#FFFFFF", lh: 1.2 };
+  part(cm, pen, "call", () => shadowed(pen, () => text(pen, phone, PAD, phoneTop, phoneOpts)), () => textBox(pen, phone, PAD, phoneTop, phoneOpts));
+  stampPart(cm, pen, newStamp(pen, notice, copy, stampH, { right: W - PAD, cy: rowTop + rowH / 2 }, { color: "#FFFFFF", deg: -8, alpha: 0.95, fill: "" }));
+  return { bottom: y, limit: bandTop - 20, lockTop: foot, fillBottom: bandTop };
+};
+
+// ── SOLD 타원 ──
+// 크림 종이 + 가는 두 겹 테두리. 가운데 큰 빨강 도장(처음 타원 'SOLD'), 그 아래 가운데 맞춤 글.
+// 부품: 상호 줄 · 도장 · 단지 이름·면적(·가격) · 안내 글(한 줄 + 보호 문장) · 상담 전화.
+const SOLD_PAPER = "#F7F3EA";
+const drawSold: Draw = (pen, notice, s, _logo, copy, cm) => {
+  paintBackground(pen, W, H, SOLD_PAPER);
+  const foot = officeFooter(pen, notice, { rule: "#D9D0BE" });
+  if (pen.draw) {
+    const { ctx } = pen;
+    ctx.strokeStyle = "#C9BFA8";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(36, 36, W - 72, foot - 60);
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(48, 48, W - 96, foot - 84);
+  }
+  const cx = W / 2;
+  let y = 76 + pen.dy;
+  const brandAt = y;
+  const brand = brandOf(notice);
+  const brandOpts = { px: 28, weight: 700, color: C.soft, align: "center" as const, lh: 1.3 };
+  y = part(cm, pen, "brand", () => text(pen, brand, cx, brandAt, brandOpts), () => textBox(pen, brand, cx, brandAt, brandOpts));
+  const stampH = Math.round(280 * s);
+  const stampY = y + Math.round(64 * s) + stampH / 2;
+  stampPart(cm, pen, newStamp(pen, notice, copy, stampH, { cx, cy: stampY }, { color: RED, deg: -8, alpha: 0.92 }));
+  y = stampY + stampH / 2 + Math.round(72 * s);
+  const name = pieces(pen);
+  const nameAt = y;
+  y = part(cm, pen, "name", () => column(pen, nameRows(notice, s, { name: C.navy, fact: C.soft, price: RED, namePx: 76, factPx: 40, pricePx: 80 }), cx, nameAt, MAXW, "center", name), name.box);
+  const message = pieces(pen);
+  const messageAt = y;
+  y = part(cm, pen, "message", () => column(pen, filled([
+    { value: copy.line1, gap: Math.round(28 * s), px: Math.round(44 * s), weight: 700, color: C.ink, lh: 1.4 },
+    { value: notice.guard, gap: Math.round(12 * s), px: Math.round(28 * s), color: C.soft, lh: 1.45 },
+  ]), cx, messageAt, MAXW, "center", message), message.box);
+  const phonePx = Math.round(68 * s);
+  const phoneTop = foot - Math.round(56 * s) - phonePx * 1.2;
+  const phone = phoneOf(notice);
+  const phoneOpts = { px: phonePx, weight: 900, color: C.navy, align: "center" as const, lh: 1.2 };
+  part(cm, pen, "call", () => text(pen, phone, cx, phoneTop, phoneOpts), () => textBox(pen, phone, cx, phoneTop, phoneOpts));
+  return { bottom: y, limit: phoneTop - 16, lockTop: foot };
+};
+
+// ── 축하 리본 ──
+// 크림 바탕 + 색종이 조각. 위에 빨강 리본 띠(접힌 꼬리)와 흰 리본 글, 가운데 단지 이름·면적·가격과 안내 글, 아래 전화 왼쪽·도장 오른쪽.
+// 부품: 리본 · 단지 이름·면적(·가격) · 안내 글 · 도장 · 상담 전화.
+const RIBBON = { paper: "#FFF8EC", red: "#C8102E", dark: "#8E0B20", bits: ["#E4572E", "#F2C14E", "#4C9F70", "#3B6EA5", "#D96C9F"] };
+// 색종이 조각: 글이 오는 가운데(양옆 170px 안쪽)는 피하고 양옆 띠에만 뿌린다.
+function confetti(pen: Pen, bottom: number) {
+  if (!pen.draw) return;
+  const { ctx } = pen;
+  const random = seededRandom(41);
+  for (let i = 0; i < 56; i += 1) {
+    const side = random() < 0.5 ? 24 : W - 170;
+    const x = side + random() * 146;
+    const y = 24 + random() * (bottom - 48);
+    const deg = random() * 180;
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = RIBBON.bits[i % RIBBON.bits.length];
+    ctx.translate(x, y);
+    ctx.rotate((deg * Math.PI) / 180);
+    ctx.fillRect(-6, -10, 12, 20);
+    ctx.restore();
+  }
+}
+// 리본 띠: 양 끝 뒤로 접힌 꼬리(제비 꼬리) + 띠 + 위아래 흰 가는 줄. 돌려주는 값은 꼬리가 띠 아래로 내려온 길이.
+function ribbonBand(pen: Pen, top: number, h: number) {
+  const drop = Math.round(h * 0.22);
+  if (!pen.draw) return drop;
+  const { ctx } = pen;
+  const left = PAD - 24;
+  const right = W - PAD + 24;
+  ctx.fillStyle = RIBBON.dark;
+  for (const side of [-1, 1]) {
+    const edge = side < 0 ? left : right;
+    const out = side < 0 ? 24 : W - 24;
+    const notch = out - side * 26;
+    ctx.beginPath();
+    ctx.moveTo(edge, top + drop);
+    ctx.lineTo(out, top + drop);
+    ctx.lineTo(notch, top + drop + h / 2);
+    ctx.lineTo(out, top + drop + h);
+    ctx.lineTo(edge, top + drop + h);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = RIBBON.red;
+  ctx.fillRect(left, top, right - left, h);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+  ctx.fillRect(left, top + 10, right - left, 3);
+  ctx.fillRect(left, top + h - 13, right - left, 3);
+  return drop;
+}
+const drawRibbon: Draw = (pen, notice, s, _logo, copy, cm) => {
+  paintBackground(pen, W, H, RIBBON.paper);
+  const footTop = H - 40 - measureOfficeFooter(pen, notice.disclosure, MAXW) - 22;
+  confetti(pen, footTop - 40);
+  const foot = officeFooter(pen, notice, { rule: "#E3D6BC" });
+  const cx = W / 2;
+  const ribbonTop = 96 + pen.dy;
+  const ribbonH = Math.round(150 * s);
+  const drop = Math.round(ribbonH * 0.22);
+  const headW = W - PAD * 2 - 80;
+  const headPx = fitPx(pen, copy.head, headW, Math.round(72 * s), Math.round(44 * s));
+  const headOpts = { px: headPx, weight: 900, color: "#FFFFFF", align: "center" as const, maxW: headW, lh: 1.2 };
+  const headTop = ribbonTop + (ribbonH - headPx * 1.2) / 2;
+  part(cm, pen, "ribbon", () => { ribbonBand(pen, ribbonTop, ribbonH); text(pen, copy.head, cx, headTop, headOpts); }, () => union({ x: 24, y: ribbonTop, w: W - 48, h: ribbonH + drop }, textBox(pen, copy.head, cx, headTop, headOpts)));
+  let y = ribbonTop + ribbonH + drop + Math.round(80 * s);
+  const name = pieces(pen);
+  const nameAt = y;
+  y = part(cm, pen, "name", () => column(pen, nameRows(notice, s, { name: C.navy, fact: C.soft, price: RIBBON.red, namePx: 88, factPx: 40, pricePx: 84 }), cx, nameAt, MAXW, "center", name), name.box);
+  const message = pieces(pen);
+  const messageAt = y;
+  y = part(cm, pen, "message", () => column(pen, filled([
+    { value: copy.line1, gap: Math.round(36 * s), px: Math.round(46 * s), weight: 700, color: C.ink, lh: 1.4 },
+    { value: notice.guard, gap: Math.round(12 * s), px: Math.round(28 * s), color: C.soft, lh: 1.45 },
+  ]), cx, messageAt, MAXW, "center", message), message.box);
+  const phonePx = Math.round(68 * s);
+  const stampH = Math.round(180 * s);
+  const rowH = Math.max(phonePx * 1.2, stampH);
+  const rowTop = foot - Math.round(40 * s) - rowH;
+  const phone = phoneOf(notice);
+  pen.ctx.font = font(phonePx, 900);
+  const phoneW = pen.ctx.measureText(phone).width;
+  stampPart(cm, pen, newStamp(pen, notice, copy, stampH, { right: W - PAD, cy: rowTop + rowH / 2, maxW: W - PAD * 2 - phoneW - 56 }, { color: RIBBON.red, deg: -12 }));
+  const phoneTop = rowTop + (rowH - phonePx * 1.2) / 2;
+  const phoneOpts = { px: phonePx, weight: 900, color: C.navy, lh: 1.2 };
+  part(cm, pen, "call", () => text(pen, phone, PAD, phoneTop, phoneOpts), () => textBox(pen, phone, PAD, phoneTop, phoneOpts));
+  return { bottom: y, limit: rowTop - 20, lockTop: foot };
+};
+
+// ── 손글씨 메모지 ──
+// 책상 바탕 위 줄 메모지(위에 테이프). 메모지 안에 파랑 잉크 글(제목·단지 이름·면적·가격·한 줄 글 둘·보호 문장), 글 아래 오른쪽에 도장. 전화는 메모지 밖.
+// 부품: 메모지(종이와 글이 한 장) · 도장 · 상담 전화.
+const MEMO = { desk: "#E8E1D3", ink: "#1F3A93", soft: "#4A5B9A", guard: "#5A6070" };
+const withGap = (rows: Row[], gap: number) => rows.map((row, index) => (index === 0 ? { ...row, gap } : row));
+const drawMemo: Draw = (pen, notice, s, _logo, copy, cm) => {
+  paintBackground(pen, W, H, MEMO.desk);
+  const foot = officeFooter(pen, notice, { rule: "#CDBF9F" });
+  const paperX = 104;
+  const paperW = W - paperX * 2;
+  const paperTop = 92 + pen.dy;
+  const inX = paperX + 150;
+  const inW = paperW - 150 - 56;
+  const rows = filled([
+    { value: copy.head, px: Math.round(80 * s), weight: 900, color: MEMO.ink, lh: 1.3 },
+    ...withGap(nameRows(notice, s, { name: MEMO.ink, fact: MEMO.soft, price: RED, namePx: 56, factPx: 36, pricePx: 66 }), Math.round(30 * s)),
+    { value: copy.line1, gap: Math.round(30 * s), px: Math.round(44 * s), weight: 600, color: MEMO.ink, lh: 1.45 },
+    { value: copy.line2, gap: copy.line1 ? 0 : Math.round(30 * s), px: Math.round(44 * s), weight: 600, color: MEMO.ink, lh: 1.45 },
+    { value: notice.guard, gap: Math.round(16 * s), px: Math.round(26 * s), color: MEMO.guard, lh: 1.45 },
+  ]);
+  const textTop = paperTop + Math.round(70 * s);
+  const textEnd = column({ ...pen, draw: false }, rows, inX, textTop, inW);
+  const stampH = Math.round(150 * s);
+  const paperBottom = textEnd + Math.round(30 * s) + stampH + Math.round(36 * s);
+  const sheet = { x: paperX, y: paperTop, w: paperW, h: paperBottom - paperTop };
+  const memo = pieces(pen);
+  part(cm, pen, "memo", () => {
+    memo.add(() => ({ x: paperX, y: paperTop - 24, w: paperW, h: paperBottom - paperTop + 24 }));
+    pinnedSheet(pen, sheet, PAPER_COLORS.lined);
+    fillLined(pen, sheet);
+    drawTape(pen, { cx: W / 2, cy: paperTop, w: 200, h: 48, deg: -3 });
+    return column(pen, rows, inX, textTop, inW, "left", memo);
+  }, memo.box);
+  stampPart(cm, pen, newStamp(pen, notice, copy, stampH, { right: paperX + paperW - 56, cy: paperBottom - Math.round(36 * s) - stampH / 2 }, { color: RED, deg: -10 }));
+  const phonePx = Math.round(68 * s);
+  const phoneTop = foot - Math.round(40 * s) - phonePx * 1.2;
+  const phone = phoneOf(notice);
+  const phoneOpts = { px: phonePx, weight: 900, color: C.navy, align: "center" as const, lh: 1.2 };
+  part(cm, pen, "call", () => text(pen, phone, W / 2, phoneTop, phoneOpts), () => textBox(pen, phone, W / 2, phoneTop, phoneOpts));
+  return { bottom: paperBottom, limit: phoneTop - 24, lockTop: foot };
+};
+
+// ── 코르크판 메모 ──
+// 코르크판 위 핀 꽂은 흰 카드(빨강 제목·단지 이름·면적·가격·보호 문장, 오른쪽 위 모서리에 도장), 그 아래 오른쪽에 테이프 붙인 노란 쪽지(한 줄 글 둘).
+// 전화는 아래 흰 이름표 안. 사무소 명시사항은 크림색 아래 칸.
+// 부품: 흰 카드 · 메모 쪽지(두 줄을 다 비우면 없음) · 도장 · 상담 전화.
+const CORK = { cream: "#F5EFE0", card: "#FFFFFF", note: "#FFE58A", noteInk: "#3A2E10" };
+// 그림자 진 종이 한 장(메모지·카드·쪽지·이름표).
+function pinnedSheet(pen: Pen, box: { x: number; y: number; w: number; h: number }, color: string) {
+  if (!pen.draw) return;
+  const { ctx } = pen;
+  ctx.save();
+  ctx.shadowColor = "rgba(0, 0, 0, 0.3)";
+  ctx.shadowBlur = 22;
+  ctx.shadowOffsetY = 10;
+  ctx.fillStyle = color;
+  ctx.fillRect(box.x, box.y, box.w, box.h);
+  ctx.restore();
+}
+const drawCork: Draw = (pen, notice, s, _logo, copy, cm) => {
+  const footTop = H - 40 - measureOfficeFooter(pen, notice.disclosure, MAXW) - 22;
+  if (pen.draw) {
+    fillCork(pen, { x: 0, y: 0, w: W, h: footTop - 20 }, { seed: 5 });
+    pen.ctx.fillStyle = CORK.cream;
+    pen.ctx.fillRect(0, footTop - 20, W, H - footTop + 20);
+  }
+  const foot = officeFooter(pen, notice, { rule: "#D9CDB0" });
+  const cardX = 92;
+  const cardW = Math.round(700 * s);
+  const cardTop = 92 + pen.dy;
+  const inX = cardX + 48;
+  const inW = cardW - 96;
+  const headPx = fitPx(pen, copy.head, inW, Math.round(100 * s), Math.round(56 * s));
+  const rows = filled([
+    { value: copy.head, px: headPx, weight: 900, color: RED, lh: 1.2 },
+    ...withGap(nameRows(notice, s, { name: C.navy, fact: C.soft, price: RED, namePx: 58, factPx: 36, pricePx: 66 }), Math.round(26 * s)),
+    { value: notice.guard, gap: Math.round(20 * s), px: Math.round(26 * s), color: C.soft, lh: 1.45 },
+  ]);
+  const textTop = cardTop + Math.round(64 * s);
+  const cardBottom = column({ ...pen, draw: false }, rows, inX, textTop, inW) + Math.round(44 * s);
+  const card = pieces(pen);
+  part(cm, pen, "card", () => {
+    card.add(() => ({ x: cardX, y: cardTop - 18, w: cardW, h: cardBottom - cardTop + 18 }));
+    pinnedSheet(pen, { x: cardX, y: cardTop, w: cardW, h: cardBottom - cardTop }, CORK.card);
+    drawPin(pen, { x: cardX + cardW / 2, y: cardTop + 6 });
+    return column(pen, rows, inX, textTop, inW, "left", card);
+  }, card.box);
+  const notes = filled([
+    { value: copy.line1, px: Math.round(38 * s), weight: 700, color: CORK.noteInk, lh: 1.45 },
+    { value: copy.line2, px: Math.round(38 * s), weight: 700, color: CORK.noteInk, lh: 1.45 },
+  ]);
+  let y = cardBottom;
+  if (notes.length > 0) {
+    const noteW = Math.round(470 * s);
+    const noteX = W - PAD - noteW;
+    const noteTop = cardBottom + Math.round(70 * s);
+    const noteIn = noteW - 64;
+    const textAt = noteTop + Math.round(44 * s);
+    const noteEnd = column({ ...pen, draw: false }, notes, noteX + 32, textAt, noteIn) + Math.round(36 * s);
+    const note = pieces(pen);
+    part(cm, pen, "note", () => {
+      note.add(() => ({ x: noteX, y: noteTop - 22, w: noteW, h: noteEnd - noteTop + 22 }));
+      pinnedSheet(pen, { x: noteX, y: noteTop, w: noteW, h: noteEnd - noteTop }, CORK.note);
+      drawTape(pen, { cx: noteX + noteW / 2, cy: noteTop, w: 150, h: 44, deg: 4 });
+      return column(pen, notes, noteX + 32, textAt, noteIn, "left", note);
+    }, note.box);
+    y = noteEnd;
+  }
+  const stampH = Math.round(180 * s);
+  stampPart(cm, pen, newStamp(pen, notice, copy, stampH, { cx: cardX + cardW - 24, cy: cardTop + Math.round(36 * s), maxW: Math.round(280 * s) }, { color: RED, deg: -14 }));
+  const phonePx = Math.round(60 * s);
+  const phone = phoneOf(notice);
+  const tagH = Math.round(phonePx * 1.2 + 40 * s);
+  const tagTop = footTop - 20 - Math.round(36 * s) - tagH;
+  const phoneOpts = { px: phonePx, weight: 900, color: C.navy, lh: 1.2 };
+  const phoneAt = tagTop + (tagH - phonePx * 1.2) / 2;
+  part(cm, pen, "call", () => {
+    pen.ctx.font = font(phonePx, 900);
+    pinnedSheet(pen, { x: PAD, y: tagTop, w: pen.ctx.measureText(phone).width + 72, h: tagH }, CORK.card);
+    return text(pen, phone, PAD + 36, phoneAt, phoneOpts);
+  }, () => ({ x: PAD, y: tagTop, w: textBox(pen, phone, PAD + 36, phoneAt, phoneOpts).w + 72, h: tagH }));
+  return { bottom: y, limit: tagTop - 24, lockTop: foot };
+};
+
+const DRAW: Record<Exclude<DoneShape, "basic">, Draw> = { white: drawWhite, green: drawGreen, receipt: drawReceipt, stamp: drawStampShape, photo: drawPhotoShape, sold: drawSold, ribbon: drawRibbon, memo: drawMemo, cork: drawCork };
 
 // 그리기: 본문이 아래 칸(전화 줄) 위로 넘치면 글자를 5%씩 줄인다(80%까지). 그래도 넘치면 overflow로 알린다. 남는 자리는 절반만큼 내린다(최대 60px).
 // '기본' 모양의 글: 머리 줄 제목·도장 글·안내 글(둘째 줄은 '문구 고치기'의 상담 문장)을 notice에 넣는다. 편집 종이도 같은 글로 그린다.
@@ -519,8 +913,11 @@ export function basicDoneNotice(notice: DoneNotice, copy?: DoneCopy): DoneNotice
 
 // 편집 종이 준비(13위 PR 3): 모양마다 같은 그리기 함수로 부품 목록을 잰다. '기본'은 prepareDonePaper(PR 2)를 그대로 쓴다.
 // 캔버스 크기 정하기 → 로고·글꼴 기다리기 → 자동 줄임 배율 재기 → 바탕 지우기 → 그리기 차례는 나누기 전과 같다.
-export async function prepareDoneShape(canvas: HTMLCanvasElement, shape: DoneShape, notice: DoneNotice, copy?: DoneCopy): Promise<EditPaper> {
+// 도장 꼴(13위 PR 6): 고른 꼴이 없거나 모르는 값이면 그 모양의 처음 꼴(지금 그림)로 채운다.
+const withStampForm = (shape: DoneShape, notice: DoneNotice): DoneNotice => ({ ...notice, stampForm: (doneStampForm(shape, notice.stampForm) ?? undefined) as StampForm | undefined });
+export async function prepareDoneShape(canvas: HTMLCanvasElement, shape: DoneShape, given: DoneNotice, copy?: DoneCopy): Promise<EditPaper> {
   const words = copy ?? defaultPaperCopy("done", shape, null);
+  const notice = withStampForm(shape, given);
   if (shape === "basic" || !DRAW[shape]) return prepareDonePaper(canvas, basicDoneNotice(notice, words));
   const draw = DRAW[shape];
   canvas.width = W;
@@ -550,7 +947,7 @@ export async function prepareDoneShape(canvas: HTMLCanvasElement, shape: DoneSha
 // photos: 넣은 사진(13위 PR 4). 자리는 overrides의 같은 열쇠(pic1 …)에 있고, 꾸밈 위·글 아래에 그린다(paintPaperLayers).
 export async function renderDoneShape(canvas: HTMLCanvasElement, shape: DoneShape, notice: DoneNotice, copy?: DoneCopy, overrides: PaperPlaces = {}, photos: readonly PaperPhoto[] = []): Promise<DoneShapeResult> {
   const words = copy ?? defaultPaperCopy("done", shape, null);
-  if (shape === "basic" || !DRAW[shape]) return renderDoneCard(canvas, basicDoneNotice(notice, words), overrides, photos);
+  if (shape === "basic" || !DRAW[shape]) return renderDoneCard(canvas, basicDoneNotice(withStampForm(shape, notice), words), overrides, photos);
   const paper = await prepareDoneShape(canvas, shape, notice, words);
   const { parts, minPx } = paper.draw(overrides, photos);
   return { dataUrl: canvas.toDataURL("image/png"), overflow: paper.overflow, minBodyPx: minPx, parts, lockTop: paper.lockTop };

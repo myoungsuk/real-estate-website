@@ -11,6 +11,7 @@ import { DONE_PARTS, donePartLabel } from "./work/paper-layout.mjs";
 import { partsEdited } from "./work/paper-photo.mjs";
 import { CARD_COLORS, font, hline, loadLogo, rect, text, width, wrap, type Logo, type Pen } from "./work-card-draw";
 import { paintPaperLayers, photoBoxes, type PaperPartBox, type PaperPhoto, type PaperPlaces } from "./work-paper-compose";
+import { drawStampForm, stampFormBox, type StampForm, type StampSpec } from "./work-paper-parts";
 
 export type DoneNotice = {
   title: string;
@@ -28,6 +29,8 @@ export type DoneNotice = {
   hours?: string;
   sub: string[];
   disclosure: string[];
+  // 도장 꼴(13위 PR 6). 없거나 "rect"면 지금 네모 도장 그대로다.
+  stampForm?: StampForm;
 };
 export type DonePartId = "logo" | "title" | "stamp" | "name" | "fact" | "message" | "call";
 export type DonePlace = { x: number; y: number; k: number };
@@ -152,7 +155,18 @@ function doneParts(logo: Logo, notice: DoneNotice, s: number): Record<DonePartId
       return { x: at.x - w, y: at.y, w, h: next - at.y, next };
     }),
     // 도장: 기울어 오른쪽 위가 at.y보다 올라간다.
+    // 타원·동그라미(13위 PR 6)는 돌리기 전 얼굴의 왼쪽 위를 at에 두고 같은 4도로 돌린다. 타원 글자는 네모와 같은 크기, 동그라미 반지름은 그 1.5배다.
     stamp: (pen, at, k) => track(pen, () => {
+      const form = notice.stampForm;
+      if (form && form !== "rect") {
+        const px = Math.round(60 * s * k);
+        const spec: StampSpec = { form, cx: 0, cy: 0, size: form === "circle" ? Math.round(px * 1.5) : px * 2, lines: [notice.stamp], color: STAMP, deg: -4, alpha: 1, fill: "" };
+        const face = stampFormBox(pen, spec);
+        const placed = { ...spec, cx: at.x + face.w / 2, cy: at.y + face.h / 2 };
+        drawStampForm(pen, placed);
+        const box = stampFormBox(pen, placed);
+        return { x: box.x, y: box.y, w: Math.ceil(box.w), h: Math.ceil(box.h), next: box.y + box.h };
+      }
       const out = stamp(pen, notice.stamp, at.x, at.y, Math.round(60 * s * k));
       const rise = Math.ceil(out.w * SIN4);
       return { x: at.x, y: at.y - rise, w: Math.ceil(out.w), h: out.h + rise, next: out.bottom };

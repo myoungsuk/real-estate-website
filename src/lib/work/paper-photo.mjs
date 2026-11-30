@@ -126,6 +126,15 @@ export function photoStartPlace(size, area, index = 0, rules = PAPER_PHOTO_RULES
   return { x, y, k: 1 };
 }
 
+// 종이 폭 가득 처음 자리(거래 완료 '사진 배경'의 첫 사진, 13위 PR 6): 칸 폭·높이와 배율 상한 안에서 가장 크게, 가로 가운데·칸 맨 위.
+// 배율은 소수 둘째 자리에서 내린다(칸을 넘지 않게). 배율 하한·상한은 끌어 늘이기와 같다(paper-layout.mjs PAPER_EDIT_RULES).
+/** @param {{ w: number; h: number }} size @param {{ left: number; top: number; right: number; bottom: number }} area */
+export function photoFillPlace(size, area, { min = 0.4, max = 2.8 } = {}) {
+  const fit = Math.min(max, (area.right - area.left) / size.w, (area.bottom - area.top) / size.h);
+  const k = Math.max(min, Math.floor(fit * 100) / 100);
+  return { x: Math.round((area.left + area.right - size.w * k) / 2), y: area.top, k };
+}
+
 // 다음 사진 열쇠. next는 그 모양에서 늘기만 하는 번호라 뺀 사진·되돌리기 기록이 가리키는 열쇠와 겹치지 않는다.
 export const nextPhotoId = (next) => `pic${next}`;
 

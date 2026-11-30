@@ -26,12 +26,15 @@ export type EditPaper = {
   // 잠금 칸 이름(편집기 알림 글). 없으면 '사무소 명시사항 띠'(거래 완료·대표 소개). 매물 안내지는 '명시사항 표'(13위 PR 5).
   lockName?: string;
   overflow: boolean;
+  // 첫 사진을 종이 폭 가득(아래 끝 이 값까지) 놓는 모양만 있음(13위 PR 6). 없으면 지금처럼 가운데 긴 변 360px.
+  photoFillBottom?: number;
   // photos: 넣은 사진(자리가 places에 있는 것만 그림). 겉 네모 목록은 사진이 먼저(그리는 차례 = 손잡이 차례, 사진이 글 아래).
   measure: (places: PaperPlaces, photos?: readonly PaperPhoto[]) => PaperPartBox[];
   draw: (places: PaperPlaces, photos?: readonly PaperPhoto[]) => { parts: PaperPartBox[]; minPx: number };
 };
 // 모양 그리기 한 번의 결과: bottom·limit은 넘침 검사(원래 그대로), lockTop은 잠금 칸(사무소 명시사항, 매물 안내지는 명시사항 표) 위 끝.
-export type PaperLayout = { bottom: number; limit: number; lockTop: number };
+// fillBottom: 첫 사진을 종이 폭 가득 놓는 모양(거래 완료 '사진 배경', 13위 PR 6)만 그 사진의 아래 끝을 준다.
+export type PaperLayout = { bottom: number; limit: number; lockTop: number; fillBottom?: number };
 // zones: 그 모양이 그리는 중에 정한 색 칸(경계가 글 길이에 따라 바뀌므로 그리는 차례마다 다시 적음). 부품 목록(paper-layout.mjs SHAPE_PARTS)은 칸 열쇠만 들고 있다.
 export type Composer = { places: PaperPlaces; records: Map<string, PaperBox & { minPx: number | null }>; zones: Record<string, PaperZone> };
 
@@ -145,14 +148,20 @@ export function rotatedBox(box: PaperBox, cx: number, cy: number, deg: number): 
   return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
 }
 // drawContractDoc(work-paper-parts.ts)과 같은 계산: 돌린 종이 + 아래 오른쪽 모서리에 걸친 도장(반지름 75·s, 종이와 같이 돈다).
-export function contractDocBox(x: number, y: number, w: number, deg: number): PaperBox {
+// face: 네모·타원 도장(13위 PR 6)의 돌리기 전 폭·높이(stampFace). 도장은 종이 기울기에 -14도를 더 돌고, 오른쪽 끝이 종이 밖 10·s를 넘지 않게 가운데를 당긴다.
+export function contractDocBox(x: number, y: number, w: number, deg: number, face?: { w: number; h: number }): PaperBox {
   const s = w / 420;
   const h = Math.round(470 * s);
   const cx = x + w / 2;
   const cy = y + h / 2;
   const r = 75 * s;
+  const paper = rotatedBox({ x, y, w, h }, cx, cy, deg);
+  if (face) {
+    const at = rotatedBox({ x: Math.min(x + w - r + 30 * s, x + w + 10 * s - face.w / 2), y: y + h - r + 30 * s, w: 0, h: 0 }, cx, cy, deg);
+    return union(paper, rotatedBox({ x: at.x - face.w / 2, y: at.y - face.h / 2, w: face.w, h: face.h }, at.x, at.y, deg - 14));
+  }
   const at = rotatedBox({ x: x + w - r + 30 * s, y: y + h - r + 30 * s, w: 0, h: 0 }, cx, cy, deg);
-  return union(rotatedBox({ x, y, w, h }, cx, cy, deg), circleBox(at.x, at.y, r));
+  return union(paper, circleBox(at.x, at.y, r));
 }
 
 // 준비: 모양 그리기(run)를 재기만 해서 자동 줄임 배율(scales 차례로, 넘치지 않는 첫 배율)과 내림(dy, 남는 세로 공간의 절반·maxDy까지)을 정하고, 그 값으로 한 번 더 재어 부품 겉 네모를 적는다.
@@ -207,6 +216,7 @@ export function composePaper(options: {
     lockTop: layout.lockTop,
     ...(options.lockName ? { lockName: options.lockName } : {}),
     overflow: layout.bottom > layout.limit,
+    ...(layout.fillBottom === undefined ? {} : { photoFillBottom: layout.fillBottom }),
     measure,
     draw: (places, photos) => {
       options.base(ctx);

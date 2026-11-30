@@ -30,14 +30,39 @@ export const DONE_SHAPES = Object.freeze([
   ["green", "초록 카드"],
   ["receipt", "영수증"],
   ["stamp", "도장"],
+  // 대조표 13위 PR 6(2026-11-30, 범위 메모 3절 '틀 늘리기'): 사진 배경·SOLD 타원·축하 리본·손글씨 메모지·코르크판 메모.
+  ["photo", "사진 배경"],
+  ["sold", "SOLD 타원"],
+  ["ribbon", "축하 리본"],
+  ["memo", "손글씨 메모지"],
+  ["cork", "코르크판 메모"],
 ]);
 export const DONE_SHAPE_DEFAULT = "basic";
+// 도장 꼴 고르기(13위 PR 6): 꼴만 고르고 글은 '문구 고치기'의 도장 글을 그대로 쓴다. 네모·타원은 두 줄 도장 글을 한 줄로 잇는다.
+export const DONE_STAMP_FORMS = Object.freeze([
+  ["rect", "네모"],
+  ["oval", "타원"],
+  ["circle", "동그라미"],
+]);
+// 모양마다 처음 꼴(지금 그림의 꼴이라 고르지 않으면 그림이 바이트까지 같다). null은 도장 자체가 그림이라 고르기가 없는 모양.
+export const DONE_STAMP_DEFAULTS = Object.freeze({ basic: "rect", white: "circle", green: "circle", receipt: "circle", stamp: null, photo: "oval", sold: "oval", ribbon: "circle", memo: "rect", cork: "circle" });
+/** @param {string} shape @param {string | null | undefined} form 고른 꼴(모르는 값이면 그 모양의 처음 꼴) @returns {"rect" | "oval" | "circle" | null} */
+export function doneStampForm(shape, form) {
+  const first = Object.hasOwn(DONE_STAMP_DEFAULTS, shape) ? DONE_STAMP_DEFAULTS[shape] : null;
+  if (first === null) return null;
+  return /** @type {"rect" | "oval" | "circle"} */ (DONE_STAMP_FORMS.some(([value]) => value === form) ? form : first);
+}
 // 모양별 새 문구(공개 전 승인 대상, 보드 20번 보고 '새 문구'). 날짜 모양을 넣지 않는다.
 export const DONE_COPY = Object.freeze({
   white: { head: "거래 완료", lines: ["좋은 분께", "잘 이어 드렸습니다."], sub: "이 단지의 매매·전세·월세도 대표가 직접 상담합니다." },
   green: { head: "계약을 마쳤습니다", lines: ["집 보는 날부터 잔금까지", "대표가 직접 챙겼습니다."] },
   receipt: { head: "거래 내역", labels: ["단지", "면적", "거래", "금액", "상태"], hidden: "싣지 않음", state: "계약 완료", thanks: "다음 집도 맡겨 주세요", bye: "감사합니다" },
   stamp: { lines: ["좋은 분께 잘 이어 드렸습니다."] },
+  photo: { stamp: "SOLD", lines: ["좋은 분께 잘 이어 드렸습니다."] },
+  sold: { stamp: "SOLD", lines: ["좋은 분께 잘 이어 드렸습니다."] },
+  ribbon: { head: "계약을 축하드립니다", lines: ["새 보금자리에서 늘 행복하세요."] },
+  memo: { head: "거래 완료!", lines: ["좋은 분께 잘 이어 드렸어요.", "이 단지 상담은 언제든 편하게."] },
+  cork: { head: "거래 완료", lines: ["집 보는 날부터 잔금까지", "대표가 직접 챙겼습니다."] },
 });
 export const DONE_CONSULT = "이 단지의 매매·전세·월세는 대표가 직접 상담합니다.";
 // 확정 공개 정보의 실제 도메인(CLAUDE.md '확정 공개 정보'). 카카오톡은 채널 이름을 확인하지 않아 office.json의 상담 주소를 짧게 쓴다.
