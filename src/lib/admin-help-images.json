@@ -532,7 +532,7 @@
     },
     "blog-draft": {
       "route": "/admin/work/blog/",
-      "sources": "cd12b4702a2a217301c3da273d65aad54932a4c894d4b55f3d8443d7fd0678a6",
+      "sources": "dbc7a2c7bf82f88cd46dbc0223f56ed787bf03d01b604a97fd659185df6b5b6b",
       "shots": {
         "blog-phone-1-source": {
           "width": 772,

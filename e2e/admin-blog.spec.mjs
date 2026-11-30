@@ -68,6 +68,8 @@ test("글 초안 360px 매물: 막힌 매물은 고를 수 없고, '찾기'로 �
   await expect(page.locator(".bl-card.is-blocked")).toContainText("분양권은 명시 기준");
 
   await page.locator("#bl-q").fill("분양권");
+  await page.locator("#bl-q").dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(page.locator("[data-bl-source-status]"), "한글 조합 중 Enter는 찾지 않음").toHaveText("2건");
   await page.locator("#bl-q").press("Enter");
   await expect(page.locator("[data-bl-source-status]")).toHaveText("“분양권” 1건");
   await page.locator("#bl-q").fill("");

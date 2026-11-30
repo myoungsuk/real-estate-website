@@ -675,7 +675,7 @@ const cardData = JSON.stringify(complexes.map(complexCardData).filter(Boolean)).
         };
         pick("[data-bl-search]").addEventListener("click", runSearch);
         queryInput.addEventListener("keydown", (event) => {
-          if (event.key === "Enter") {
+          if (event.key === "Enter" && !event.isComposing) {
             event.preventDefault();
             runSearch();
           }
