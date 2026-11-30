@@ -5,16 +5,30 @@ import test from "node:test";
 import {
   COPY_ERROR_TEXTS,
   COPY_FULL_TEXT,
+  COPY_DROP_EDIT_TITLE,
+  COPY_DROP_FAILED_TITLE,
   COPY_KIND,
   COPY_MAX_PER_DEAL,
+  COPY_NO_ROOM_TEXT,
+  COPY_UPLOADED_STALE_TEXT,
+  COPY_UPLOADED_TEXT,
   COPY_ZOOM_TIMES,
+  copyBatchDoneText,
   copyCheckText,
+  copyDropTitle,
   copyErrorText,
   copyFailText,
   copyFilesOf,
+  copyFailedHeadText,
+  copyFailedRowText,
   copyHeadText,
+  copyNextText,
   copyOffText,
+  copyOverText,
+  copyPickSplit,
+  copyRoom,
   copyRowText,
+  copySeqText,
   copyToggleText,
   copyZoom,
   copyZoomStart,
@@ -106,7 +120,7 @@ test("서버의 새 오류 코드 3개와 올리기 오류는 화면 글이 있�
   for (const code of ["MASK_CONFIRMATION_REQUIRED", "FILE_THUMB_NOT_ALLOWED", "FILES_DISABLED", "NOT_FOUND", "IMAGE_METADATA_PRESENT", "PAYLOAD_TOO_LARGE"]) assert.equal(isCopyRetryable(code), false, code);
 });
 
-test("화면 원본: 가린 사본 하나만 올리고, 미리보기·브라우저 저장소·blob: 주소·주소 변경을 쓰지 않으며 한 번에 한 장만 고른다", async () => {
+test("화면 원본: 가린 사본 하나만 올리고, 미리보기·브라우저 저장소·blob: 주소·주소 변경을 쓰지 않으며 찍기는 한 장·사진첩은 여러 장을 고른다", async () => {
   const [section, page, view] = await Promise.all([
     readSource("src/lib/work-contract-copy-section.ts"),
     readSource("src/pages/admin/work/customers/detail.astro"),
@@ -127,8 +141,42 @@ test("화면 원본: 가린 사본 하나만 올리고, 미리보기·브라우�
   assert.match(section, /cancelled: \(\) => current !== sequence,/u);
   const album = /<input[^>]*data-kc-album-input[^>]*>/u.exec(page)?.[0] ?? "";
   const camera = /<input[^>]*data-kc-camera-input[^>]*>/u.exec(page)?.[0] ?? "";
-  assert.ok(album && !/\bmultiple\b/u.test(album), "사진첩은 한 장만");
+  assert.ok(album && /\bmultiple\b/u.test(album), "사진첩은 여러 장(2026-11-30)");
+  assert.ok(camera && !/\bmultiple\b/u.test(camera), "찍기는 한 장");
   assert.match(camera, /capture="environment"/u);
+  assert.match(section, /slice\(0, input === cameraInput \? 1 : undefined\)/u, "찍기 입력은 여러 장이 와도 첫 장만");
+  assert.match(section, /const file = run\?\.queue\.shift\(\);/u, "고른 사진은 차례가 올 때 꺼내 읽음(미리 다 읽지 않음)");
+  assert.equal(section.split("decodeScaled(").length - 1, 1, "사진을 읽는 곳은 차례가 온 한 장뿐");
+  assert.equal(section.split("sendCopy(").length - 1, 2, "올리기는 sendCopy 한 곳을 거침(창의 올리기 + 못 올린 사본 다시 올리기)");
   assert.match(page, /article\.append\(copies\.block\(deal\)\);/u, "거래 칸마다 사본 칸");
   assert.match(page, /!photos\.hasPending\(\) && !copies\.hasPending\(\)/u, "칠하던 사본이 있으면 떠날 때 물음");
+});
+
+test("여러 장 고르기: 남은 자리·넘친 장수·'n / 전체'·닫기 확인·끝난 뒤 알림(2026-11-30)", () => {
+  assert.equal(copyRoom(0, 0), 10);
+  assert.equal(copyRoom(7, 0), 3);
+  assert.equal(copyRoom(7, 2), 1, "못 올린 사본도 자리를 씀");
+  assert.equal(copyRoom(9, 3), 0, "0 아래로 내려가지 않음");
+  assert.deepEqual(copyPickSplit(3, 10), { take: 3, over: 0 });
+  assert.deepEqual(copyPickSplit(5, 2), { take: 2, over: 3 }, "앞에서부터 남은 자리만");
+  assert.deepEqual(copyPickSplit(2, 0), { take: 0, over: 2 });
+  assert.equal(copyOverText(2, 3), "이 거래에 남은 자리가 2장이라 고른 사진 가운데 앞의 2장만 받았습니다. 나머지 3장은 올리지 않습니다.");
+  assert.match(COPY_NO_ROOM_TEXT, /남은 자리가 없습니다\(10장까지\)/u);
+  assert.equal(copySeqText(1, 1), "", "한 장이면 보이지 않음");
+  assert.equal(copySeqText(2, 3), "2 / 3");
+  assert.equal(copyNextText(1, "done"), "✓ 1번째 사본을 올렸습니다.");
+  assert.equal(copyNextText(2, "failed"), "2번째 사본은 올리지 못해 거래 칸의 '못 올린 사본'에 남겼습니다.");
+  assert.equal(copyNextText(3, "skipped", "읽을 수 없습니다."), "3번째 사진은 건너뜁니다. 읽을 수 없습니다.");
+  assert.equal(copyDropTitle({ failed: false, editing: true, rest: 0, current: true }), COPY_DROP_EDIT_TITLE, "한 장이면 지금 그대로");
+  assert.equal(copyDropTitle({ failed: true, editing: false, rest: 0, current: true }), COPY_DROP_FAILED_TITLE);
+  assert.equal(copyDropTitle({ failed: false, editing: true, rest: 2, current: true }), "가리던 사진과 아직 가리지 않은 사진 2장을 버릴까요?");
+  assert.equal(copyDropTitle({ failed: false, editing: false, rest: 2, current: true }), "아직 가리지 않은 사진 3장을 버릴까요?", "지금 장도 셈");
+  assert.equal(copyDropTitle({ failed: false, editing: false, rest: 2, current: false }), "아직 가리지 않은 사진 2장을 버릴까요?");
+  assert.equal(copyBatchDoneText({ uploaded: 1, failed: 0, skipped: 0, over: 0 }), COPY_UPLOADED_TEXT, "한 장은 지금까지와 같은 글");
+  assert.equal(copyBatchDoneText({ uploaded: 1, failed: 0, skipped: 0, over: 0, stale: true }), COPY_UPLOADED_STALE_TEXT);
+  assert.equal(copyBatchDoneText({ uploaded: 0, failed: 0, skipped: 0, over: 0 }), "", "그냥 닫으면 알리지 않음");
+  assert.equal(copyBatchDoneText({ uploaded: 2, failed: 1, skipped: 0, over: 0 }), "✓ 계약서 사본 2장을 올렸습니다. 못 올린 1장은 '못 올린 사본' 칸에 있습니다. 이 화면에만 남아 있어, 화면을 닫거나 새로 고치면 없어집니다.");
+  assert.match(copyBatchDoneText({ uploaded: 1, failed: 0, skipped: 1, over: 2 }), /준비하지 못한 사진 1장은 건너뛰었습니다\. 남은 자리가 모자라 2장은 받지 않았습니다\.$/u);
+  assert.equal(copyFailedHeadText(2), "못 올린 사본 2장");
+  assert.equal(copyFailedRowText(1), "못 올린 사본 1");
 });

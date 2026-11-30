@@ -195,13 +195,13 @@ const roleLabels = PARTY_ROLE_LABELS as Record<string, string>;
           <p class="cu-soft" data-cu-deals-empty hidden>아직 이 손님과 이은 거래가 없습니다. '새 거래'를 눌러 만듭니다.</p>
 
           <!-- 계약서 사본(단계 4 K-b): 거래 칸의 '계약서 찍기'·'사진첩에서 고르기'가 아래 입력을 열고, 고른 사진은 화면 전체 창에서 주민등록번호를 검게 칠한 뒤에만 올린다.
-               가리기 전 사진은 서버로 보내지 않고, 한 번에 한 장만 받는다(multiple 없음). 같은 창이 올린 사본 '보기'에도 쓰인다. -->
+               가리기 전 사진은 서버로 보내지 않는다. 찍기는 한 장, 사진첩은 여러 장(multiple)을 고르고 칠하기·올리기는 한 장씩 차례로 한다(2026-11-30). 같은 창이 올린 사본 '보기'에도 쓰인다. -->
           <div data-kc-root>
             <input type="file" accept="image/*" capture="environment" autocomplete="off" tabindex="-1" hidden data-kc-camera-input />
-            <input type="file" accept="image/*" autocomplete="off" tabindex="-1" hidden data-kc-album-input />
+            <input type="file" accept="image/*" multiple autocomplete="off" tabindex="-1" hidden data-kc-album-input />
             <dialog class="ph-mask kc-mask" aria-labelledby="kc-mask-title" data-kc-mask>
               <div class="ph-mask__head">
-                <h3 id="kc-mask-title" tabindex="-1" data-kc-title>{COPY_MASK_TITLE}</h3>
+                <h3 id="kc-mask-title" tabindex="-1" data-kc-title><span data-kc-title-text>{COPY_MASK_TITLE}</span><span class="kc-seq" data-kc-seq hidden></span></h3>
                 <button class="work-secondary-button ph-mask__close" type="button" data-kc-close>그만두기</button>
               </div>
               <p class="ph-mask__guide" data-kc-guide>{COPY_MASK_GUIDE}</p>

@@ -260,7 +260,7 @@ test("주민등록번호 자리를 칠하고 확대해서 확인한 뒤 올리�
   await openDetail(page);
   expect(await firesLeaveWarning(page)).toBe(false);
   const { block, mask, original, chooser } = await startMask(page);
-  expect(chooser.isMultiple(), "한 번에 한 장").toBe(false);
+  expect(chooser.isMultiple(), "사진첩은 여러 장을 고를 수 있음(2026-11-30)").toBe(true);
   await expect(mask.title).toHaveText("주민등록번호 가리기");
   await expect(mask.dialog).toContainText("주민등록번호를 마우스나 손가락으로 끌어 검게 칠하세요. 여러 곳을 칠할 수 있습니다. 키보드로는 그릴 수 없습니다.");
   await expect(mask.buttons).toHaveText(["그만두기", "되돌리기", "다시 하기", "다 지우기", "가릴 주민번호 없음"]);
@@ -882,6 +882,231 @@ for (const kind of ["file", "canvas"]) {
     const pixels = await readPixels(page, writes[0].body, [IN_BAND, PAPER]);
     expect(pixels.size, "올라간 사본은 B(가로)").toEqual([1600, 1200]);
     expect(isBlack(pixels.colors[0]), `끈 자리가 B의 띠와 맞음 ${pixels.colors[0]}`).toBe(true);
+    assertNoErrors();
+  });
+}
+
+// ── 여러 장 고르기(2026-11-30 "추천대로 해"): 사진첩에서 여러 장을 한 번에 고르고, 칠하기·확인·올리기는 한 장씩 차례로 한다 ──
+const SHOTS = process.env.KC_SHOTS_DIR ?? "";
+const keepShot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}` }) : shot(page, name));
+// 크기가 다른 가상 계약서 n장(올라간 사본의 크기로 몇 번째 사진인지 가린다)
+const docs = async (page, sizes) => Promise.all(sizes.map(async ([w, h], index) => asFile(withExif(await makeDoc(page, w, h)), `IMG_100${index}_가상계약서.jpg`)));
+
+test("여러 장: 3장을 한 번에 고르면 '1 / 3'부터 한 장씩 칠해 올리고(1장째 칠함, 2장째 0개 확인), 3장째가 실패하면 거래 칸 '못 올린 사본'에 남아 '다시 올리기'로 같은 바이트를 보낸다", async ({ page }) => {
+  const assertNoErrors = collectErrors(page);
+  const calls = await setup(page, { failUploads: [null, null, "FILE_STORAGE_FAILED"] });
+  await openDetail(page);
+  const block = blockOf(page, DEAL_A);
+  await block.toggle.click();
+  const mask = maskOf(page);
+  const seq = mask.dialog.locator("[data-kc-seq]");
+  const cameraChooser = page.waitForEvent("filechooser");
+  await block.panel.getByRole("button", { name: "계약서 찍기" }).click();
+  expect((await cameraChooser).isMultiple(), "찍기는 한 장").toBe(false);
+  const files = await docs(page, [[1200, 1600], [1000, 1400], [1400, 1000]]);
+  const chooser = await pickWith(page, block.panel.getByRole("button", { name: "사진첩에서 고르기" }), files);
+  expect(chooser.isMultiple()).toBe(true);
+  await expect(mask.canvas).toBeVisible();
+  await expect(mask.title).toHaveText("주민등록번호 가리기 1 / 3");
+  await expect(mask.dialog).toHaveAccessibleName("주민등록번호 가리기 1 / 3");
+  await expect(seq).toBeVisible();
+  // 한 장의 흐름은 한 장만 고를 때와 같다.
+  await expect(mask.buttons).toHaveText(["그만두기", "되돌리기", "다시 하기", "다 지우기", "가릴 주민번호 없음"]);
+  expect(await firesLeaveWarning(page), "남은 사진이 있으면 떠날 때 물음").toBe(true);
+
+  // 1장째: 칠함 → 확대 확인 → 올리기
+  await coverBand(page, mask.canvas);
+  await mask.button("다 가렸음, 확대해서 확인").click();
+  await expect(mask.title).toHaveText("가린 자리 확인 1 / 3");
+  await mask.button("주민번호 가림 확인, 올리기").click();
+  await expect(mask.title).toHaveText("주민등록번호 가리기 2 / 3");
+  await expect(mask.title).toBeFocused();
+  await expect(mask.status).toHaveText("✓ 1번째 사본을 올렸습니다.");
+  await expect(mask.canvas).toBeVisible();
+  await expect(mask.count).toHaveText("아직 가린 곳이 없습니다");
+
+  // 2장째: 가린 곳 0개 → 한 번 더 물음 → 올리기
+  await mask.button("가릴 주민번호 없음").click();
+  await expect(mask.buttons).toHaveText(["그만두기", "돌아가서 가리기", "주민번호 없음 확인, 올리기"]);
+  await mask.button("주민번호 없음 확인, 올리기").click();
+  await expect(mask.title).toHaveText("주민등록번호 가리기 3 / 3");
+  await expect(mask.status).toHaveText("✓ 2번째 사본을 올렸습니다.");
+
+  // 3장째: 칠해 올리다 실패 → 창이 닫히고 거래 칸 '못 올린 사본'에 남음
+  await coverBand(page, mask.canvas);
+  await mask.button("다 가렸음, 확대해서 확인").click();
+  await mask.button("주민번호 가림 확인, 올리기").click();
+  await expect(mask.dialog).toBeHidden();
+  await expect(block.status).toHaveText("✓ 계약서 사본 2장을 올렸습니다. 못 올린 1장은 '못 올린 사본' 칸에 있습니다. 이 화면에만 남아 있어, 화면을 닫거나 새로 고치면 없어집니다.");
+  await expect(block.status).toBeFocused();
+  await expect(block.panel.locator("h4")).toHaveText("계약서 사본 4장 · 10장까지");
+  const failed = block.panel.locator("[data-kc-failed]");
+  await expect(failed).toBeVisible();
+  await expect(failed.locator(".cu-panel__title")).toHaveText("못 올린 사본 1장");
+  await expect(failed.locator("button:visible")).toHaveText(["다시 올리기", "버리기"]);
+  await expect(failed).toContainText("'다시 올리기'");
+  await expectButtons(failed, "못 올린 사본");
+  expect(await firesLeaveWarning(page), "못 올린 사본이 있으면 떠날 때 물음").toBe(true);
+  expect(await overflowOf(page)).toBeLessThanOrEqual(0);
+
+  let writes = fileWrites(calls);
+  expect(writes).toHaveLength(3);
+  for (const item of writes) {
+    expect(item.headers["x-work-masked"]).toBe("rrn=1");
+    expect(item.headers["x-work-owner"]).toBe(`deal:${DEAL_A}`);
+    expect(item.headers["x-work-file-sha256"]).toBe(sha256(item.body));
+    expect(JSON.stringify(item.headers)).not.toContain("IMG_100");
+    expect(item.body.includes(Buffer.from("IMG_100", "latin1")), "파일 이름을 보내지 않음").toBe(false);
+    expect(item.body.includes(Buffer.from(MAKE, "latin1")), "촬영 정보를 보내지 않음").toBe(false);
+    expect(jpegSegments(item.body)).not.toContain(0xe1);
+  }
+  const sizes = await Promise.all(writes.map(async (item) => (await readPixels(page, item.body, [IN_BAND])).size));
+  expect(sizes, "고른 차례대로 한 장씩").toEqual([[1200, 1600], [1000, 1400], [1400, 1000]]);
+  const firstBand = await readPixels(page, writes[0].body, [IN_BAND]);
+  expect(isBlack(firstBand.colors[0]), "1장째는 칠한 자리가 검다").toBe(true);
+  const secondBand = await readPixels(page, writes[1].body, [IN_BAND]);
+  expect(isRed(secondBand.colors[0]), "2장째는 가린 곳 0개로 확인한 그대로").toBe(true);
+
+  // '다시 올리기' = 같은 바이트·같은 SHA-256
+  await failed.getByRole("button", { name: "못 올린 사본 1 다시 올리기" }).click();
+  await expect(block.status).toHaveText("✓ 계약서 사본 1장을 올렸습니다.");
+  await expect(failed).toBeHidden();
+  await expect(block.panel.locator("h4")).toHaveText("계약서 사본 5장 · 10장까지");
+  writes = fileWrites(calls);
+  expect(writes).toHaveLength(4);
+  expect(writes[3].headers["x-work-file-sha256"]).toBe(writes[2].headers["x-work-file-sha256"]);
+  expect(writes[3].body.equals(writes[2].body)).toBe(true);
+  expect(await firesLeaveWarning(page)).toBe(false);
+  const trace = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage), window.__blobUrls, location.href]));
+  expect(JSON.parse(trace)[2], "blob: 주소를 만들지 않음").toBe(0);
+  expect(trace).not.toContain("IMG_100");
+  expect(JSON.parse(trace)[3]).toBe(new URL(DETAIL, page.url()).href);
+  assertNoErrors();
+});
+
+test("여러 장: 남은 자리보다 많이 고르면 앞에서부터 남은 자리만 받고 알리며, 중간에 닫으면 남은 사진을 버릴지 한 번 묻고 버리면 아무것도 보내지 않는다", async ({ page }) => {
+  const assertNoErrors = collectErrors(page);
+  const calls = await setup(page, { store: makeStore({ copiesA: 7 }) });
+  await openDetail(page);
+  const block = blockOf(page, DEAL_A);
+  await block.toggle.click();
+  const mask = maskOf(page);
+  const drop = mask.dialog.locator("[data-kc-drop]");
+  const files = await docs(page, [[1200, 1600], [1000, 1400], [1400, 1000], [900, 1200], [1300, 900]]);
+  await pickWith(page, block.panel.getByRole("button", { name: "사진첩에서 고르기" }), files);
+  await expect(mask.canvas).toBeVisible();
+  await expect(mask.title).toHaveText("주민등록번호 가리기 1 / 3");
+  await expect(mask.status).toHaveText("이 거래에 남은 자리가 3장이라 고른 사진 가운데 앞의 3장만 받았습니다. 나머지 2장은 올리지 않습니다.");
+
+  // 칠하지 않았어도 남은 사진이 있으면 묻는다
+  await mask.button("그만두기").click();
+  await expect(drop.locator("h4")).toHaveText("아직 가리지 않은 사진 3장을 버릴까요?");
+  await expect(mask.button("버리지 않기")).toBeFocused();
+  await mask.button("버리지 않기").click();
+
+  await coverBand(page, mask.canvas);
+  await mask.button("다 가렸음, 확대해서 확인").click();
+  await mask.button("주민번호 가림 확인, 올리기").click();
+  await expect(mask.title).toHaveText("주민등록번호 가리기 2 / 3");
+
+  // 2장째를 칠하다 그만두면 칠한 것과 남은 1장을 함께 묻는다. 브라우저가 창을 닫아도 다시 연다.
+  await expect(mask.canvas).toBeVisible();
+  await coverBand(page, mask.canvas);
+  await page.keyboard.press("Escape");
+  await expect(drop.locator("h4")).toHaveText("가리던 사진과 아직 가리지 않은 사진 1장을 버릴까요?");
+  await mask.dialog.evaluate((node) => node.close());
+  await expect(mask.dialog).toBeVisible();
+  await expect(drop).toBeVisible();
+  await mask.button("버리기").click();
+  await expect(mask.dialog).toBeHidden();
+  await expect(block.status).toHaveText("✓ 계약서 사본 1장을 올렸습니다. 남은 자리가 모자라 2장은 받지 않았습니다.");
+  await expect(block.panel.locator("h4")).toHaveText("계약서 사본 8장 · 10장까지");
+  await expect(block.status, "손님 카드를 다시 그려도 초점은 알림 줄").toBeFocused();
+  expect(fileWrites(calls), "버린 사진은 보내지 않음").toHaveLength(1);
+  expect(await firesLeaveWarning(page)).toBe(false);
+  assertNoErrors();
+});
+
+test("여러 장: 못 올린 사본도 자리를 차지해, 남은 자리가 없으면 고르기 창을 열지 않고 알리며 '버리기'는 한 번 더 묻는다", async ({ page }) => {
+  const assertNoErrors = collectErrors(page);
+  const calls = await setup(page, { store: makeStore({ copiesA: 8 }), failUploads: ["FILE_STORAGE_FAILED", "FILE_STORAGE_FAILED"] });
+  await openDetail(page);
+  const block = blockOf(page, DEAL_A);
+  await block.toggle.click();
+  const mask = maskOf(page);
+  await pickWith(page, block.panel.getByRole("button", { name: "사진첩에서 고르기" }), await docs(page, [[1200, 1600], [1000, 1400]]));
+  for (const at of ["1 / 2", "2 / 2"]) {
+    await expect(mask.title).toHaveText(`주민등록번호 가리기 ${at}`);
+    await expect(mask.canvas).toBeVisible();
+    await mask.button("가릴 주민번호 없음").click();
+    await mask.button("주민번호 없음 확인, 올리기").click();
+  }
+  await expect(mask.dialog).toBeHidden();
+  await expect(block.status).toHaveText("못 올린 2장은 '못 올린 사본' 칸에 있습니다. 이 화면에만 남아 있어, 화면을 닫거나 새로 고치면 없어집니다.");
+  const failed = block.panel.locator("[data-kc-failed]");
+  await expect(failed.locator("li > span:first-child")).toHaveText(["못 올린 사본 1", "못 올린 사본 2"]);
+  let opened = false;
+  page.on("filechooser", () => {
+    opened = true;
+  });
+  await block.panel.getByRole("button", { name: "사진첩에서 고르기" }).click();
+  await expect(block.status).toHaveText("이 거래에 남은 자리가 없습니다(10장까지). '못 올린 사본' 칸의 사본을 올리거나 버린 뒤, 또는 올린 사본 한 장을 지운 뒤 다시 고르세요.");
+  expect(opened, "자리가 없으면 고르기 창을 열지 않음").toBe(false);
+
+  await failed.getByRole("button", { name: "못 올린 사본 2 버리기" }).click();
+  await expect(failed).toContainText("이 사본을 버릴까요? 버리면 그 사진은 없어집니다(휴대폰 사진첩에 없을 수 있음).");
+  await expect(failed.locator("li").nth(1).locator("button")).toHaveText(["버리기", "그만두기"]);
+  await expectButtons(failed, "버리기 확인");
+  await failed.scrollIntoViewIfNeeded();
+  await keepShot(page, "kc-multi-390-6-drop-ask.png");
+  await failed.locator("li").nth(1).getByRole("button", { name: "그만두기" }).click();
+  await expect(failed.getByRole("button", { name: "못 올린 사본 2 버리기" })).toBeFocused();
+  await failed.getByRole("button", { name: "못 올린 사본 2 버리기" }).click();
+  await failed.locator("li").nth(1).getByRole("button", { name: "못 올린 사본 2 버리기" }).click();
+  await expect(block.status).toHaveText("못 올린 사본 2을 버렸습니다.");
+  await expect(failed.locator("li")).toHaveCount(1);
+  expect(await firesLeaveWarning(page), "한 장이 남아 있음").toBe(true);
+  expect(fileWrites(calls)).toHaveLength(2);
+  assertNoErrors();
+});
+
+for (const width of [360, 390, 768, 1280]) {
+  test(`여러 장 ${width}px: 창 위 'n / 전체'·남은 자리 알림·'못 올린 사본' 칸이 한 줄 단추이고 가로 넘침이 없다`, async ({ page }) => {
+    const assertNoErrors = collectErrors(page);
+    await setup(page, { width, store: makeStore({ copiesA: 7 }), failUploads: ["FILE_STORAGE_FAILED"] });
+    await openDetail(page);
+    const block = blockOf(page, DEAL_A);
+    await block.toggle.click();
+    const mask = maskOf(page);
+    await pickWith(page, block.panel.getByRole("button", { name: "사진첩에서 고르기" }), await docs(page, [[1200, 1600], [1000, 1400], [1400, 1000], [900, 1200]]));
+    await expect(mask.canvas).toBeVisible();
+    await expect(mask.title).toHaveText("주민등록번호 가리기 1 / 3");
+    await expect(mask.status).toContainText("앞의 3장만 받았습니다");
+    await expectButtons(mask.dialog, "여러 장 칠하기");
+    expect(await overflowOf(page)).toBeLessThanOrEqual(0);
+    await keepShot(page, `kc-multi-${width}-1-mask-over.png`);
+    await coverBand(page, mask.canvas);
+    await mask.button("다 가렸음, 확대해서 확인").click();
+    await expect(mask.title).toHaveText("가린 자리 확인 1 / 3");
+    await keepShot(page, `kc-multi-${width}-2-check.png`);
+    await mask.button("주민번호 가림 확인, 올리기").click();
+    await expect(mask.title).toHaveText("주민등록번호 가리기 2 / 3");
+    await expect(mask.status).toHaveText("1번째 사본은 올리지 못해 거래 칸의 '못 올린 사본'에 남겼습니다.");
+    await expect(mask.canvas).toBeVisible();
+    await expectButtons(mask.dialog, "다음 장");
+    await keepShot(page, `kc-multi-${width}-3-next.png`);
+    await mask.button("그만두기").click();
+    await expect(mask.dialog.locator("[data-kc-drop] h4")).toHaveText("아직 가리지 않은 사진 2장을 버릴까요?");
+    await expectButtons(mask.dialog, "남은 사진 버리기 확인");
+    await keepShot(page, `kc-multi-${width}-4-drop.png`);
+    await mask.button("버리기").click();
+    await expect(mask.dialog).toBeHidden();
+    const failed = block.panel.locator("[data-kc-failed]");
+    await expect(failed).toBeVisible();
+    await expectButtons(failed, "못 올린 사본");
+    expect(await overflowOf(page)).toBeLessThanOrEqual(0);
+    await failed.scrollIntoViewIfNeeded();
+    await keepShot(page, `kc-multi-${width}-5-failed.png`);
     assertNoErrors();
   });
 }
