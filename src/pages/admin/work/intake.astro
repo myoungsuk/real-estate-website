@@ -1,0 +1,1274 @@
+---
+// 관리자 '집 내놓기 접수'(/admin/work/intake/, 설계서 23.7·23.8절, 시안 v2 승인 2026-12-01 14:20:11 "이대로 구현").
+// - 서버 요청은 work-intake-client.ts 한 곳. 업무 세션이 꺼졌거나 intakeEnabled가 아니면 접수 자료를 부르지 않는다.
+// - 서버를 부르므로 탭 미리 그리기 prerender 목록에 넣지 않는다(AdminLayout prerenderPages).
+// - 목록에는 호수가 없고 전화는 끝 4자리만 온다. 카드를 '열기'로 펼쳐야 한 건을 읽고(감사 intake.view) 전화·'호수 보기'가 보인다.
+// - 이름·전화·소재지·동·호수·남긴 말은 화면 글로만 그리고 주소·브라우저 저장소·제목에 넣지 않는다.
+// - 포스터 칸(PR ④): 포스터마다 다른 주소(QR). '다시 만들기'·'포스터 지우기'는 한 번 더 묻고, 인쇄는 고른 포스터 한 장만 A4로 나온다.
+import AdminIcon from "../../../components/admin/AdminIcon.astro";
+import AdminPageHelp from "../../../components/admin/AdminPageHelp.astro";
+import IntakePoster from "../../../components/admin/IntakePoster.astro";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import { publishedComplexes } from "../../../lib/complexes";
+import { office } from "../../../lib/site";
+import { TRASH_MOVE_NOTICE } from "../../../lib/work/trash-view.mjs";
+import { INTAKE_DEAL_TITLE_MAX, POSTER_LABEL_MAX, ROTATE_CONFIRM_TEXT, SPAM_CONFIRM_TEXT, intakeComplexList } from "../../../lib/work/intake-view.mjs";
+
+// 화면 스크립트가 쓰는 공개 자료(단지 이름·섞인 단지 여부, 사무소 이름·전화). 개인정보는 없다.
+const pageData = {
+  complexes: intakeComplexList(publishedComplexes),
+  office: { brandName: office.brandName, mobile: office.mobile },
+};
+---
+
+<AdminLayout title="집 내놓기 접수 | 행복한부동산 관리자" description="홈페이지·QR 포스터로 들어온 집 내놓기 접수를 보고, 포스터마다 다른 접수 주소를 만들고 인쇄합니다.">
+  <div class="work-ui work-doc cu-doc cu-doc--wide si-admin" data-sia>
+    <header class="work-doc__header">
+      <span class="work-round-icon work-round-icon--title" data-tone="navy"><AdminIcon name="home" size={22} /></span>
+      <h1>집 내놓기 접수</h1>
+      <span class="admin-stage-badge">서버에 저장 · 관리자만</span>
+    </header>
+    <AdminPageHelp page="/admin/work/intake/" />
+    <script type="application/json" data-sia-data set:html={JSON.stringify(pageData)} />
+
+    <p class="rt-boot cu-boot" role="status" data-sia-boot>접수함을 불러오고 있습니다…</p>
+    <section class="admin-panel rt-state cu-state" aria-labelledby="sia-state-title" data-sia-state hidden>
+      <div class="admin-empty-state">
+        <span aria-hidden="true" data-sia-state-symbol>!</span>
+        <div>
+          <h2 id="sia-state-title" data-sia-state-title></h2>
+          <p data-sia-state-body></p>
+          <button class="work-secondary-button cu-state__go" type="button" data-sia-state-retry hidden>다시 불러오기</button>
+          <a class="admin-text-link" href="/admin/work/" data-sia-state-home hidden>도구 모음으로</a>
+        </div>
+      </div>
+    </section>
+
+    <div data-sia-main hidden>
+      <p class="sia-saved" role="status" aria-live="polite" tabindex="-1" data-sia-saved hidden></p>
+      <ul class="sia-stats" aria-label="접수 숫자">
+        <li><span>새 접수</span><strong><b data-sia-stat="new">0</b><small>건</small></strong><em>아직 전화 안 함</em></li>
+        <li><span>연락함·보류</span><strong><b data-sia-stat="open">0</b><small>건</small></strong><em>손님으로 옮기기 전</em></li>
+        <li><span>이번 달 장난 접수</span><strong><b data-sia-stat="spam">0</b><small>건</small></strong><em>'장난 접수'로 지운 수</em></li>
+        <li><span>켜진 포스터</span><strong><b data-sia-stat="posters">0</b><small>개</small></strong><em data-sia-stat="postersOff">꺼짐 0개</em></li>
+      </ul>
+
+      <div class="sia-layout">
+        <section class="sia-inbox" aria-labelledby="sia-inbox-title">
+          <div class="sia-head sia-head--row">
+            <div>
+              <h2 id="sia-inbox-title">접수함</h2>
+              <p>접수한 날부터 90일이 지나면 휴지통으로 갑니다. 그 전에 손님으로 옮기세요. 새 접수는 대표 메일로 알려 드립니다(이름·전화는 메일에 싣지 않음).</p>
+            </div>
+            <button class="work-secondary-button sia-btn" type="button" data-sia-reload>다시 불러오기</button>
+          </div>
+          <div class="sia-filter" role="group" aria-label="상태로 거르기" data-sia-filter>
+            <button type="button" aria-pressed="true" data-sia-filter-status="new">새로 <b data-sia-count="new">0</b></button>
+            <button type="button" aria-pressed="false" data-sia-filter-status="contacted">연락함 <b data-sia-count="contacted">0</b></button>
+            <button type="button" aria-pressed="false" data-sia-filter-status="held">보류 <b data-sia-count="held">0</b></button>
+            <button type="button" aria-pressed="false" data-sia-filter-status="moved">손님으로 옮김 <b data-sia-count="moved">0</b></button>
+            <button type="button" aria-pressed="false" data-sia-filter-status="">전체 <b data-sia-count="all">0</b></button>
+          </div>
+          <p class="sia-empty" data-sia-empty hidden></p>
+          <ul class="sia-list" data-sia-list></ul>
+          <div class="cu-more-line">
+            <button class="work-secondary-button cu-more" type="button" data-sia-more hidden>더 보기</button>
+            <p class="admin-form-status" role="status" aria-live="polite" data-sia-list-status></p>
+          </div>
+        </section>
+
+        <section class="sia-posters" aria-labelledby="sia-posters-title">
+          <div class="sia-head sia-head--row">
+            <div>
+              <h2 id="sia-posters-title">접수 주소·포스터</h2>
+              <p>포스터마다 주소가 달라 어디서 몇 건 왔는지 셉니다.</p>
+            </div>
+            <button class="work-primary-button sia-btn" type="button" aria-expanded="false" aria-controls="sia-poster-form" data-sia-new-poster><span aria-hidden="true">＋</span>포스터 만들기</button>
+          </div>
+
+          <div class="sia-form" id="sia-poster-form" role="group" aria-labelledby="sia-form-title" data-sia-poster-form hidden>
+            <h3 id="sia-form-title">새 포스터</h3>
+            <label class="sia-form__label" for="sia-poster-label">포스터 이름 <small>관리자만 봄</small></label>
+            <input class="sia-move__input" id="sia-poster-label" type="text" maxlength={POSTER_LABEL_MAX} autocomplete="off" placeholder="예: 5블록 101동 엘리베이터" aria-describedby="sia-poster-label-error" data-sia-poster-label />
+            <small class="cu-error" id="sia-poster-label-error" data-sia-poster-label-error></small>
+            <label class="sia-form__label" for="sia-poster-complex">붙일 곳</label>
+            <select class="sia-move__input" id="sia-poster-complex" autocomplete="off" data-sia-poster-complex>
+              <option value="">단지 없음(사무소 유리문·게시판)</option>
+              {pageData.complexes.map((complex) => <option value={complex.slug}>{complex.name} 엘리베이터</option>)}
+            </select>
+            <div class="sia-poster__opts" role="group" aria-label="새 포스터에 넣을 것">
+              <label class="sia-opt"><input type="checkbox" checked autocomplete="off" data-sia-poster-tear /><span>뜯는 번호 쪽지</span></label>
+              <label class="sia-opt"><input type="checkbox" autocomplete="off" data-sia-poster-stamp /><span>관리사무소 확인 칸</span></label>
+            </div>
+            <p class="admin-form-status" role="status" aria-live="polite" data-sia-poster-form-status></p>
+            <div class="sia-item__actions">
+              <button class="work-primary-button sia-btn" type="button" data-sia-poster-create>포스터 만들기</button>
+              <button class="work-secondary-button sia-btn" type="button" data-sia-poster-cancel>그만두기</button>
+            </div>
+          </div>
+
+          <div class="sia-poster sia-site" data-sia-site>
+            <div class="sia-poster__top">
+              <p class="sia-poster__name"><b>홈페이지 접수</b><span class="sia-kind sia-kind--web">홈페이지</span></p>
+              <label class="sia-switch">
+                <input type="checkbox" role="switch" autocomplete="off" aria-describedby="sia-site-help" data-sia-site-switch />
+                <span class="sia-switch__track" aria-hidden="true"></span>
+                <span class="sia-switch__text" data-sia-site-text>켜짐</span>
+              </label>
+            </div>
+            <p class="sia-poster__count" data-sia-site-count></p>
+            <p class="sia-poster__url"><code data-sia-site-url></code></p>
+            <p class="sia-poster__off" id="sia-site-help">장난 접수가 몰리면 포스터는 두고 홈페이지 쪽만 끌 수 있습니다. 끄면 홈페이지 접수 화면에는 전화번호만 보입니다.</p>
+            <div class="sia-poster__actions">
+              <button class="sia-chip-btn" type="button" data-sia-site-copy="url">주소 복사</button>
+              <button class="sia-chip-btn" type="button" data-sia-site-copy="share">카톡 글 복사</button>
+            </div>
+            <p class="admin-form-status" role="status" aria-live="polite" data-sia-site-status></p>
+          </div>
+
+          <ul class="sia-poster-list" data-sia-poster-list></ul>
+          <p class="sia-empty" data-sia-poster-empty hidden>아직 포스터가 없습니다. '포스터 만들기'로 첫 포스터를 만드세요.</p>
+          <p class="sia-note"><b>다시 만들기</b>를 누르면 옛 QR은 바로 막히고 새 QR이 생깁니다. 붙여 둔 포스터를 새로 뽑아 바꿔 붙이세요.</p>
+
+          <div class="sia-preview" data-sia-preview hidden>
+            <h3>포스터 미리 보기 <small>· <span data-sia-preview-name></span></small></h3>
+            <div class="sia-preview__opts" role="group" aria-label="미리 보는 포스터에 넣을 것">
+              <label class="sia-opt"><input type="checkbox" autocomplete="off" data-sia-preview-opt="tearStrips" /><span>뜯는 번호 쪽지</span></label>
+              <label class="sia-opt"><input type="checkbox" autocomplete="off" data-sia-preview-opt="mgmtStamp" /><span>관리사무소 확인 칸</span></label>
+            </div>
+            <div class="sia-preview__stage" data-sia-preview-stage>
+              <IntakePoster office={office} />
+            </div>
+            <p class="sia-preview__hint">체크를 바꾸면 미리 보기가 바로 바뀌고, 그 포스터에 저장됩니다. 인쇄는 이 한 장만 A4로 나옵니다.</p>
+            <button class="work-primary-button sia-btn sia-btn--wide" type="button" data-sia-print-go>이 포스터 인쇄(A4)</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    {/* 인쇄용 A4 한 장(화면에는 숨김). 고른 포스터 값으로 미리 보기와 같이 채운다. */}
+    <div class="sia-print" data-sia-print>
+      <IntakePoster office={office} />
+    </div>
+
+    <template data-sia-delete-text>{TRASH_MOVE_NOTICE}</template>
+    <template data-sia-spam-text>{SPAM_CONFIRM_TEXT}</template>
+    <template data-sia-rotate-text>{ROTATE_CONFIRM_TEXT}</template>
+    <template data-sia-title-max>{INTAKE_DEAL_TITLE_MAX}</template>
+  </div>
+</AdminLayout>
+
+<script>
+  import {
+    WorkApiError,
+    createPoster,
+    deleteIntake,
+    deletePoster,
+    getIntakeSession,
+    listIntakes,
+    listPosters,
+    markIntakeSpam,
+    moveIntake,
+    readIntake,
+    rotatePoster,
+    updateIntakeStatus,
+    updatePoster,
+    updateSiteIntake,
+    type Intake,
+    type IntakeCounts,
+    type IntakeListItem,
+    type IntakeSheet,
+    type IntakeStatus,
+    type Poster,
+    type SiteIntake,
+  } from "../../../lib/work-intake-client";
+  import { element, setStatus } from "../../../lib/work-customers-dom";
+  import { fillIntakePoster } from "../../../lib/work-intake-poster";
+  import { customerErrorText, customerHref, customerSaveErrorText, dealSaveUnsure, isRetryable, phoneText } from "../../../lib/work/customers-view.mjs";
+  import { DEAL_PROPERTY_KIND_LABELS, DEAL_PROPERTY_KIND_ORDER, DEAL_SCHEDULE_TARGET_LABELS } from "../../../lib/work/customers-view.mjs";
+  import { trashUntilText } from "../../../lib/work/trash-view.mjs";
+  import {
+    ASK_DONE_TEXT,
+    INTAKE_DEAL_KIND_LABELS,
+    INTAKE_MOVE_NOT_MOVED_TEXT,
+    INTAKE_MOVE_RECHECK_TEXT,
+    INTAKE_MOVE_RECOVERED_TEXT,
+    INTAKE_MOVE_UNKNOWN_TEXT,
+    INTAKE_STATUS_LABELS,
+    askListFor,
+    intakeCountsWithAll,
+    intakeDealTitle,
+    intakeDetailBits,
+    intakeErrorText,
+    intakeKeepText,
+    intakeListQuery,
+    intakeMoveBody,
+    intakePropertyLabel,
+    intakePlaceText,
+    intakeShareText,
+    intakeSourceText,
+    intakeStatusChoices,
+    intakeWhenText,
+    posterCountText,
+    posterKindText,
+    posterLabelError,
+    posterUrlText,
+  } from "../../../lib/work/intake-view.mjs";
+
+  type ComplexInfo = { slug: string; name: string; mixed: boolean };
+  const dealLabels = INTAKE_DEAL_KIND_LABELS as Record<string, string>;
+  const statusLabels = INTAKE_STATUS_LABELS as Record<string, string>;
+  const propertyLabels = DEAL_PROPERTY_KIND_LABELS as Record<string, string>;
+  const STATUS_MARK: Record<string, string> = { new: "● ", contacted: "✓ ", held: "‖ ", moved: "→ " };
+  const STATUS_BUTTON: Record<string, string> = { contacted: "✓ 연락함", held: "보류" };
+  const SITE_URL = "https://leaderscityhappy.com/sell/";
+
+  const root = document.querySelector<HTMLElement>("[data-sia]");
+  if (root) {
+    const pick = <T extends HTMLElement>(selector: string) => {
+      const found = root.querySelector<T>(selector);
+      if (!found) throw new Error(`접수함 화면 칸이 없습니다: ${selector}`);
+      return found;
+    };
+    const data = JSON.parse(pick("[data-sia-data]").textContent ?? "{}") as { complexes: ComplexInfo[]; office: { brandName: string; mobile: string } };
+    const complexes = data.complexes;
+    const complexName = (slug: string | null) => complexes.find((complex) => complex.slug === slug)?.name ?? null;
+    const templateText = (selector: string) => (pick<HTMLTemplateElement>(selector).content.textContent ?? "").trim();
+    const deleteText = templateText("[data-sia-delete-text]");
+    const spamText = templateText("[data-sia-spam-text]");
+    const rotateText = templateText("[data-sia-rotate-text]");
+    const titleMax = Number(templateText("[data-sia-title-max]"));
+
+    const bootLine = pick("[data-sia-boot]");
+    const statePanel = pick("[data-sia-state]");
+    const main = pick("[data-sia-main]");
+    const saved = pick("[data-sia-saved]");
+    const list = pick("[data-sia-list]");
+    const empty = pick("[data-sia-empty]");
+    const more = pick<HTMLButtonElement>("[data-sia-more]");
+    const listStatus = pick("[data-sia-list-status]");
+    const posterList = pick("[data-sia-poster-list]");
+    const posterEmpty = pick("[data-sia-poster-empty]");
+    const preview = pick("[data-sia-preview]");
+    const previewPoster = pick("[data-sia-preview-stage] [data-intake-poster]");
+    const printPoster = pick("[data-sia-print] [data-intake-poster]");
+
+    const errorCode = (error: unknown) => (error instanceof WorkApiError ? error.code : null);
+    const loadErrorText = (code: string | null) => intakeErrorText(code, customerErrorText(code));
+    const saveErrorText = (error: unknown) => intakeErrorText(errorCode(error), customerSaveErrorText(errorCode(error), error));
+
+    let filter: IntakeStatus | "" = "new";
+    let items: IntakeListItem[] = [];
+    let counts: IntakeCounts = { new: 0, contacted: 0, held: 0, moved: 0 };
+    let spamThisMonth = 0;
+    let cursor: string | null = null;
+    let loadToken = 0;
+    let posters: Poster[] = [];
+    const savingPosters = new Set<string>(); // 저장 요청이 도는 포스터 ID(그동안 체크칸·스위치를 끔)
+    let site: SiteIntake = { enabled: true, receivedCount: 0, lastReceivedAt: null };
+    let pickedPosterId: string | null = null;
+    // 펼친 카드에서 읽어 온 접수(화면 메모리에만)
+    const sheets = new Map<string, IntakeSheet>();
+
+    function showState(title: string, body: string, { symbol = "!", retry = false, home = false } = {}) {
+      bootLine.hidden = true;
+      main.hidden = true;
+      pick("[data-sia-state-symbol]").textContent = symbol;
+      pick("[data-sia-state-title]").textContent = title;
+      pick("[data-sia-state-body]").textContent = body;
+      pick("[data-sia-state-retry]").hidden = !retry;
+      pick("[data-sia-state-home]").hidden = !home;
+      statePanel.hidden = false;
+    }
+    const showWorkOff = () => showState("업무 도구가 켜지지 않았습니다", "접수함은 운영자가 업무 자료 저장을 켜야 쓸 수 있습니다.", { symbol: "–", home: true });
+    const showIntakeOff = () => showState("집 내놓기 접수함이 아직 켜지지 않았습니다", "접수함을 켜면 홈페이지·QR 포스터 접수가 여기 모입니다. 그 전에는 접수 화면에 전화번호만 보입니다.", { symbol: "–", home: true });
+    function showLoadError(error: unknown) {
+      const code = errorCode(error);
+      if (code === "WORK_DISABLED") showWorkOff();
+      else if (code === "INTAKE_DISABLED") showIntakeOff();
+      else if (code === "WORK_SCHEMA_OUTDATED") showState("자료 구조 갱신 전입니다", loadErrorText(code));
+      else showState("접수함을 불러오지 못했습니다", loadErrorText(code), { retry: isRetryable(code) });
+    }
+    function showSaved(text: string, state: "success" | "error" = "success", link?: { href: string; text: string }) {
+      saved.replaceChildren(text);
+      if (link) {
+        const anchor = element("a", "admin-text-link", link.text);
+        anchor.href = link.href;
+        saved.append(" ", anchor);
+      }
+      saved.dataset.state = state;
+      saved.hidden = !text;
+      if (text) saved.focus({ preventScroll: false });
+    }
+
+    // ── 숫자 띠·거르기 숫자 ──
+    function renderCounts() {
+      const all = intakeCountsWithAll(counts);
+      for (const node of root!.querySelectorAll<HTMLElement>("[data-sia-count]")) node.textContent = String(all[node.dataset.siaCount as keyof typeof all] ?? 0);
+      pick('[data-sia-stat="new"]').textContent = String(all.new);
+      pick('[data-sia-stat="open"]').textContent = String(all.contacted + all.held);
+      pick('[data-sia-stat="spam"]').textContent = String(spamThisMonth);
+    }
+    function renderPosterStats() {
+      const on = posters.filter((poster) => poster.active).length;
+      pick('[data-sia-stat="posters"]').textContent = String(on);
+      pick('[data-sia-stat="postersOff"]').textContent = `꺼짐 ${posters.length - on}개`;
+    }
+
+    // ── 접수 목록 ──
+    function badge(status: string) {
+      return element("span", `sia-badge sia-badge--${status}`, `${STATUS_MARK[status] ?? ""}${statusLabels[status] ?? status}`);
+    }
+    function itemCard(item: IntakeListItem) {
+      const card = element("li", `sia-item sia-item--${item.status}`);
+      card.dataset.id = item.id;
+      const top = element("div", "sia-item__top");
+      top.append(badge(item.status));
+      if (item.tenure === "public_rent") top.append(element("span", "sia-badge sia-badge--rental", "공공임대"));
+      top.append(element("span", "sia-item__when", intakeWhenText(item.createdAt)), element("span", "sia-item__source", intakeSourceText(item)));
+      const what = element("p", "sia-item__what");
+      what.append(element("b", "", dealLabels[item.dealKind] ?? "거래 종류 모름"));
+      const place = intakePlaceText(item, complexes);
+      if (place) what.append(` · ${place}`);
+      card.append(top, what);
+      if (item.status !== "moved") {
+        const who = [item.ownerName, item.phoneLast4 ? `전화 끝자리 ${item.phoneLast4}` : ""].filter(Boolean).join(" · ");
+        if (who) card.append(element("p", "sia-item__who", who));
+        const askCount = askListFor(item, complexes).length;
+        card.append(askCount > 0
+          ? element("p", "sia-ask sia-ask--count", `통화 때 물어볼 것 ${askCount}개`)
+          : element("p", "sia-ask sia-ask--done", `✓ ${ASK_DONE_TEXT}`));
+        const keep = intakeKeepText(item.daysLeft);
+        if (keep.text) {
+          const line = element("p", `sia-item__keep${keep.urgent ? " sia-item__keep--urgent" : ""}`, `${keep.urgent ? "! " : ""}${keep.text}`);
+          card.append(line);
+        }
+      }
+      const detailId = `sia-detail-${item.id}`;
+      const open = element("button", "work-secondary-button sia-btn sia-open", "열기") as HTMLButtonElement;
+      open.type = "button";
+      open.setAttribute("aria-expanded", "false");
+      open.setAttribute("aria-controls", detailId);
+      const detail = element("div", "sia-detail");
+      detail.id = detailId;
+      detail.hidden = true;
+      const status = element("p", "admin-form-status sia-card-status");
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      open.addEventListener("click", () => void toggleDetail(item, open, detail, status));
+      card.append(open, detail, status);
+      return card;
+    }
+    function renderList() {
+      list.replaceChildren(...items.map(itemCard));
+      empty.hidden = items.length > 0;
+      if (items.length === 0) empty.textContent = filter ? `'${statusLabels[filter]}' 접수가 없습니다.` : "아직 받은 접수가 없습니다. 포스터를 붙이거나 홈페이지 접수 주소를 알려 보세요.";
+      more.hidden = !cursor;
+    }
+    async function loadList(reset: boolean) {
+      const token = ++loadToken;
+      setStatus(listStatus, reset ? "" : "더 불러오는 중…", "saving");
+      try {
+        const page = await listIntakes(intakeListQuery({ status: filter || null, cursor: reset ? null : cursor }));
+        if (token !== loadToken) return;
+        if (reset) {
+          items = [];
+          sheets.clear();
+        }
+        items = [...items, ...page.items];
+        cursor = page.nextCursor;
+        counts = page.counts;
+        spamThisMonth = page.spamThisMonth;
+        renderCounts();
+        renderList();
+        setStatus(listStatus, "", "idle");
+      } catch (error) {
+        if (token !== loadToken) return;
+        if (reset && items.length === 0 && main.hidden) throw error;
+        setStatus(listStatus, loadErrorText(errorCode(error)), "error");
+      }
+    }
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-sia-filter-status]")) {
+      button.addEventListener("click", () => {
+        filter = (button.dataset.siaFilterStatus ?? "") as IntakeStatus | "";
+        for (const other of root.querySelectorAll("[data-sia-filter-status]")) other.setAttribute("aria-pressed", String(other === button));
+        void loadList(true);
+      });
+    }
+    more.addEventListener("click", () => void loadList(false));
+    pick("[data-sia-reload]").addEventListener("click", () => {
+      showSaved("");
+      void loadList(true);
+      void loadPosters();
+    });
+
+    // ── 펼친 카드(한 건 읽기) ──
+    async function toggleDetail(item: IntakeListItem, open: HTMLButtonElement, detail: HTMLElement, status: HTMLElement) {
+      if (!detail.hidden) {
+        detail.hidden = true;
+        open.setAttribute("aria-expanded", "false");
+        open.textContent = "열기";
+        return;
+      }
+      open.disabled = true;
+      setStatus(status, "여는 중…", "saving");
+      try {
+        const sheet = await readIntake(item.id);
+        sheets.set(item.id, sheet);
+        renderDetail(sheet, detail, status);
+        detail.hidden = false;
+        open.setAttribute("aria-expanded", "true");
+        open.textContent = "접기";
+        setStatus(status, "", "idle");
+      } catch (error) {
+        setStatus(status, loadErrorText(errorCode(error)), "error");
+      } finally {
+        open.disabled = false;
+      }
+    }
+
+    // 카드 하나에서 요청이 도는 동안 그 카드의 상태 단추·옮기기·장난 접수·지우기·옮기기 칸을 모두 끈다(겹친 요청이 version 409로 부딪히지 않게).
+    function setCardBusy(detail: HTMLElement, busy: boolean) {
+      for (const control of detail.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>(".sia-item__actions button, .sia-move button, .sia-move input, .sia-move select")) control.disabled = busy;
+    }
+    function confirmBox(text: string, goText: string, onGo: (go: HTMLButtonElement) => void) {
+      const box = element("div", "sia-confirm");
+      box.append(element("p", "", text));
+      const actions = element("div", "sia-item__actions");
+      const go = element("button", "work-primary-button sia-btn cu-delete-go", goText) as HTMLButtonElement;
+      go.type = "button";
+      const cancel = element("button", "work-secondary-button sia-btn", "그만두기") as HTMLButtonElement;
+      cancel.type = "button";
+      go.addEventListener("click", () => onGo(go));
+      cancel.addEventListener("click", () => box.remove());
+      actions.append(go, cancel);
+      box.append(actions);
+      return box;
+    }
+
+    function replaceItem(id: string, intake: Intake) {
+      const index = items.findIndex((entry) => entry.id === id);
+      if (index < 0) return null;
+      const before = items[index];
+      if (before.status !== intake.status) {
+        counts = { ...counts, [before.status]: Math.max(0, counts[before.status] - 1), [intake.status]: counts[intake.status] + 1 };
+      }
+      const after: IntakeListItem = {
+        ...before,
+        status: intake.status,
+        version: intake.version,
+        ownerName: intake.ownerName,
+        place: intake.place,
+        dong: intake.dong,
+        hasHo: Boolean(intake.ho),
+        dealKind: intake.dealKind,
+        tenure: intake.tenure,
+        areaClass: intake.areaClass,
+        priceMan: intake.priceMan,
+        rentMan: intake.rentMan,
+        moveWhen: intake.moveWhen,
+        callTime: intake.callTime,
+        customerId: intake.customerId,
+      };
+      items[index] = after;
+      renderCounts();
+      return after;
+    }
+    function rerenderCard(item: IntakeListItem, sheet: IntakeSheet | null, message = "", state: "success" | "error" = "success") {
+      const old = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(item.id)}"]`);
+      if (!old) return;
+      const card = itemCard(item);
+      old.replaceWith(card);
+      const detail = card.querySelector<HTMLElement>(".sia-detail")!;
+      const open = card.querySelector<HTMLButtonElement>(".sia-open")!;
+      const status = card.querySelector<HTMLElement>(".sia-card-status")!;
+      if (sheet) {
+        sheets.set(item.id, sheet);
+        renderDetail(sheet, detail, status);
+        detail.hidden = false;
+        open.setAttribute("aria-expanded", "true");
+        open.textContent = "접기";
+      }
+      if (message) setStatus(status, message, state);
+      status.setAttribute("tabindex", "-1");
+      if (message) status.focus();
+    }
+    function removeItem(id: string) {
+      const index = items.findIndex((entry) => entry.id === id);
+      if (index < 0) return;
+      const [gone] = items.splice(index, 1);
+      counts = { ...counts, [gone.status]: Math.max(0, counts[gone.status] - 1) };
+      sheets.delete(id);
+      renderCounts();
+      renderList();
+    }
+
+    function renderDetail(sheet: IntakeSheet, detail: HTMLElement, status: HTMLElement) {
+      const intake = sheet.intake;
+      detail.replaceChildren();
+      if (intake.status === "moved") {
+        detail.append(element("p", "sia-detail__moved", "손님 카드로 옮긴 접수입니다. 전화·이름·동·호수·가격·남긴 말은 손님 카드에만 있습니다."));
+        if (intake.customerId) {
+          const link = element("a", "admin-text-link sia-link", "손님 카드 열기 →");
+          link.href = customerHref(intake.customerId);
+          detail.append(link);
+        }
+        return;
+      }
+      const phone = phoneText(intake.phoneDigits ?? "");
+      const phoneRow = element("div", "sia-detail__phone");
+      phoneRow.append(element("p", "sia-item__phone", phone));
+      if (intake.phoneDigits) {
+        const call = element("a", "work-primary-button sia-btn", "전화 걸기");
+        call.href = `tel:${intake.phoneDigits}`;
+        phoneRow.append(call);
+      }
+      detail.append(phoneRow);
+      if (intake.ho) {
+        const hoLine = element("p", "sia-detail__ho");
+        hoLine.append(`${intakePlaceText(intake, complexes) || "호수"} `);
+        const hoButton = element("button", "sia-ho", "호수 보기") as HTMLButtonElement;
+        hoButton.type = "button";
+        hoButton.addEventListener("click", () => {
+          hoButton.textContent = `${intake.ho}호`;
+          hoButton.disabled = true;
+        });
+        hoLine.append(hoButton);
+        detail.append(hoLine);
+      }
+      const bits = intakeDetailBits(intake);
+      if (bits.length > 0) detail.append(element("p", "sia-item__extra", bits.join(" · ")));
+      if (intake.message) detail.append(element("p", "sia-item__memo", `“${intake.message}”`));
+      const asks = askListFor(intake, complexes);
+      if (asks.length === 0) detail.append(element("p", "sia-ask sia-ask--done", `✓ ${ASK_DONE_TEXT}`));
+      else {
+        const box = element("div", "sia-ask");
+        box.append(element("b", "", "통화 때 물어볼 것"));
+        const notice = asks.find((ask) => ask.key === "publicRent");
+        if (notice) box.append(element("p", "sia-item__rental", notice.text));
+        const chips = element("ul");
+        for (const ask of asks.filter((entry) => entry.key !== "publicRent")) chips.append(element("li", "", ask.text));
+        if (chips.childElementCount > 0) box.append(chips);
+        detail.append(box);
+      }
+      if (sheet.sameCustomers.length > 0) {
+        const same = element("p", "sia-detail__same");
+        same.append("같은 번호 손님이 이미 있습니다: ");
+        sheet.sameCustomers.forEach((customer, index) => {
+          const link = element("a", "admin-text-link", customer.displayName);
+          link.href = customerHref(customer.id);
+          if (index > 0) same.append(", ");
+          same.append(link);
+        });
+        detail.append(same);
+      }
+
+      const actions = element("div", "sia-item__actions");
+      for (const next of intakeStatusChoices(intake.status)) {
+        const button = element("button", "work-secondary-button sia-btn", STATUS_BUTTON[next] ?? next) as HTMLButtonElement;
+        button.type = "button";
+        button.addEventListener("click", async () => {
+          setCardBusy(detail, true);
+          setStatus(status, "바꾸는 중…", "saving");
+          try {
+            const result = await updateIntakeStatus(intake.id, intake.version, next as IntakeStatus);
+            const after = replaceItem(intake.id, result.intake);
+            if (after) rerenderCard(after, { ...sheet, intake: result.intake }, `'${statusLabels[next]}'로 바꿨습니다.`);
+          } catch (error) {
+            setCardBusy(detail, false);
+            setStatus(status, saveErrorText(error), "error");
+          }
+        });
+        actions.append(button);
+      }
+      const moveButton = element("button", "work-secondary-button sia-btn", "손님으로 옮기기") as HTMLButtonElement;
+      moveButton.type = "button";
+      moveButton.setAttribute("aria-expanded", "false");
+      const spamButton = element("button", "sia-junk-btn", "장난 접수") as HTMLButtonElement;
+      spamButton.type = "button";
+      const deleteButton = element("button", "sia-icon-btn") as HTMLButtonElement;
+      deleteButton.type = "button";
+      deleteButton.setAttribute("aria-label", "이 접수 지우기");
+      deleteButton.textContent = "지우기";
+      actions.append(moveButton, spamButton, deleteButton);
+      detail.append(actions);
+
+      const moveBox = moveForm(sheet, status, detail);
+      moveBox.hidden = true;
+      detail.append(moveBox);
+      moveButton.addEventListener("click", () => {
+        moveBox.hidden = !moveBox.hidden;
+        moveButton.setAttribute("aria-expanded", String(!moveBox.hidden));
+        if (!moveBox.hidden) moveBox.querySelector<HTMLElement>("input, select")?.focus();
+      });
+      const confirmSlot = element("div");
+      detail.append(confirmSlot);
+      spamButton.addEventListener("click", () => {
+        confirmSlot.replaceChildren(confirmBox(spamText, "장난 접수로 휴지통에", async (go) => {
+          setCardBusy(detail, true);
+          setStatus(status, "옮기는 중…", "saving");
+          try {
+            const result = await markIntakeSpam(intake.id, intake.version);
+            spamThisMonth += 1;
+            removeItem(intake.id);
+            showSaved(`장난 접수로 휴지통에 옮겼습니다. ${trashUntilText(result)}`, "success", { href: "/admin/work/trash/", text: "휴지통 보기" });
+          } catch (error) {
+            setCardBusy(detail, false);
+            setStatus(status, saveErrorText(error), "error");
+          }
+        }));
+      });
+      deleteButton.addEventListener("click", () => {
+        confirmSlot.replaceChildren(confirmBox(deleteText, "지우기", async (go) => {
+          setCardBusy(detail, true);
+          setStatus(status, "지우는 중…", "saving");
+          try {
+            const result = await deleteIntake(intake.id, intake.version);
+            removeItem(intake.id);
+            showSaved(`접수를 휴지통으로 옮겼습니다. ${trashUntilText(result)}`, "success", { href: "/admin/work/trash/", text: "휴지통 보기" });
+          } catch (error) {
+            setCardBusy(detail, false);
+            setStatus(status, saveErrorText(error), "error");
+          }
+        }));
+      });
+    }
+
+    // ── 손님으로 옮기기(23.8절) ──
+    let moveSeq = 0;
+    function moveForm(sheet: IntakeSheet, status: HTMLElement, detail: HTMLElement) {
+      const intake = sheet.intake;
+      const n = ++moveSeq;
+      const box = element("div", "sia-move");
+      const targetGroup = element("fieldset", "sia-move__group");
+      targetGroup.append(element("legend", "sia-move__label", "어느 손님 카드로"));
+      const targetRadio = (value: string, text: string, checked: boolean) => {
+        const label = element("label", "sia-opt");
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = `sia-target-${n}`;
+        input.value = value;
+        input.checked = checked;
+        label.append(input, element("span", "", text));
+        targetGroup.append(label);
+        return input;
+      };
+      targetRadio("new", "새 손님 카드 만들기", true);
+      for (const customer of sheet.sameCustomers) targetRadio(`existing:${customer.id}`, `${customer.displayName} 손님 카드에 붙이기(메모로)`, false);
+      box.append(targetGroup);
+
+      const nameLabel = element("label", "sia-move__label", "손님 이름");
+      nameLabel.htmlFor = `sia-name-${n}`;
+      const nameInput = document.createElement("input");
+      nameInput.className = "sia-move__input";
+      nameInput.id = `sia-name-${n}`;
+      nameInput.maxLength = 60;
+      nameInput.autocomplete = "off";
+      nameInput.value = intake.ownerName;
+      nameInput.placeholder = "비우면 '접수 12월 1일'처럼 들어갑니다";
+      const nameRow = element("div", "sia-move__row");
+      nameRow.append(nameLabel, nameInput);
+      box.append(nameRow);
+
+      const dealToggle = element("label", "sia-opt");
+      const dealCheck = document.createElement("input");
+      dealCheck.type = "checkbox";
+      dealCheck.checked = true;
+      dealToggle.append(dealCheck, element("span", "", "거래도 만들기(내놓는 쪽으로)"));
+      box.append(dealToggle);
+
+      const dealBox = element("div", "sia-move__deal");
+      const titleLabel = element("label", "sia-move__label", "거래 제목");
+      titleLabel.htmlFor = `sia-title-${n}`;
+      const titleInput = document.createElement("input");
+      titleInput.className = "sia-move__input";
+      titleInput.id = `sia-title-${n}`;
+      titleInput.maxLength = titleMax;
+      titleInput.autocomplete = "off";
+      titleInput.value = intakeDealTitle(intake, complexes);
+      const titleError = element("small", "cu-error");
+      const dealTypeLabel = element("label", "sia-move__label", "거래 종류");
+      dealTypeLabel.htmlFor = `sia-dealtype-${n}`;
+      const dealType = document.createElement("select");
+      dealType.className = "sia-move__input";
+      dealType.id = `sia-dealtype-${n}`;
+      dealType.append(new Option("고르세요", ""));
+      for (const [value, text] of Object.entries(dealLabels)) dealType.append(new Option(text, value, false, value === intake.dealKind));
+      const dealTypeError = element("small", "cu-error");
+      const kindLabel = element("label", "sia-move__label", "물건 종류");
+      kindLabel.htmlFor = `sia-kind-${n}`;
+      const kind = document.createElement("select");
+      kind.className = "sia-move__input";
+      kind.id = `sia-kind-${n}`;
+      kind.append(new Option("고르세요", ""));
+      for (const value of DEAL_PROPERTY_KIND_ORDER) kind.append(new Option(propertyLabels[value], value, false, Boolean(intake.complexSlug) && value === "housing"));
+      const kindError = element("small", "cu-error");
+      // 오피스텔일 때만: 일정 기준(손님 카드 거래 칸과 같은 글, 서버가 꼭 요구함).
+      const targetBox = element("div", "sia-move__officetel");
+      const targetLabel = element("label", "sia-move__label", "오피스텔 일정 기준");
+      targetLabel.htmlFor = `sia-schedule-${n}`;
+      const scheduleTarget = document.createElement("select");
+      scheduleTarget.className = "sia-move__input";
+      scheduleTarget.id = `sia-schedule-${n}`;
+      scheduleTarget.append(new Option("고르세요", ""));
+      for (const [value, text] of Object.entries(DEAL_SCHEDULE_TARGET_LABELS)) scheduleTarget.append(new Option(text, value));
+      const targetHelp = element("small", "sia-move__hint", "주거용 오피스텔이 주택 임대차 신고·자금조달계획서 대상인지는 법률 해석이 필요합니다. 주거용으로 쓰면 '주택'을, 아니면 '그 밖의 건축물'을 고르세요.");
+      targetHelp.id = `sia-schedule-help-${n}`;
+      scheduleTarget.setAttribute("aria-describedby", targetHelp.id);
+      const targetError = element("small", "cu-error");
+      targetBox.append(targetLabel, scheduleTarget, targetHelp, targetError);
+      targetBox.hidden = kind.value !== "officetel";
+      kind.addEventListener("change", () => {
+        targetBox.hidden = kind.value !== "officetel";
+        if (targetBox.hidden) {
+          scheduleTarget.value = "";
+          targetError.textContent = "";
+        }
+      });
+      dealBox.append(titleLabel, titleInput, titleError,
+        element("p", "sia-move__hint", "거래 제목은 휴대폰 캘린더 구독으로 Google·Apple에 넘어가서 '단지 동'까지만 씁니다. 호수는 넣지 마세요."),
+        dealTypeLabel, dealType, dealTypeError, kindLabel, kind, kindError, targetBox);
+      box.append(dealBox);
+      dealCheck.addEventListener("change", () => { dealBox.hidden = !dealCheck.checked; });
+
+      if (intake.ho) box.append(element("p", "sia-move__needs", "호수는 손님 카드 '찾는 조건'으로 옮깁니다(거래 제목에는 넣지 않음)."));
+      box.append(element("p", "sia-move__hint", "옮기면 이 접수의 전화·이름·동·호수·가격·남긴 말은 접수함에서 지워지고 손님 카드에만 남습니다."));
+      const go = element("button", "work-primary-button sia-btn", "손님 카드로 옮기기") as HTMLButtonElement;
+      go.type = "button";
+      box.append(go);
+      go.addEventListener("click", async () => {
+        const target = box.querySelector<HTMLInputElement>(`input[name="sia-target-${n}"]:checked`)?.value ?? "new";
+        const checked = intakeMoveBody({
+          intake,
+          target: target === "new" ? "new" : "existing",
+          customerId: target.startsWith("existing:") ? target.slice("existing:".length) : undefined,
+          displayName: nameInput.value,
+          makeDeal: dealCheck.checked,
+          title: titleInput.value,
+          dealType: dealType.value,
+          propertyKind: kind.value,
+          scheduleTarget: scheduleTarget.value,
+          propertyLabel: intakePropertyLabel({ complexName: complexName(intake.complexSlug), place: intake.place, ho: intake.ho }),
+        });
+        titleError.textContent = "";
+        dealTypeError.textContent = "";
+        kindError.textContent = "";
+        targetError.textContent = "";
+        if (!checked.ok) {
+          titleError.textContent = checked.errors.title ?? "";
+          dealTypeError.textContent = checked.errors.dealType ?? "";
+          kindError.textContent = checked.errors.propertyKind ?? "";
+          targetError.textContent = checked.errors.scheduleTarget ?? "";
+          setStatus(status, "칸을 다시 확인해 주세요.", "error");
+          (checked.errors.title ? titleInput : checked.errors.dealType ? dealType : checked.errors.propertyKind ? kind : scheduleTarget).focus();
+          return;
+        }
+        setCardBusy(detail, true);
+        setStatus(status, "옮기는 중…", "saving");
+        try {
+          const result = await moveIntake(intake.id, checked.body as never);
+          const movedIntake: Intake = { ...intake, status: "moved", customerId: result.customerId, phoneDigits: null, ownerName: "", place: "", dong: "", ho: "", priceMan: null, rentMan: null, message: "", version: intake.version + 1 };
+          const after = replaceItem(intake.id, movedIntake);
+          if (after) rerenderCard(after, { intake: movedIntake, sameCustomers: [] }, result.dealId ? "손님 카드를 만들고 거래를 넣었습니다." : "손님 카드로 옮겼습니다.");
+        } catch (error) {
+          // 확실한 거절이 아니면(응답 없이 끊김·코드 없음·5xx) 그 접수를 한 번만 다시 읽어 옮겨졌는지 본다. 옮기기는 다시 보내지 않는다.
+          if (dealSaveUnsure(errorCode(error), error instanceof WorkApiError ? error.status : 0)) {
+            setStatus(status, INTAKE_MOVE_RECHECK_TEXT, "saving");
+            let again: IntakeSheet | null = null;
+            try {
+              again = await readIntake(intake.id);
+            } catch {
+              again = null;
+            }
+            if (again?.intake.status === "moved") {
+              const after = replaceItem(intake.id, again.intake);
+              if (after) rerenderCard(after, { intake: again.intake, sameCustomers: [] }, INTAKE_MOVE_RECOVERED_TEXT);
+              return;
+            }
+            setCardBusy(detail, false);
+            setStatus(status, again ? INTAKE_MOVE_NOT_MOVED_TEXT : INTAKE_MOVE_UNKNOWN_TEXT, "error");
+            return;
+          }
+          setCardBusy(detail, false);
+          setStatus(status, saveErrorText(error), "error");
+        }
+      });
+      return box;
+    }
+
+    // ── 포스터 ──
+    async function copyText(text: string, target: HTMLElement, done: string) {
+      try {
+        await navigator.clipboard.writeText(text);
+        setStatus(target, done, "success");
+      } catch {
+        setStatus(target, "자동 복사가 막혔습니다. 주소 칸을 길게 눌러 직접 복사해 주세요.", "error");
+      }
+    }
+    function renderSite() {
+      const input = pick<HTMLInputElement>("[data-sia-site-switch]");
+      input.checked = site.enabled;
+      pick("[data-sia-site-text]").textContent = site.enabled ? "켜짐" : "꺼짐";
+      pick("[data-sia-site]").classList.toggle("sia-poster--off", !site.enabled);
+      pick("[data-sia-site-count]").textContent = posterCountText(site);
+      pick("[data-sia-site-url]").textContent = posterUrlText(SITE_URL);
+    }
+    pick<HTMLInputElement>("[data-sia-site-switch]").addEventListener("change", async (event) => {
+      const input = event.currentTarget as HTMLInputElement;
+      const status = pick("[data-sia-site-status]");
+      input.disabled = true;
+      setStatus(status, "바꾸는 중…", "saving");
+      try {
+        site = (await updateSiteIntake(input.checked)).site;
+        renderSite();
+        setStatus(status, site.enabled ? "홈페이지 접수를 켰습니다." : "홈페이지 접수를 껐습니다. 접수 화면에는 전화번호만 보입니다.", "success");
+      } catch (error) {
+        input.checked = site.enabled;
+        setStatus(status, saveErrorText(error), "error");
+      } finally {
+        input.disabled = false;
+      }
+    });
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-sia-site-copy]")) {
+      button.addEventListener("click", () => {
+        const share = button.dataset.siaSiteCopy === "share";
+        void copyText(share ? intakeShareText(SITE_URL, data.office) : SITE_URL, pick("[data-sia-site-status]"), share ? "카톡 글을 복사했습니다." : "주소를 복사했습니다.");
+      });
+    }
+
+    function posterCard(poster: Poster) {
+      const card = element("li", `sia-poster${poster.active ? "" : " sia-poster--off"}`);
+      card.dataset.posterId = poster.id;
+      const status = element("p", "admin-form-status");
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      const top = element("div", "sia-poster__top");
+      const name = element("p", "sia-poster__name");
+      name.append(element("b", "", poster.label), element("span", `sia-kind sia-kind--${poster.complexSlug ? "elevator" : "door"}`, posterKindText(poster)));
+      const switchLabel = element("label", "sia-switch");
+      const switchInput = document.createElement("input");
+      switchInput.type = "checkbox";
+      switchInput.setAttribute("role", "switch");
+      switchInput.checked = poster.active;
+      switchInput.disabled = savingPosters.has(poster.id);
+      switchInput.setAttribute("aria-label", `${poster.label} 접수 받기`);
+      const track = element("span", "sia-switch__track");
+      track.setAttribute("aria-hidden", "true");
+      switchLabel.append(switchInput, track, element("span", "sia-switch__text", poster.active ? "켜짐" : "꺼짐"));
+      top.append(name, switchLabel);
+      card.append(top);
+      if (poster.complexSlug && !complexName(poster.complexSlug)) card.append(element("p", "sia-poster__off", "목록에 없는 단지입니다. 인쇄하면 유리문용 모양으로 나옵니다."));
+      card.append(element("p", "sia-poster__count", posterCountText(poster)));
+      const url = element("p", "sia-poster__url");
+      url.append(element("code", "", posterUrlText(poster.url)));
+      card.append(url);
+
+      const opts = element("div", "sia-poster__opts");
+      opts.setAttribute("role", "group");
+      opts.setAttribute("aria-label", `${poster.label} 포스터에 넣을 것`);
+      const optBox = (field: "tearStrips" | "mgmtStamp", text: string) => {
+        const label = element("label", "sia-opt");
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = poster[field];
+        input.disabled = savingPosters.has(poster.id);
+        input.dataset.siaOpt = field;
+        input.addEventListener("change", () => void savePoster(poster.id, { [field]: input.checked }, status));
+        label.append(input, element("span", "", text));
+        return label;
+      };
+      const pickButton = element("button", "sia-pick", "미리 보기") as HTMLButtonElement;
+      pickButton.type = "button";
+      pickButton.setAttribute("aria-pressed", String(poster.id === pickedPosterId));
+      pickButton.addEventListener("click", () => pickPoster(poster.id));
+      opts.append(optBox("tearStrips", "뜯는 번호 쪽지"), optBox("mgmtStamp", "관리사무소 확인 칸"), pickButton);
+      card.append(opts);
+      if (!poster.active) card.append(element("p", "sia-poster__off", "꺼 둔 주소로 들어오면 \"이 QR은 지금 쓰지 않습니다\"와 전화번호만 보입니다."));
+
+      const actions = element("div", "sia-poster__actions");
+      const chip = (text: string, strong = false) => {
+        const button = element("button", `sia-chip-btn${strong ? " sia-chip-btn--strong" : ""}`, text) as HTMLButtonElement;
+        button.type = "button";
+        actions.append(button);
+        return button;
+      };
+      chip("포스터 인쇄", true).addEventListener("click", () => {
+        pickPoster(poster.id);
+        window.print();
+      });
+      chip("주소 복사").addEventListener("click", () => void copyText(poster.url, status, "주소를 복사했습니다."));
+      chip("카톡 글 복사").addEventListener("click", () => void copyText(intakeShareText(poster.url, data.office), status, "카톡 글을 복사했습니다."));
+      const confirmSlot = element("div");
+      chip("다시 만들기").addEventListener("click", () => {
+        confirmSlot.replaceChildren(confirmBox(rotateText, "새 주소 만들기", async (go) => {
+          go.disabled = true;
+          setStatus(status, "새 주소를 만드는 중…", "saving");
+          try {
+            const current = posters.find((entry) => entry.id === poster.id) ?? poster;
+            const result = await rotatePoster(poster.id, current.version);
+            replacePoster(result.poster, "새 주소를 만들었습니다. 옛 QR은 이제 막혔습니다. 새로 인쇄해 바꿔 붙이세요.");
+          } catch (error) {
+            go.disabled = false;
+            setStatus(status, saveErrorText(error), "error");
+          }
+        }));
+      });
+      chip("포스터 지우기").addEventListener("click", () => {
+        confirmSlot.replaceChildren(confirmBox("이 포스터를 지웁니다. 붙여 둔 QR은 바로 막히고, 이 포스터로 받은 접수는 남아 '지운 포스터'로 보입니다.", "포스터 지우기", async (go) => {
+          go.disabled = true;
+          setStatus(status, "지우는 중…", "saving");
+          try {
+            const current = posters.find((entry) => entry.id === poster.id) ?? poster;
+            await deletePoster(poster.id, current.version);
+            posters = posters.filter((entry) => entry.id !== poster.id);
+            if (pickedPosterId === poster.id) pickedPosterId = posters[0]?.id ?? null;
+            renderPosters();
+            showSaved("포스터를 지웠습니다.");
+          } catch (error) {
+            go.disabled = false;
+            setStatus(status, saveErrorText(error), "error");
+          }
+        }));
+      });
+      switchInput.addEventListener("change", () => void savePoster(poster.id, { active: switchInput.checked }, status));
+      card.append(actions, confirmSlot, status);
+      return card;
+    }
+    function renderPosters() {
+      posterList.replaceChildren(...posters.map(posterCard));
+      posterEmpty.hidden = posters.length > 0;
+      renderPosterStats();
+      renderPreview();
+    }
+    function replacePoster(poster: Poster, message: string) {
+      posters = posters.map((entry) => (entry.id === poster.id ? poster : entry));
+      renderPosters();
+      const status = posterList.querySelector<HTMLElement>(`[data-poster-id="${CSS.escape(poster.id)}"] .admin-form-status`);
+      if (status) setStatus(status, message, "success");
+    }
+    // 저장 중인 포스터: 그 카드의 체크칸·켜기 스위치와 (그 포스터를 미리 보는 중이면) 미리 보기 체크칸을 끈다.
+    function lockPosterInputs(id: string) {
+      const card = posterList.querySelector<HTMLElement>(`[data-poster-id="${CSS.escape(id)}"]`);
+      for (const input of card?.querySelectorAll<HTMLInputElement>("input[type=checkbox]") ?? []) input.disabled = savingPosters.has(id);
+      for (const input of root!.querySelectorAll<HTMLInputElement>("[data-sia-preview-opt]")) input.disabled = savingPosters.has(pickedPosterId ?? "");
+    }
+    async function savePoster(id: string, change: Partial<Pick<Poster, "active" | "tearStrips" | "mgmtStamp">>, status: HTMLElement) {
+      const current = posters.find((entry) => entry.id === id);
+      if (!current || savingPosters.has(id)) return;
+      savingPosters.add(id);
+      lockPosterInputs(id);
+      setStatus(status, "저장하는 중…", "saving");
+      try {
+        const result = await updatePoster(id, { version: current.version, ...change });
+        savingPosters.delete(id);
+        const text = "active" in change ? (result.poster.active ? "접수를 다시 받습니다." : "이 주소로는 접수를 받지 않습니다.") : "포스터에 저장했습니다.";
+        replacePoster(result.poster, text);
+      } catch (error) {
+        savingPosters.delete(id);
+        renderPosters();
+        const again = posterList.querySelector<HTMLElement>(`[data-poster-id="${CSS.escape(id)}"] .admin-form-status`);
+        if (again) setStatus(again, saveErrorText(error), "error");
+      } finally {
+        savingPosters.delete(id);
+        lockPosterInputs(id);
+      }
+    }
+    function pickPoster(id: string) {
+      pickedPosterId = id;
+      for (const button of posterList.querySelectorAll<HTMLElement>("[data-poster-id]")) {
+        button.querySelector(".sia-pick")?.setAttribute("aria-pressed", String(button.dataset.posterId === id));
+      }
+      renderPreview();
+    }
+    function renderPreview() {
+      const poster = posters.find((entry) => entry.id === pickedPosterId) ?? null;
+      preview.hidden = !poster;
+      if (!poster) return;
+      const fill = { url: poster.url, complexName: complexName(poster.complexSlug), tearStrips: poster.tearStrips, mgmtStamp: poster.mgmtStamp };
+      fillIntakePoster(previewPoster, fill);
+      fillIntakePoster(printPoster, fill);
+      pick("[data-sia-preview-name]").textContent = poster.label;
+      for (const input of root!.querySelectorAll<HTMLInputElement>("[data-sia-preview-opt]")) {
+        input.checked = poster[input.dataset.siaPreviewOpt as "tearStrips" | "mgmtStamp"];
+        input.disabled = savingPosters.has(poster.id);
+      }
+    }
+    for (const input of root.querySelectorAll<HTMLInputElement>("[data-sia-preview-opt]")) {
+      input.addEventListener("change", () => {
+        if (!pickedPosterId) return;
+        const status = posterList.querySelector<HTMLElement>(`[data-poster-id="${CSS.escape(pickedPosterId)}"] .admin-form-status`) ?? pick("[data-sia-site-status]");
+        void savePoster(pickedPosterId, { [input.dataset.siaPreviewOpt as string]: input.checked }, status);
+      });
+    }
+    pick("[data-sia-print-go]").addEventListener("click", () => window.print());
+
+    async function loadPosters() {
+      try {
+        const result = await listPosters();
+        posters = result.items;
+        site = result.site;
+        if (!posters.some((entry) => entry.id === pickedPosterId)) pickedPosterId = posters[0]?.id ?? null;
+        renderSite();
+        renderPosters();
+      } catch (error) {
+        setStatus(pick("[data-sia-site-status]"), loadErrorText(errorCode(error)), "error");
+      }
+    }
+
+    // 새 포스터 만들기. 붙일 곳을 바꾸면 체크칸을 그 종류의 처음 값으로(유리문 = 쪽지, 엘리베이터 = 확인 칸). 직접 바꾼 체크는 그대로 둔다.
+    const form = pick("[data-sia-poster-form]");
+    const newPoster = pick<HTMLButtonElement>("[data-sia-new-poster]");
+    const labelInput = pick<HTMLInputElement>("[data-sia-poster-label]");
+    const complexSelect = pick<HTMLSelectElement>("[data-sia-poster-complex]");
+    const tearInput = pick<HTMLInputElement>("[data-sia-poster-tear]");
+    const stampInput = pick<HTMLInputElement>("[data-sia-poster-stamp]");
+    let touchedOpts = false;
+    tearInput.addEventListener("change", () => { touchedOpts = true; });
+    stampInput.addEventListener("change", () => { touchedOpts = true; });
+    complexSelect.addEventListener("change", () => {
+      if (touchedOpts) return;
+      tearInput.checked = !complexSelect.value;
+      stampInput.checked = Boolean(complexSelect.value);
+    });
+    const closeForm = () => {
+      form.hidden = true;
+      newPoster.setAttribute("aria-expanded", "false");
+      newPoster.focus();
+    };
+    newPoster.addEventListener("click", () => {
+      form.hidden = !form.hidden;
+      newPoster.setAttribute("aria-expanded", String(!form.hidden));
+      if (!form.hidden) labelInput.focus();
+    });
+    pick("[data-sia-poster-cancel]").addEventListener("click", closeForm);
+    // 화면을 열 때·뒤로 가기 캐시로 돌아올 때 새 포스터 칸을 처음 값으로(넣던 이름이 남지 않게).
+    function reset() {
+      labelInput.value = "";
+      labelInput.removeAttribute("aria-invalid");
+      pick("[data-sia-poster-label-error]").textContent = "";
+      complexSelect.value = "";
+      tearInput.checked = true;
+      stampInput.checked = false;
+      touchedOpts = false;
+      form.hidden = true;
+      newPoster.setAttribute("aria-expanded", "false");
+    }
+    const create = pick<HTMLButtonElement>("[data-sia-poster-create]");
+    labelInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) {
+        event.preventDefault();
+        create.click();
+      }
+    });
+    create.addEventListener("click", async () => {
+      const labelError = posterLabelError(labelInput.value);
+      pick("[data-sia-poster-label-error]").textContent = labelError;
+      labelInput.setAttribute("aria-invalid", String(Boolean(labelError)));
+      if (labelError) {
+        labelInput.focus();
+        return;
+      }
+      const status = pick("[data-sia-poster-form-status]");
+      create.disabled = true;
+      setStatus(status, "만드는 중…", "saving");
+      try {
+        const result = await createPoster({ label: labelInput.value.trim(), complexSlug: complexSelect.value || null, tearStrips: tearInput.checked, mgmtStamp: stampInput.checked });
+        posters = [...posters, result.poster];
+        pickedPosterId = result.poster.id;
+        renderPosters();
+        reset();
+        setStatus(status, "", "idle");
+        showSaved(`'${result.poster.label}' 포스터를 만들었습니다. 아래 미리 보기에서 확인하고 인쇄하세요.`);
+      } catch (error) {
+        setStatus(status, saveErrorText(error), "error");
+      } finally {
+        create.disabled = false;
+      }
+    });
+
+    // ── 처음 불러오기 ──
+    async function start({ refresh = false } = {}) {
+      statePanel.hidden = true;
+      bootLine.hidden = false;
+      try {
+        const session = await getIntakeSession({ refresh });
+        if (!session.enabled) return showWorkOff();
+        if (!session.intakeEnabled) return showIntakeOff();
+        await loadList(true);
+        bootLine.hidden = true;
+        main.hidden = false;
+        void loadPosters();
+      } catch (error) {
+        showLoadError(error);
+      }
+    }
+    pick("[data-sia-state-retry]").addEventListener("click", () => void start());
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      reset();
+      // 되돌아온 화면: 펼친 카드(전화·호수)를 먼저 지우고 세션을 새로 읽는다(그 사이 꺼졌으면 '꺼짐' 안내만 보임, 휴지통과 같음).
+      sheets.clear();
+      items = [];
+      list.replaceChildren();
+      main.hidden = true;
+      void start({ refresh: true });
+    });
+    void start();
+    reset();
+  }
+</script>
+
+<style>
+  .sia-saved { margin: 0 0 14px; padding: 10px 14px; border-left: 4px solid #1b6b3a; border-radius: var(--ad-radius); color: var(--ds-ink); background: #eef8f1; font-size: 1rem; font-weight: 700; }
+  .sia-saved[data-state="error"] { border-left-color: #9b2c2c; background: #fff0f2; }
+  .sia-saved[hidden] { display: none; }
+
+  .sia-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 22px; padding: 0; list-style: none; }
+  .sia-stats li { display: grid; gap: 2px; padding: 14px 16px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: #fff; }
+  .sia-stats li:first-child { border-color: #e7c65a; background: var(--ad-auto); }
+  .sia-stats span { color: var(--ds-ink-soft); font-size: 0.9375rem; font-weight: 700; }
+  .sia-stats strong { color: var(--ds-ink); font-size: 1.875rem; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .sia-stats strong b { font-weight: 900; }
+  .sia-stats strong small { margin-left: 2px; font-size: 1rem; font-weight: 800; }
+  .sia-stats em { color: var(--ds-ink-soft); font-size: 0.875rem; font-style: normal; }
+
+  .sia-layout { display: grid; gap: 28px; }
+  .sia-head { display: grid; gap: 4px; margin-bottom: 12px; }
+  .sia-head h2 { margin: 0; color: var(--ds-ink); font-size: 1.375rem; font-weight: 900; }
+  .sia-head p { margin: 0; color: var(--ds-ink-soft); font-size: 0.9375rem; }
+  .sia-head--row { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
+  .sia-empty { margin: 0 0 12px; padding: 14px 16px; border: 1px dashed var(--ds-edge); border-radius: var(--ad-radius); color: var(--ds-ink-soft); background: #fff; }
+  .sia-empty[hidden] { display: none; }
+
+  .sia-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .sia-filter button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--ds-edge); border-radius: 999px; color: var(--ds-ink); background: #fff; font: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; }
+  .sia-filter button b { color: var(--ds-ink-soft); font-variant-numeric: tabular-nums; }
+  .sia-filter button[aria-pressed="true"] { border-color: var(--ds-ink); color: #fff; background: var(--ds-ink); }
+  .sia-filter button[aria-pressed="true"] b { color: #fff; }
+
+  .sia-list, .sia-poster-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .sia-poster-list:empty { display: none; }
+  :global(.sia-item) { position: relative; display: grid; gap: 6px; padding: 16px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: #fff; }
+  :global(.sia-item--new) { border-left: 4px solid var(--ad-mark); }
+  :global(.sia-item--moved) { background: var(--ds-paper-2); }
+  :global(.sia-item__top) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  :global(.sia-badge) { display: inline-flex; align-items: center; min-height: 26px; padding: 0 9px; border-radius: 999px; font-size: 0.875rem; font-weight: 800; }
+  :global(.sia-badge--new) { color: var(--ad-mark-ink); background: var(--ad-mark); }
+  :global(.sia-badge--contacted) { color: var(--ad-primary-dark); background: #e2f1f1; }
+  :global(.sia-badge--held) { color: #6a4b12; background: #f6ecd7; }
+  :global(.sia-badge--moved) { color: var(--ds-ink-soft); background: var(--ad-fill-2); }
+  :global(.sia-badge--rental) { color: var(--ad-warn-ink); background: var(--ad-warn); }
+  :global(.sia-item__when) { color: var(--ds-ink); font-size: 0.9375rem; font-weight: 800; }
+  :global(.sia-item__source) { color: var(--ds-ink-soft); font-size: 0.875rem; font-weight: 600; }
+  :global(.sia-item p) { margin: 0; }
+  :global(.sia-item__what) { font-size: 1.0625rem; }
+  :global(.sia-item__what b) { font-weight: 900; }
+  :global(.sia-item__who) { color: var(--ds-ink); font-size: 1rem; font-weight: 700; }
+  :global(.sia-item__phone) { color: var(--ds-ink); font-size: 1.5rem; font-weight: 900; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
+  :global(.sia-item__extra) { color: var(--ds-ink-soft); font-size: 0.9375rem; }
+  :global(.sia-item__memo) { padding: 8px 10px; border-radius: 6px; background: var(--ds-paper-2); font-size: 0.9375rem; white-space: pre-line; }
+  :global(.sia-item__actions) { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  :global(.sia-item__keep) { color: #5f6670; font-size: 0.875rem; }
+  :global(.sia-item__keep--urgent) { color: #9b2c2c; font-weight: 800; }
+  :global(.sia-item__rental) { padding: 6px 10px; border-radius: 6px; color: var(--ad-warn-ink); background: var(--ad-warn); font-size: 0.9375rem; font-weight: 800; }
+  :global(.sia-btn) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; font-size: 1rem; text-decoration: none; }
+  :global(.sia-btn--wide) { width: 100%; }
+  :global(.sia-open) { justify-self: start; }
+  :global(.sia-detail) { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--ds-edge); }
+  :global(.sia-detail[hidden]) { display: none; }
+  :global(.sia-detail__phone) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  :global(.sia-detail__same) { padding: 8px 10px; border-radius: 6px; background: #e8f0fb; font-size: 0.9375rem; }
+  :global(.sia-detail__moved) { color: var(--ds-ink-soft); font-size: 0.9375rem; }
+  :global(.sia-icon-btn) { min-height: 44px; padding: 0 12px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); color: var(--ds-ink-soft); background: #fff; font: inherit; font-size: 0.9375rem; font-weight: 700; cursor: pointer; }
+  :global(.sia-link) { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; }
+  :global(.sia-ask) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 0; padding: 8px 10px; border: 1px dashed #b9bfc6; border-radius: 6px; background: #fbfcfd; font-size: 0.9375rem; font-weight: 800; }
+  :global(.sia-ask b) { color: var(--ds-ink); font-size: 0.9375rem; font-weight: 900; }
+  :global(.sia-ask ul) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  :global(.sia-ask li) { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; color: var(--ad-blue); background: #e8f0fb; font-size: 0.9375rem; font-weight: 800; }
+  :global(.sia-ask li::before) { content: "?"; margin-right: 4px; font-weight: 900; }
+  :global(.sia-ask--count) { color: var(--ad-blue); }
+  :global(.sia-ask--done) { border-style: solid; border-color: #cfe5d6; color: #1b6b3a; background: #eef8f1; }
+  :global(.sia-junk-btn) { min-height: 44px; margin-left: auto; padding: 0 12px; border: 1px solid #e3b5b5; border-radius: var(--ad-radius); color: #9b2c2c; background: #fff; font: inherit; font-size: 0.9375rem; font-weight: 800; cursor: pointer; }
+  :global(.sia-ho) { min-height: 44px; margin-left: 8px; padding: 0 10px; border: 1px solid var(--ds-edge); border-radius: 999px; color: var(--ds-ink); background: #fff; font: inherit; font-size: 0.875rem; font-weight: 800; vertical-align: middle; cursor: pointer; }
+  :global(.sia-ho:disabled) { cursor: default; background: var(--ds-paper-2); }
+  :global(.sia-confirm) { display: grid; gap: 8px; padding: 12px; border: 1px solid #e3b5b5; border-radius: var(--ad-radius); background: #fff7f7; }
+  :global(.sia-move) { display: grid; gap: 8px; margin-top: 4px; padding: 12px; border: 1px solid var(--ad-primary); border-radius: var(--ad-radius); background: #f3fafa; }
+  :global(.sia-move[hidden]), :global(.sia-move__deal[hidden]) { display: none; }
+  :global(.sia-move__group) { display: grid; gap: 2px; margin: 0; padding: 0; border: 0; }
+  :global(.sia-move__row), :global(.sia-move__deal) { display: grid; gap: 6px; }
+  :global(.sia-move__label), .sia-form__label { font-size: 0.9375rem; font-weight: 900; }
+  .sia-form__label small { color: var(--ds-ink-soft); font-weight: 600; }
+  :global(.sia-move__input) { min-height: 44px; padding: 0 12px; border: 1px solid var(--ds-field-edge); border-radius: var(--ad-radius); background: #fff; font: inherit; font-size: 1rem; }
+  :global(.sia-move__hint) { color: var(--ds-ink-soft); font-size: 0.875rem; }
+  :global(.sia-move__needs) { font-size: 0.9375rem; }
+
+  .sia-form { display: grid; gap: 8px; margin-bottom: 12px; padding: 14px 16px; border: 1px solid var(--ad-primary); border-radius: var(--ad-radius); background: #f3fafa; }
+  .sia-form[hidden] { display: none; }
+  .sia-form h3 { margin: 0; font-size: 1.0625rem; font-weight: 900; }
+  :global(.sia-poster) { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: #fff; }
+  .sia-site { margin-bottom: 10px; }
+  :global(.sia-poster--off) { background: var(--ds-paper-2); }
+  :global(.sia-poster--off .sia-poster__url code) { color: #5f6670; text-decoration: line-through; }
+  :global(.sia-poster__top) { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
+  :global(.sia-poster p) { margin: 0; }
+  :global(.sia-poster__name) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 1.0625rem; }
+  :global(.sia-poster__name b) { font-weight: 900; overflow-wrap: anywhere; }
+  :global(.sia-kind) { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 6px; font-size: 0.8125rem; font-weight: 800; }
+  :global(.sia-kind--door) { color: #1b4f8a; background: #e5eefa; }
+  :global(.sia-kind--elevator) { color: #6a3d8f; background: #f1e9f8; }
+  :global(.sia-kind--web) { color: var(--ds-ink-soft); background: var(--ad-fill-2); }
+  :global(.sia-poster__count) { font-size: 0.9375rem; color: var(--ds-ink-soft); }
+  :global(.sia-poster__url code) { display: block; overflow: hidden; padding: 6px 8px; border-radius: 6px; color: var(--ds-ink); background: var(--ds-paper-2); font-size: 0.875rem; text-overflow: ellipsis; white-space: nowrap; }
+  :global(.sia-poster__off) { color: var(--ds-ink-soft); font-size: 0.875rem; }
+  :global(.sia-poster__actions) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 2px; }
+  :global(.sia-chip-btn) { min-height: 44px; padding: 0 12px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); color: var(--ds-ink); background: #fff; font: inherit; font-size: 0.9375rem; font-weight: 700; cursor: pointer; }
+  :global(.sia-chip-btn--strong) { border-color: var(--ds-ink); }
+  :global(.sia-poster__opts), .sia-preview__opts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+  :global(.sia-opt) { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 0.9375rem; font-weight: 700; cursor: pointer; }
+  :global(.sia-opt input) { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--ad-primary); }
+  :global(.sia-pick) { min-height: 44px; margin-left: auto; padding: 0 12px; border: 1px solid var(--ds-edge); border-radius: 999px; color: var(--ds-ink-soft); background: #fff; font: inherit; font-size: 0.875rem; font-weight: 800; cursor: pointer; }
+  :global(.sia-pick[aria-pressed="true"]) { border-color: var(--ad-primary); color: #fff; background: var(--ad-primary); }
+  :global(.sia-pick[aria-pressed="true"])::before { content: "● "; }
+  .sia-preview__opts { padding: 4px 12px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: #fff; }
+  .sia-preview__hint { margin: 0; color: var(--ds-ink-soft); font-size: 0.875rem; }
+  .sia-note { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--ad-radius); color: var(--ds-ink); background: var(--ad-auto); font-size: 0.9375rem; }
+
+  :global(.sia-switch) { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; flex: none; cursor: pointer; }
+  :global(.sia-switch input) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  :global(.sia-switch__track) { position: relative; width: 46px; height: 26px; border-radius: 999px; background: #8a9099; transition: background 0.15s; }
+  :global(.sia-switch__track)::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.15s; }
+  :global(.sia-switch input:checked + .sia-switch__track) { background: var(--ad-primary); }
+  :global(.sia-switch input:checked + .sia-switch__track)::after { transform: translateX(20px); }
+  :global(.sia-switch input:focus-visible + .sia-switch__track) { outline: 3px solid var(--focus-ring, #075b74); outline-offset: 2px; }
+  :global(.sia-switch__text) { font-size: 0.9375rem; font-weight: 800; }
+
+  .sia-preview { display: grid; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--ds-edge); }
+  .sia-preview[hidden] { display: none; }
+  .sia-preview h3 { margin: 0; font-size: 1.0625rem; font-weight: 900; }
+  .sia-preview h3 small { color: var(--ds-ink-soft); font-weight: 600; }
+  .sia-preview__stage { container-type: inline-size; padding: 12px; border-radius: var(--ad-radius); background: var(--ds-paper-2); }
+  .sia-preview__stage :global(.ip) { --mm: calc(100cqw / 210); margin-inline: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); }
+
+  .sia-print { display: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.sia-switch__track), :global(.sia-switch__track)::after { transition: none; }
+  }
+  @media (min-width: 720px) {
+    .sia-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @media (min-width: 1221px) {
+    .sia-layout { grid-template-columns: minmax(0, 1fr) 440px; align-items: start; }
+  }
+  @media print {
+    @page { size: A4 portrait; margin: 0; }
+    :global(.admin-body:has(.sia-print)) { background: #fff; }
+    :global(.admin-body:has(.sia-print) :is(.skip-link, .admin-bar, .admin-top, .admin-subtabs, .admin-tabbar)) { display: none !important; }
+    :global(.admin-body:has(.sia-print) :is(.admin-shell, .admin-shell__body, .admin-main)) { display: block; min-height: 0; margin: 0; padding: 0; border: 0; box-shadow: none; }
+    /* 사용법 상자(AdminPageHelp)는 다른 부품이라 범위 표시가 없어 :global로 함께 숨긴다. */
+    .si-admin > :global(:not(.sia-print)) { display: none !important; }
+    .si-admin { margin: 0; padding: 0; }
+    .sia-print { display: block; }
+    .sia-print :global(.ip) { --mm: 1mm; }
+  }
+</style>

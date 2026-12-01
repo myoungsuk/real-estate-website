@@ -11,7 +11,11 @@ export const DASHBOARD_LINKS = Object.freeze({
   ledger: "/admin/work/ledger/",
   realprice: "/admin/work/realprice/",
   listings: "/admin/listings/",
+  intake: "/admin/work/intake/",
 });
+
+// 집 내놓기 접수 하루 상한(서버 worker/work-intake.mjs INTAKE_DAILY_LIMIT과 같은 30건, 설계서 23.10절).
+export const INTAKE_DAILY_LIMIT_TEXT = "오늘 접수 상한(30건)에 닿음 — 진짜 집주인도 전화로만 받음";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -72,6 +76,7 @@ const SECTION_CODES = Object.freeze({
   WORK_CONFIG_MISSING: { text: "업무 도구 설정이 빠져 있습니다. 홈페이지 담당자에게 알려 주세요.", canRetry: false, off: true },
   REALPRICE_DISABLED: { text: "실거래가가 켜지지 않아 보이지 않습니다.", canRetry: false, off: true },
   REALPRICE_CONFIG_MISSING: { text: "실거래가 설정이 빠져 있습니다. 홈페이지 담당자에게 알려 주세요.", canRetry: false, off: true },
+  INTAKE_DISABLED: { text: "집 내놓기 접수가 켜지지 않아 보이지 않습니다.", canRetry: false, off: true },
   WORK_SCHEMA_OUTDATED: { text: "업무 자료 구조가 아직 준비되지 않았습니다. 홈페이지 담당자에게 알려 주세요.", canRetry: false, off: false },
   WORK_SCHEMA_AHEAD: { text: "업무 자료 구조가 프로그램보다 새것입니다. 잠시 뒤 새로고침해 주세요.", canRetry: true, off: false },
   RT_READ_BUDGET: { text: "오늘 실거래가 조회량이 상한에 닿았습니다. 한국 시각 오전 9시 뒤에 다시 보세요.", canRetry: false, off: false },
@@ -137,7 +142,43 @@ export function kpiItems(data) {
         ? { value: String(realprice.newCount), unit: "건", sub: `관심 단지 ${realprice.watchNewCount} · ${realprice.newHighCount === null ? "신고가 판정 준비 중" : `30일 신고가 ${realprice.newHighCount}`}`, warn: false }
         : { value: "—", unit: "", sub: failText(realprice), warn: false }),
     },
+    ...(intakeShown(data.intake) ? [intakeKpi(data.intake)] : []),
   ];
+}
+
+/**
+ * 새 접수 칸을 숫자 띠에 둘지. 접수가 켜져 있을 때만(꺼짐이면 띠는 4칸 그대로). 켜져 있는데 못 읽었으면 '—'로 둔다.
+ * 옛 서버처럼 intake가 없어도 4칸 그대로다. @param {any} intake
+ */
+export const intakeShown = (intake) => Boolean(intake) && (intake.ok === true || !sectionState(intake.code).off);
+
+/** ISO 시각 → 한국 날짜 'YYYY-MM-DD' @param {string} isoText */
+const koreaDateOf = (isoText) => new Date(Date.parse(isoText) + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+/** 숫자 띠 '새 접수' 칸. 상한에 닿은 날은 '!' 글자로도 알린다 @param {any} intake */
+function intakeKpi(intake) {
+  const base = { key: "intake", href: DASHBOARD_LINKS.intake, label: "새 접수" };
+  if (!intake.ok) return { ...base, value: "—", unit: "", sub: "불러오지 못함", warn: false };
+  const oldest = intake.newCount > 0 && intake.oldestNewAt ? `가장 오래된 접수 ${shortDate(koreaDateOf(intake.oldestNewAt))}` : "새 접수 없음";
+  return {
+    ...base,
+    value: String(intake.newCount), unit: "건",
+    sub: intake.limitReachedToday ? "! 오늘 접수 상한에 닿음" : oldest,
+    warn: intake.limitReachedToday === true,
+  };
+}
+
+/**
+ * 칸 넷 위 접수 알림 줄. 새 접수 글(newText)은 숫자 띠가 없는 979px 이하에서만 보이고, 상한 글(limitText)은 늘 보인다.
+ * 알릴 것이 없거나 접수가 꺼졌거나 못 읽었으면 null(못 읽은 것은 980px 이상 숫자 띠 '—'로만 알림).
+ * @param {any} intake
+ * @returns {{ newText: string, limitText: string } | null}
+ */
+export function intakeNotice(intake) {
+  if (!intake?.ok) return null;
+  const newText = intake.newCount > 0 ? `새 집 내놓기 접수 ${intake.newCount.toLocaleString("ko-KR")}건 — 접수함 열기` : "";
+  const limitText = intake.limitReachedToday ? `! ${INTAKE_DAILY_LIMIT_TEXT}` : "";
+  return newText || limitText ? { newText, limitText } : null;
 }
 
 /** 칸 제목 옆 숫자 글 @param {"tasks" | "events" | "money" | "realprice"} key @param {any} section */

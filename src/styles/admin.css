@@ -2855,6 +2855,9 @@ textarea.ne-ed { overflow: hidden; }
 .tr-skips li + li { margin-top: 4px; }
 /* 줄: 휴대폰은 종류 | 이름 → 남은 날 → 단추, 980px 이상은 한 줄 4칸 */
 .tr-rows { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tr-batches[hidden], .tr-intake[hidden] { display: none; }
+.tr-intake { margin-top: 24px; }
+.tr-intake__empty { margin: 8px 0 0; color: var(--ds-ink-soft); }
 .tr-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: var(--ds-paper); }
 .tr-row--late { border-left: 3px solid var(--ds-stamp); }
 .tr-row--blocked { background: var(--ds-paper-2); }
@@ -3216,6 +3219,10 @@ nav.tr-homelinks { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 0 0 14px
 .dsh-kpi__sub { color: var(--ds-ink-soft); font-size: 1rem; font-weight: 600; }
 .dsh-kpi__sub.is-warn { color: var(--ad-warn-ink); font-weight: 800; }
 
+.dsh-intake { display: grid; gap: 2px; min-height: 44px; margin: 0 0 16px; padding: 10px 14px; color: var(--ds-ink); font-weight: 700; text-decoration: none; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: var(--ds-paper); }
+.dsh-intake[hidden], .dsh-intake [hidden] { display: none; }
+.dsh-intake__new { color: var(--ds-navy); }
+.dsh-intake__limit { color: var(--ad-warn-ink); font-weight: 800; }
 .dsh-grid { display: grid; gap: 16px; }
 .dsh-panel { min-width: 0; padding: 14px 16px 10px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); color: var(--ds-ink); background: var(--ds-paper); }
 .dsh-panel__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding-bottom: 8px; border-bottom: 2px solid var(--ds-navy); }
@@ -3267,6 +3274,10 @@ nav.tr-homelinks { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 0 0 14px
   .dsh .admin-api-status { flex: 0 1 auto; margin-left: auto; }
   .dsh .admin-api-status[open] { flex-basis: 100%; }
   .dsh-strip:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: var(--ds-paper); overflow: hidden; }
+  .dsh-strip[data-count="5"]:not([hidden]) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  /* 980px 이상은 새 접수 수를 숫자 띠가 보이므로 알림 줄에는 상한 글만 남긴다. */
+  .dsh-intake__new { display: none; }
+  .dsh-intake[data-has-limit="false"] { display: none; }
   .dsh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dsh-money { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .dsh-money div { display: block; }

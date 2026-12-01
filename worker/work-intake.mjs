@@ -661,7 +661,8 @@ function parseMove(body) {
   let deal = null;
   if (body.makeDeal) {
     if (!isPlainObject(body.deal)) throw invalid(["deal"]);
-    rejectUnknown(body.deal, ["title", "dealType", "propertyKind", "propertyLabel"]);
+    // 오피스텔이면 일정 기준(scheduleTarget)이 꼭 있어야 하고(assertDealConsistent), 오피스텔이 아닌데 보내면 parseDealCreate가 400이다.
+    rejectUnknown(body.deal, ["title", "dealType", "propertyKind", "scheduleTarget", "propertyLabel"]);
     deal = parseDealCreate(body.deal).deal;
   } else if (body.deal !== undefined && body.deal !== null) {
     throw invalid(["deal"]);

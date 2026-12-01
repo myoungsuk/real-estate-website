@@ -232,3 +232,45 @@ test("대시보드: '우리집부동산 자동 받기' 줄은 부동산뱅크 �
     expect(await overflowOf(page), String(width)).toBe(0);
   }
 });
+
+test("대시보드: 집 내놓기 접수가 켜져 있으면 숫자 띠 5칸째 '새 접수', 979px 이하는 알림 줄로, 꺼지면 4칸·알림 없음", async ({ page }) => {
+  const on = makeDashboard({ intake: { ok: true, newCount: 2, oldestNewAt: "2026-11-16T01:00:00.000Z", limitReachedToday: false } });
+  const { errors } = await setup(page, { dashboard: on });
+  const strip = page.locator("[data-dsh-strip]");
+  await expect(strip.locator(".dsh-kpi")).toHaveCount(5);
+  const cell = strip.locator(".dsh-kpi").nth(4);
+  await expect(cell).toHaveAttribute("href", "/admin/work/intake/");
+  await expect(cell).toContainText("새 접수");
+  await expect(cell).toContainText("2건");
+  await expect(cell).toContainText("가장 오래된 접수 11.16(월)");
+  await expect(page.locator("[data-dsh-intake]")).toBeHidden(); // 980px 이상은 상한 글이 없으면 알림 줄을 숨김
+  const widths = await strip.locator(".dsh-kpi").evaluateAll((cells) => cells.map((node) => Math.round(node.getBoundingClientRect().width)));
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(2);
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(strip).toBeHidden();
+  const line = page.locator("[data-dsh-intake]");
+  await expect(line).toBeVisible();
+  await expect(line).toHaveAttribute("href", "/admin/work/intake/");
+  await expect(line).toHaveText("새 집 내놓기 접수 2건 — 접수함 열기");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  expect(errors.filter((text) => !/Failed to load resource/u.test(text))).toEqual([]); // 관리 API 상태 칸의 가짜 503은 뺌
+});
+
+test("대시보드: 오늘 접수 상한에 닿으면 모든 폭에서 '!' 한 줄", async ({ page }) => {
+  const limit = makeDashboard({ intake: { ok: true, newCount: 0, oldestNewAt: null, limitReachedToday: true } });
+  await setup(page, { dashboard: limit });
+  const line = page.locator("[data-dsh-intake]");
+  await expect(line).toBeVisible();
+  await expect(line).toHaveText("! 오늘 접수 상한(30건)에 닿음 — 진짜 집주인도 전화로만 받음");
+  await expect(page.locator("[data-dsh-strip] .dsh-kpi").nth(4)).toContainText("! 오늘 접수 상한에 닿음");
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(line).toBeVisible();
+});
+
+test("대시보드: 집 내놓기 접수가 꺼져 있으면 숫자 띠 4칸 그대로, 알림 줄 없음", async ({ page }) => {
+  const off = makeDashboard({ intake: { ok: false, code: "INTAKE_DISABLED" } });
+  await setup(page, { width: 1280, dashboard: off });
+  await expect(page.locator("[data-dsh-strip] .dsh-kpi")).toHaveCount(4);
+  await expect(page.locator("[data-dsh-intake]")).toBeHidden();
+});

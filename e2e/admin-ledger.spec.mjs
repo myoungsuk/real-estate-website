@@ -309,7 +309,7 @@ for (const width of [360, 1280]) {
     const menu = page.locator(".admin-subtabs");
     await expect(menu, "PC도 위 알약 줄(왼쪽 목록 없음)").toBeVisible();
     await expect(page.locator(".admin-side")).toHaveCount(0);
-    for (const [name, links] of [["손님·돈", ["손님", "매출장부"]], ["상담 도구", ["중개보수 계산", "안내 문자", "계약 일정", "실거래가"]], ["홍보 만들기", ["글 초안", "홍보 종이", "매물 안내지"]]]) {
+    for (const [name, links] of [["손님·돈", ["손님", "집 내놓기 접수", "매출장부"]], ["상담 도구", ["중개보수 계산", "안내 문자", "계약 일정", "실거래가"]], ["홍보 만들기", ["글 초안", "홍보 종이", "매물 안내지"]]]) {
       const group = menu.getByRole("group", { name });
       await expect(group).toHaveCount(1);
       await expect(group.getByRole("link")).toHaveText(links);
@@ -317,7 +317,7 @@ for (const width of [360, 1280]) {
     const current = menu.getByRole("link", { name: "매출장부" });
     await expect(current).toHaveAttribute("aria-current", "page");
     // 2026-11-26 사용자 답 08:59:51: 알약 순서 도구 모음 · 달력 · 할 일
-    const hrefs = ["/admin/work/", "/admin/work/calendar/", "/admin/work/tasks/", "/admin/work/customers/", "/admin/work/ledger/", "/admin/work/fee/", "/admin/work/messages/", "/admin/work/schedule/", "/admin/work/realprice/", "/admin/work/blog/", "/admin/work/paper/", "/admin/work/listing-paper/"];
+    const hrefs = ["/admin/work/", "/admin/work/calendar/", "/admin/work/tasks/", "/admin/work/customers/", "/admin/work/intake/", "/admin/work/ledger/", "/admin/work/fee/", "/admin/work/messages/", "/admin/work/schedule/", "/admin/work/realprice/", "/admin/work/blog/", "/admin/work/paper/", "/admin/work/listing-paper/"];
     await menu.locator('a[href="/admin/work/"]').last().focus();
     const order = [];
     for (let index = 0; index < hrefs.length; index += 1) {

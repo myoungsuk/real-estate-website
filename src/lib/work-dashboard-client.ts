@@ -43,12 +43,15 @@ export interface DashboardRealprice {
   partial: boolean;
   items: { tradeKey: string; dealDate: string; aptName: string; areaM2: number; priceWon: number | null }[];
 }
+// 집 내놓기 접수(설계서 23.10절): 개인정보 없는 숫자만. 접수가 꺼져 있으면 { ok: false, code: "INTAKE_DISABLED" }.
+export interface DashboardIntake { ok: true; newCount: number; oldestNewAt: string | null; limitReachedToday: boolean }
 export interface Dashboard {
   today: string;
   tasks: DashboardTasks | DashboardFailed;
   events: DashboardEvents | DashboardFailed;
   money: DashboardMoney | DashboardFailed;
   realprice: DashboardRealprice | DashboardFailed;
+  intake?: DashboardIntake | DashboardFailed;
 }
 
 export const getDashboard = () => readWorkData<Dashboard>("/dashboard");

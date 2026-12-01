@@ -1,0 +1,134 @@
+---
+// '집 내놓기' QR 포스터 A4 세로 한 장(설계서 23.7절 '포스터 인쇄', 시안 v2 승인 2026-12-01 14:20:11). 유리문용(단지 없음)·엘리베이터용(단지 이름이 들어감).
+// 주소는 관리 API가 주므로 이 부품은 빈 틀만 그리고, 화면 스크립트(work-intake-poster.ts fillIntakePoster)가 고른 포스터의 주소·단지·체크칸으로 채운다.
+// 크기는 모두 --mm(화면 미리 보기는 칸 폭에 맞춘 px, 인쇄는 1mm)의 배수라 화면과 인쇄가 같은 배치다(매물 접수지·명함과 같은 방식).
+// QR은 src/lib/work/qr.mjs로 만든 칸을 SVG 네모로 그린다(인쇄해도 칸 끝이 번지지 않음). 둘레에 밝은 칸 4줄을 둔다.
+// 아래 뜯는 쪽지는 포스터를 떼어 가지 않아도 번호를 가져가게 한 것이다. 명시사항은 쪽지 위에 두어 쪽지를 다 떼도 남는다.
+// 뜯는 쪽지(data-tear)·관리사무소 게시 확인 칸(data-permit)은 포스터마다 켜고 끈다. 두 부분은 늘 그려 두고 값으로만 숨긴다.
+interface Props {
+  office: { legalName: string; brandName: string; representative: string; mobile: string; address: string; registrationNumber: string };
+}
+
+const { office } = Astro.props;
+const tabs = Array.from({ length: 8 });
+---
+
+<div class="ip" data-intake-poster data-kind="door" data-tear="on" data-permit="off">
+  <header class="ip__brand">
+    <img class="ip__logo" src="/images/brand/leaders-city-happy-logo.webp" alt="" width="1140" height="320" />
+    <p class="ip__brand-text"><strong>{office.brandName}</strong><span>리더스시티5블록 상가 105호</span></p>
+    <p class="ip__permit" aria-label="관리사무소 게시 확인 칸">관리사무소<br />게시 확인</p>
+  </header>
+
+  <div class="ip__title ip__title--door">
+    <p class="ip__kicker">집 내놓으실 분</p>
+    <p class="ip__headline">QR 한 번이면<br />접수 끝</p>
+    <p class="ip__lead">전화번호만 남기시면 <b>대표가 직접</b> 전화드립니다.</p>
+  </div>
+  <div class="ip__title ip__title--elevator">
+    <p class="ip__complex"><span data-ip-complex></span> 입주민께</p>
+    <p class="ip__headline ip__headline--elevator">우리 집 내놓으실 때<br />QR로 접수하세요</p>
+    <p class="ip__lead">전화번호만 남기시면 <b>대표가 직접</b> 전화드립니다.</p>
+  </div>
+
+  <div class="ip__middle">
+    <figure class="ip__qr">
+      <span class="ip__corner ip__corner--tl" aria-hidden="true"></span>
+      <span class="ip__corner ip__corner--tr" aria-hidden="true"></span>
+      <span class="ip__corner ip__corner--bl" aria-hidden="true"></span>
+      <span class="ip__corner ip__corner--br" aria-hidden="true"></span>
+      <svg viewBox="0 0 41 41" shape-rendering="crispEdges" role="img" aria-label="집 내놓기 접수 QR" data-ip-qr>
+        <rect width="41" height="41" fill="#fff" />
+        <path d="" fill="#000" data-ip-qr-path />
+      </svg>
+      <figcaption>휴대폰 <b>카메라</b>를 대 보세요</figcaption>
+    </figure>
+    <ol class="ip__steps">
+      <li><span class="ip__num">1</span><p><b>카메라로 QR 찍기</b><small>사진 찍지 않고 비추기만 하면 주소가 뜹니다</small></p></li>
+      <li><span class="ip__num">2</span><p><b>거래·단지·전화 적기</b><small>세 칸이면 됩니다. 나머지는 통화로</small></p></li>
+      <li><span class="ip__num">3</span><p><b>대표가 전화드림</b><small>영업시간 안에 확인하고 연락드립니다</small></p></li>
+    </ol>
+  </div>
+
+  <div class="ip__call">
+    <p class="ip__call-label">QR이 어려우시면 전화 주세요</p>
+    <p class="ip__call-number">{office.mobile}</p>
+    <p class="ip__call-hours">평일 09:00 ~ 20:00 · 토 09:00 ~ 18:00 · 일요일 예약 상담</p>
+  </div>
+
+  <p class="ip__disclosure">
+    <span>{office.legalName}</span> · <span>대표 {office.representative}</span> · <span>등록번호 {office.registrationNumber}</span> · <span>{office.address}</span> · <span>{office.mobile}</span>
+  </p>
+
+  <div class="ip__tear" aria-label="뜯어 가는 전화번호 쪽지">
+    <p class="ip__cut" aria-hidden="true"><span>✂</span> 필요하신 분은 한 장씩 떼어 가세요</p>
+    <div class="ip__tabs">
+      {tabs.map(() => (
+        <p class="ip__tab"><b>집 내놓기 상담</b><span>{office.mobile}</span><small>{office.brandName}</small></p>
+      ))}
+    </div>
+  </div>
+</div>
+
+<style>
+  .ip { --mm: 1mm; box-sizing: border-box; position: relative; display: flex; flex-direction: column; width: calc(var(--mm) * 210); height: calc(var(--mm) * 297); padding: calc(var(--mm) * 11) calc(var(--mm) * 13) 0; overflow: hidden; color: #141414; background: #fff; font-family: Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ip[hidden] { display: none; }
+  .ip[data-kind="door"] .ip__title--elevator, .ip[data-kind="elevator"] .ip__title--door { display: none; }
+  .ip[data-permit="off"] .ip__permit, .ip[data-tear="off"] .ip__tear { display: none; }
+  /* 쪽지를 끄면 빈 46mm를 QR·제목에 나눠 준다(QR 80 → 100mm). */
+  .ip[data-tear="off"] { padding-bottom: calc(var(--mm) * 9); }
+  .ip[data-tear="off"] .ip__title { padding-top: calc(var(--mm) * 10); }
+  .ip[data-tear="off"] .ip__middle { grid-template-columns: calc(var(--mm) * 100) 1fr; gap: calc(var(--mm) * 7); }
+  .ip[data-tear="off"] .ip__call { margin-top: calc(var(--mm) * 9); }
+  .ip p { margin: 0; }
+
+  .ip__brand { display: flex; align-items: center; gap: calc(var(--mm) * 3); padding-bottom: calc(var(--mm) * 3); border-bottom: calc(var(--mm) * 0.5) solid #132a3e; }
+  .ip__logo { width: auto; height: calc(var(--mm) * 14); }
+  .ip__brand-text { display: grid; gap: calc(var(--mm) * 0.6); }
+  .ip__brand-text strong { color: #132a3e; font-size: calc(var(--mm) * 5.2); font-weight: 900; letter-spacing: -0.03em; }
+  .ip__brand-text span { color: #46494f; font-size: calc(var(--mm) * 3.4); font-weight: 700; }
+  .ip__permit { display: grid; place-items: center; width: calc(var(--mm) * 24); height: calc(var(--mm) * 16); margin-left: auto; border: calc(var(--mm) * 0.35) dashed #858a91; color: #858a91; font-size: calc(var(--mm) * 2.8); font-weight: 700; text-align: center; line-height: 1.25; }
+
+  .ip__title { padding: calc(var(--mm) * 7) 0 calc(var(--mm) * 5); }
+  .ip__kicker { display: inline-block; padding: calc(var(--mm) * 1.4) calc(var(--mm) * 3.6); border-radius: calc(var(--mm) * 1); color: #fff; background: #132a3e; font-size: calc(var(--mm) * 6.4); font-weight: 900; letter-spacing: -0.02em; }
+  .ip__complex { display: inline-block; padding: calc(var(--mm) * 1.4) calc(var(--mm) * 3.6); border: calc(var(--mm) * 0.6) solid #132a3e; border-radius: calc(var(--mm) * 1); color: #132a3e; font-size: calc(var(--mm) * 6.4); font-weight: 900; letter-spacing: -0.02em; }
+  .ip__headline { margin-top: calc(var(--mm) * 4) !important; color: #132a3e; font-size: calc(var(--mm) * 16.5); font-weight: 900; line-height: 1.08; letter-spacing: -0.05em; }
+  .ip__headline--elevator { font-size: calc(var(--mm) * 14); }
+  .ip__lead { margin-top: calc(var(--mm) * 4) !important; color: #2b2f35; font-size: calc(var(--mm) * 6); font-weight: 600; letter-spacing: -0.03em; }
+  .ip__lead b { color: #132a3e; font-weight: 900; box-shadow: inset 0 calc(var(--mm) * -2) 0 #fee98a; }
+
+  .ip__middle { display: grid; grid-template-columns: calc(var(--mm) * 80) 1fr; gap: calc(var(--mm) * 9); align-items: center; }
+  .ip__qr { position: relative; margin: 0; padding: calc(var(--mm) * 3); }
+  .ip__qr svg { display: block; width: 100%; height: auto; }
+  .ip__qr figcaption { margin-top: calc(var(--mm) * 2.2); color: #141414; font-size: calc(var(--mm) * 5); font-weight: 800; text-align: center; letter-spacing: -0.03em; }
+  .ip__corner { position: absolute; width: calc(var(--mm) * 11); height: calc(var(--mm) * 11); border: 0 solid #132a3e; }
+  .ip__corner--tl { top: 0; left: 0; border-top-width: calc(var(--mm) * 1.6); border-left-width: calc(var(--mm) * 1.6); }
+  .ip__corner--tr { top: 0; right: 0; border-top-width: calc(var(--mm) * 1.6); border-right-width: calc(var(--mm) * 1.6); }
+  .ip__corner--bl { bottom: calc(var(--mm) * 9.6); left: 0; border-bottom-width: calc(var(--mm) * 1.6); border-left-width: calc(var(--mm) * 1.6); }
+  .ip__corner--br { bottom: calc(var(--mm) * 9.6); right: 0; border-bottom-width: calc(var(--mm) * 1.6); border-right-width: calc(var(--mm) * 1.6); }
+
+  .ip__steps { display: grid; gap: calc(var(--mm) * 6); margin: 0; padding: 0; list-style: none; }
+  .ip__steps li { display: grid; grid-template-columns: calc(var(--mm) * 11) 1fr; gap: calc(var(--mm) * 3); align-items: start; }
+  .ip__num { display: grid; place-items: center; width: calc(var(--mm) * 11); height: calc(var(--mm) * 11); border-radius: 50%; color: #fff; background: #132a3e; font-size: calc(var(--mm) * 6); font-weight: 900; }
+  .ip__steps p { display: grid; gap: calc(var(--mm) * 1); }
+  .ip__steps b { font-size: calc(var(--mm) * 5.6); font-weight: 900; letter-spacing: -0.04em; }
+  .ip__steps small { color: #46494f; font-size: calc(var(--mm) * 3.6); font-weight: 600; line-height: 1.35; }
+
+  .ip__call { margin: calc(var(--mm) * 6) calc(var(--mm) * -13) 0; padding: calc(var(--mm) * 3.6) calc(var(--mm) * 13) calc(var(--mm) * 3.4); color: #fff; background: #132a3e; text-align: center; }
+  .ip__call-label { font-size: calc(var(--mm) * 5); font-weight: 700; }
+  .ip__call-number { margin-top: calc(var(--mm) * 0.5) !important; font-size: calc(var(--mm) * 17); font-weight: 900; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .ip__call-hours { margin-top: calc(var(--mm) * 1.5) !important; color: #d4dde5; font-size: calc(var(--mm) * 3.6); font-weight: 600; }
+
+  .ip__disclosure { margin-top: auto !important; padding: calc(var(--mm) * 2) 0; color: #46494f; font-size: calc(var(--mm) * 2.6); text-align: center; line-height: 1.4; }
+
+  .ip__tear { margin: 0 calc(var(--mm) * -13); }
+  .ip__cut { display: flex; align-items: center; gap: calc(var(--mm) * 2); padding: 0 calc(var(--mm) * 6) calc(var(--mm) * 1); border-bottom: calc(var(--mm) * 0.4) dashed #46494f; color: #46494f; font-size: calc(var(--mm) * 3); font-weight: 700; }
+  .ip__cut span { font-size: calc(var(--mm) * 4.4); }
+  .ip__tabs { display: grid; grid-template-columns: repeat(8, 1fr); height: calc(var(--mm) * 40); }
+  .ip__disclosure span { white-space: nowrap; }
+  .ip__tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--mm) * 1.6); writing-mode: vertical-rl; text-orientation: sideways; border-right: calc(var(--mm) * 0.3) dashed #858a91; }
+  .ip__tab:last-child { border-right: 0; }
+  .ip__tab b { color: #132a3e; font-size: calc(var(--mm) * 3.3); font-weight: 900; }
+  .ip__tab span { font-size: calc(var(--mm) * 4.2); font-weight: 900; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
+  .ip__tab small { color: #46494f; font-size: calc(var(--mm) * 2.6); font-weight: 700; }
+</style>

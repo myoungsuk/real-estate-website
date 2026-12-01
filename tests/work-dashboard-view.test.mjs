@@ -13,6 +13,8 @@ import {
   eventPartyText,
   eventWhen,
   highListTitle,
+  INTAKE_DAILY_LIMIT_TEXT,
+  intakeNotice,
   kpiItems,
   loadFailedState,
   moneyFigures,
@@ -240,4 +242,26 @@ test("우리집부동산 줄을 더해도 부동산뱅크 줄은 36시간 기준
   assert.deepEqual(bankSyncState("2026-11-24", "2026-11-25", at("2026-11-25T11:00:00")), { stale: false, text: "부동산뱅크 자동 받기 어제 · 11.24(화)" });
   assert.equal(wooriSyncState("2026-11-24", "2026-11-25", at("2026-11-25T11:00:00")).stale, true);
   assert.deepEqual(bankSyncState("2026-11-24", "2026-11-25", at("2026-11-25T12:00:00") + 1), { stale: true, text: "! 부동산뱅크 자동 받기 멈춤 · 마지막 11.24(화)(어제)" });
+});
+
+test("집 내놓기 접수: 켜져 있을 때만 숫자 띠 5번째 칸, 꺼졌거나 옛 서버(칸 없음)면 4칸 그대로", () => {
+  assert.equal(kpiItems(okData()).length, 4, "intake 칸이 없는 옛 응답");
+  assert.equal(kpiItems({ ...okData(), intake: { ok: false, code: "INTAKE_DISABLED" } }).length, 4);
+  assert.equal(kpiItems({ ...okData(), intake: { ok: false, code: "WORK_DISABLED" } }).length, 4);
+  const on = kpiItems({ ...okData(), intake: { ok: true, newCount: 3, oldestNewAt: "2026-11-29T15:30:00.000Z", limitReachedToday: false } });
+  assert.equal(on.length, 5);
+  assert.deepEqual(on[4], { key: "intake", href: DASHBOARD_LINKS.intake, label: "새 접수", value: "3", unit: "건", sub: "가장 오래된 접수 11.30(월)", warn: false }, "한국 날짜로(UTC 11.29 15:30 = 한국 11.30 00:30)");
+  const failed = kpiItems({ ...okData(), intake: { ok: false, code: "STORAGE_UNAVAILABLE" } })[4];
+  assert.deepEqual([failed.value, failed.sub], ["—", "불러오지 못함"]);
+  const limit = kpiItems({ ...okData(), intake: { ok: true, newCount: 0, oldestNewAt: null, limitReachedToday: true } })[4];
+  assert.deepEqual([limit.value, limit.sub, limit.warn], ["0", "! 오늘 접수 상한에 닿음", true]);
+  assert.equal(sectionState("INTAKE_DISABLED").off, true);
+});
+
+test("집 내놓기 접수 알림 줄: 새 접수·상한 닿음이 있을 때만, 숫자만 싣는다", () => {
+  assert.equal(intakeNotice(undefined), null);
+  assert.equal(intakeNotice({ ok: false, code: "INTAKE_DISABLED" }), null);
+  assert.equal(intakeNotice({ ok: true, newCount: 0, oldestNewAt: null, limitReachedToday: false }), null);
+  assert.deepEqual(intakeNotice({ ok: true, newCount: 1200, oldestNewAt: "2026-11-30T01:00:00.000Z", limitReachedToday: false }), { newText: "새 집 내놓기 접수 1,200건 — 접수함 열기", limitText: "" });
+  assert.deepEqual(intakeNotice({ ok: true, newCount: 0, oldestNewAt: null, limitReachedToday: true }), { newText: "", limitText: `! ${INTAKE_DAILY_LIMIT_TEXT}` });
 });

@@ -328,6 +328,21 @@ test("T2-258 손님으로 옮기기 — 새 손님 + 거래: 한 batch, needs에
   assert.equal(intakeRow(database, race).phone_digits, PHONE);
 });
 
+test("손님으로 옮기기 — 오피스텔 거래는 일정 기준(scheduleTarget)을 받아 deals에 넣고, 없거나 오피스텔이 아닌데 보내면 400", async () => {
+  const { database, env } = setup();
+  const id = addIntake(database, { deal_kind: "jeonse", complex_slug: null, place: "가상 오피스텔" });
+  const deal = { title: "가상 오피스텔 전세", dealType: "jeonse", propertyKind: "officetel", propertyLabel: "가상 오피스텔" };
+  const missing = await work(env, `/intake/${id}/move`, { method: "POST", body: { version: 1, target: "new", makeDeal: true, deal } });
+  assert.equal(missing.status, 400);
+  assert.deepEqual(missing.json.error.details, ["scheduleTarget"]);
+  const notOfficetel = await work(env, `/intake/${id}/move`, { method: "POST", body: { version: 1, target: "new", makeDeal: true, deal: { ...deal, propertyKind: "housing", scheduleTarget: "housing" } } });
+  assert.equal(notOfficetel.status, 400);
+  assert.equal(intakeRow(database, id).status, "new");
+  const moved = await work(env, `/intake/${id}/move`, { method: "POST", body: { version: 1, target: "new", makeDeal: true, deal: { ...deal, scheduleTarget: "housing" } } });
+  assert.equal(moved.status, 200, JSON.stringify(moved.json));
+  assert.deepEqual(rows(database, "SELECT property_kind, schedule_target FROM deals WHERE id = ?", moved.json.data.dealId), [{ property_kind: "officetel", schedule_target: "housing" }]);
+});
+
 test("T2-259 손님으로 옮기기 — 기존 손님에 메모(주민번호 꼴 가림), 손님 칸 그대로 / 없는 손님 404·접수 그대로", async () => {
   const { database, env } = setup();
   const customerId = nextUuid();
