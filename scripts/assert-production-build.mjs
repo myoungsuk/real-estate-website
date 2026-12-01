@@ -53,10 +53,13 @@ export async function assertProductionBuild({ distDir = "dist" } = {}) {
   assert(!/^Disallow:\s*\/\s*$/gmu.test(robots), "robots.txt: Production 전체 차단 규칙이 남아 있습니다.");
   assert(robots.includes("Disallow: /admin/"), "robots.txt: 관리자 차단 규칙이 없습니다.");
   assert(robots.includes("Disallow: /api/admin/"), "robots.txt: 관리자 API 차단 규칙이 없습니다.");
+  assert(robots.includes("Disallow: /api/intake/"), "robots.txt: 집 내놓기 접수 API 차단 규칙이 없습니다.");
   assert(robots.includes(`Sitemap: ${PRODUCTION_ORIGIN}/sitemap-index.xml`), "robots.txt: Production sitemap URL이 다릅니다.");
   assert(sitemapIndex.includes(`${PRODUCTION_ORIGIN}/sitemap-0.xml`), "sitemap index가 Production origin을 사용하지 않습니다.");
   assert(!sitemap.includes("/admin/"), "sitemap에 관리자 URL이 포함되었습니다.");
   assert(!sitemap.includes("/properties/compare/"), "sitemap에 검색 제외 비교 URL이 포함되었습니다.");
+  // 집 내놓기 접수(/sell/)는 공개 전환(설계서 23장 PR ⑤) 전까지 sitemap 밖이다. PR ⑤에서 "있음"으로 바꾼다.
+  assert(!sitemap.includes("/sell/"), "sitemap에 공개 전환 전 집 내놓기 접수 URL이 포함되었습니다.");
   assert(!sitemap.includes("http://leaderscityhappy.com"), "sitemap에 HTTP URL이 포함되었습니다.");
   assert(
     redirects.trim() === "/sitemap.xml /sitemap-index.xml 301",
@@ -111,6 +114,13 @@ export async function assertProductionBuild({ distDir = "dist" } = {}) {
       continue;
     }
     if (path === "404.html") continue;
+    if (path === "sell/index.html") {
+      // 공개 전환(PR ⑤) 전: noindex,follow · canonical /sell/ · 구글 태그 없음(설계서 23.3절).
+      assert(html.includes('name="robots" content="noindex,follow"'), `${path}: 공개 전환 전 noindex,follow가 없습니다.`);
+      assert(html.includes(`rel="canonical" href="${PRODUCTION_ORIGIN}/sell/"`), `${path}: canonical이 /sell/이 아닙니다.`);
+      assert(!html.includes("googletagmanager.com"), `${path}: 접수 화면에 구글 태그가 실렸습니다.`);
+      continue;
+    }
     if (path === "properties/compare/index.html") {
       assert(html.includes('name="robots" content="noindex,follow"'), `${path}: 비교 페이지 noindex,follow가 없습니다.`);
       assert(

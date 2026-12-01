@@ -1,0 +1,705 @@
+---
+// 공개 '집 내놓기 접수'(/sell/, 설계서 23장 PR ②). 집주인이 거래 종류·단지·전화 세 칸만 적어 접수하고, 나머지는 '더 적기'로 펼쳐 적는다.
+// 흐름: 주소의 ?p=<포스터 코드>(없으면 홈페이지 접수 'site')로 GET /api/intake/<코드> → 살아 있으면 접수 칸·사람 확인(Turnstile)을 보이고,
+// 404면 접수 칸 없이 전화 안내만 보인다(꺼 둔 포스터·없는 주소·켜기 전을 가르지 않음). 보내기는 POST /api/intake/<코드>.
+// 넣은 값은 요청 본문에만 싣고 주소·브라우저 저장소에 넣지 않는다. 공개 전환(PR ⑤) 전에는 noindex·sitemap 밖·홈/메뉴 고리 없음.
+import BaseLayout from "../layouts/BaseLayout.astro";
+import PageIntro from "../components/PageIntro.astro";
+import { complexes, publishedComplexes } from "../lib/complexes";
+import { office, phoneHref, smsHref } from "../lib/site";
+import { INTAKE_CALL_TIME_LABELS, INTAKE_DEAL_KIND_LABELS, INTAKE_LIMITS, INTAKE_MOVE_WHEN_LABELS, intakeComplexSets } from "../lib/work/intake-form.mjs";
+
+// 검색 결과에 보이는 제목·설명(시안 v2 승인 2026-12-01 14:20:11). 색인은 PR ⑤에서 켠다.
+const title = "대전 동구 아파트 집 내놓기 접수 | 행복한부동산";
+const description = "대전 동구 아파트를 매매·전세·월세로 내놓으실 때 거래 종류·단지·전화번호만 남기시면 리더스시티 행복한부동산 대표가 직접 전화드립니다. 전화 접수도 됩니다.";
+// 단추 값은 설계서 23.4절 deal_kind·move_when·call_time 목록 그대로다(통화 편한 때는 하나만 고름).
+// 글자 표는 Worker·관리자 접수함과 같은 intake-form.mjs 한 곳이다.
+const trades = Object.entries(INTAKE_DEAL_KIND_LABELS);
+const moveIns = Object.entries(INTAKE_MOVE_WHEN_LABELS);
+const contactTimes = Object.entries(INTAKE_CALL_TIME_LABELS);
+
+// 면적 단추: 공개 단지 자료(complexes.json unitGroups)에서 만든다. 분양 묶음을 먼저, 공공임대 묶음을 뒤에 둔다.
+// 단추 글: "39.9800A · 39.98㎡" → "39.98㎡ A형", "60㎡ 초과~85㎡ 이하" → 물결표 양옆을 띄움.
+const unitText = (label: string) => {
+  const typed = label.match(/^[\d.]+([A-Z])\s*·\s*(.+)$/u);
+  return typed ? `${typed[2]} ${typed[1]}형` : label.replace(/\s*~\s*/u, " ~ ");
+};
+// 고를 수 있는 단지와 분양·공공임대가 섞인 단지는 Worker 접수 API와 같은 intakeComplexSets로 정하고, 화면 검사에 그대로 넘긴다.
+const complexSets = intakeComplexSets(complexes);
+const areaSets = publishedComplexes.map((complex) => {
+  const categories = [...new Set(complex.unitGroups.map((unit) => unit.category))].sort((a, b) => Number(a.includes("임대")) - Number(b.includes("임대")));
+  const mixed = complexSets.mixedComplexSlugs.includes(complex.slug);
+  return {
+    slug: complex.slug,
+    mixed,
+    groups: categories.map((category) => {
+      const units = complex.unitGroups.filter((unit) => unit.category === category);
+      const kind = category.includes("임대") ? "rental" : "sale";
+      const tenure = mixed ? (kind === "rental" ? "public_rent" : "sale_unit") : "";
+      return {
+        title: category,
+        kind,
+        tenure,
+        households: units.reduce((sum, unit) => sum + unit.households, 0),
+        // 단추 하나 = tenure(sale_unit·public_rent, 섞인 단지만) + area_class(전용면적 정수부). 섞인 단지는 묶음 끝에 '면적 모름'(tenure만)을 둔다.
+        units: [
+          ...units.map((unit, index) => ({ value: `${complex.slug}:${index}:${kind}`, text: unitText(unit.areaLabel), areaClass: String(Math.floor(Number(unit.areaLabel.match(/[\d.]+/u)?.[0] ?? 0)) || "") })),
+          ...(mixed ? [{ value: `${complex.slug}:unknown:${kind}`, text: "면적 모름", areaClass: "" }] : []),
+        ],
+      };
+    }),
+  };
+});
+---
+
+<BaseLayout {title} {description} noindexFollow googleTag={false} breadcrumbItems={[{ name: "홈", path: "/" }, { name: "집 내놓기", path: "/sell/" }]}>
+  <PageIntro eyebrow="SELL YOUR HOME" title="집 내놓기 접수" description="매매·전세·월세로 내놓으실 집을 세 칸만 적어 주시면 대표가 직접 전화드립니다. 자세한 내용은 통화로 여쭙겠습니다." />
+
+  <section class="section si" aria-label="집 내놓기 접수" data-si data-si-complex-sets={JSON.stringify(complexSets)}>
+    <div class="shell si__board">
+      <aside class="si__call" aria-labelledby="si-call-title" data-si-call>
+        <p id="si-call-title" class="si__call-title">글 적기가 불편하세요?</p>
+        <a class="si__call-button" href={phoneHref}>
+          <span class="si__call-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></svg>
+          </span>
+          <span><b>전화로 해 주세요</b><small>{office.mobile}</small></span>
+        </a>
+      </aside>
+
+      {/* 접수 주소를 확인하는 동안(스크립트가 없으면 noscript 안내만 보임). */}
+      <div class="si__card si__wait" data-si-checking>
+        <p class="si__wait-text" role="status">접수 화면을 여는 중입니다…</p>
+        <noscript><p class="si__wait-text">이 화면은 JavaScript가 필요합니다. 전화 {office.mobile}로 접수해 주세요.</p></noscript>
+      </div>
+
+      {/* 404(꺼 둔 포스터·없는 주소·켜기 전) 또는 확인 실패: 접수 칸 없이 전화 안내만. */}
+      <div class="si__card si__off" data-si-off hidden tabindex="-1">
+        <span class="si__done-mark si__off-mark" aria-hidden="true">!</span>
+        <h2 class="si__done-title" data-si-off-title>이 QR은 지금 쓰지 않습니다</h2>
+        <p class="si__done-lead" data-si-off-lead>번거로우시겠지만<br />전화로 말씀해 주세요.</p>
+        <a class="si__done-call" href={phoneHref}>전화 {office.mobile}</a>
+        <button class="si__retry" type="button" data-si-retry hidden>다시 열기</button>
+        <a class="si__done-home" href="/">홈으로</a>
+      </div>
+
+      <div class="si__card" data-si-form-card hidden>
+        <form class="si__form" data-si-form novalidate>
+          <p class="si__privacy-top">
+            <span aria-hidden="true">🔒</span> 적어 주신 내용은 대표만 보고, 90일 뒤 지웁니다.
+          </p>
+
+          <fieldset class="si__q">
+            <legend><span class="si__qnum" aria-hidden="true">1</span>어떻게 내놓으세요?</legend>
+            <div class="si__chips si__chips--3">
+              {trades.map(([value, name]) => (
+                <label class="si__chip"><input type="radio" name="si-trade" value={value} /><span>{name}</span></label>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset class="si__q">
+            <legend><span class="si__qnum" aria-hidden="true">2</span>어느 단지예요?</legend>
+            <div class="si__chips si__chips--2">
+              {publishedComplexes.map((complex) => (
+                <label class="si__chip"><input type="radio" name="si-complex" value={complex.slug} /><span>{complex.name}</span></label>
+              ))}
+              <label class="si__chip"><input type="radio" name="si-complex" value="direct" /><span>다른 곳</span></label>
+            </div>
+            <p class="si__preset" data-si-preset hidden>엘리베이터 포스터를 보고 오셔서 <b data-si-preset-name></b>를 미리 골라 두었습니다. 다르면 바꿔 주세요.</p>
+            <div class="si__direct" data-si-direct hidden>
+              <label for="si-place">단지 이름 또는 주소</label>
+              <input id="si-place" maxlength={INTAKE_LIMITS.place} autocomplete="off" placeholder="예: 천동 휴먼시아" />
+            </div>
+          </fieldset>
+
+          <div class="si__q">
+            <label class="si__q-label" for="si-phone"><span class="si__qnum" aria-hidden="true">3</span>연락받으실 전화번호</label>
+            <input id="si-phone" class="si__phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="13" placeholder="010-0000-0000" required aria-describedby="si-phone-hint" data-si-phone />
+            <p class="si__hint" id="si-phone-hint">이 번호로 대표가 전화드립니다.</p>
+          </div>
+
+          <button class="si__more" type="button" aria-expanded="false" aria-controls="si-more" data-si-more>
+            <span class="si__more-plus" aria-hidden="true">＋</span>
+            <span><b>더 적기</b><small>면적·동·호수·희망 가격·이사 시기 (안 적어도 됩니다)</small></span>
+          </button>
+
+          <div class="si__more-box" id="si-more" data-si-more-box hidden>
+            <fieldset class="si__field" data-si-area>
+              <legend>전용면적</legend>
+              <p class="si__hint" data-si-area-empty>위에서 단지를 고르시면 면적 단추가 나옵니다.</p>
+              {areaSets.map((set) => (
+                <div class="si__area-set" data-si-area-set={set.slug} data-mixed={set.mixed ? "true" : undefined} hidden>
+                  {set.groups.map((group) => (
+                    <div class="si__area-group">
+                      {set.mixed && <p class="si__area-title">{group.title} <small>{group.households.toLocaleString("ko-KR")}세대</small></p>}
+                      <div class="si__chips si__chips--small">
+                        {group.units.map((unit) => (
+                          <label class:list={["si__chip si__chip--small", { "si__chip--quiet": unit.areaClass === "" }]}><input type="radio" name="si-area" value={unit.value} data-si-area-kind={group.kind} data-tenure={group.tenure} data-area-class={unit.areaClass} /><span>{unit.text}</span></label>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              <div class="si__chips si__chips--small" data-si-area-unknown hidden>
+                <label class="si__chip si__chip--small si__chip--quiet"><input type="radio" name="si-area" value="unknown" data-si-area-unknown-input /><span data-si-area-unknown-text>모름</span></label>
+              </div>
+              <div class="si__unit" data-si-area-direct hidden>
+                <input id="si-area" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="예: 84" aria-label="전용면적(㎡, 정수)" /><span>㎡</span>
+              </div>
+              <p class="si__notice" data-si-rental aria-live="polite"></p>
+            </fieldset>
+
+            <div class="si__grid2">
+              <div class="si__field">
+                <label for="si-dong">동</label>
+                <div class="si__unit"><input id="si-dong" inputmode="numeric" maxlength={INTAKE_LIMITS.dong} autocomplete="off" placeholder="예: 502" /><span>동</span></div>
+              </div>
+              <div class="si__field">
+                <label for="si-ho">호수</label>
+                <div class="si__unit"><input id="si-ho" inputmode="numeric" maxlength={INTAKE_LIMITS.ho} autocomplete="off" placeholder="예: 1203" /><span>호</span></div>
+              </div>
+            </div>
+            <p class="si__hint">동·호수는 대표만 봅니다. 홈페이지·광고에는 싣지 않습니다.</p>
+
+            <div class="si__field" data-si-price>
+              <label for="si-price" data-si-price-label>희망 매매 가격</label>
+              <div class="si__unit"><input id="si-price" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="예: 52000" data-si-price-input /><span>만 원</span></div>
+              <div class="si__unit si__rent" data-si-rent-row hidden>
+                <label for="si-rent">월세</label><input id="si-rent" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="예: 80" data-si-rent-input /><span>만 원</span>
+              </div>
+              <p class="si__money" data-si-money aria-live="polite">모르시면 아래 '상담 뒤 정함'을 눌러 주세요.</p>
+              <div class="si__chips si__chips--small">
+                <button class="si__toggle" type="button" aria-pressed="false" data-si-price-later>상담 뒤 정함</button>
+              </div>
+            </div>
+
+            <fieldset class="si__field">
+              <legend>이사 가능 시기</legend>
+              <div class="si__chips si__chips--small">
+                {moveIns.map(([value, name]) => (
+                  <label class="si__chip si__chip--small"><input type="radio" name="si-move" value={value} /><span>{name}</span></label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="si__field">
+              <legend>전화받기 편한 때</legend>
+              <div class="si__chips si__chips--small">
+                {contactTimes.map(([value, name]) => (
+                  <label class="si__chip si__chip--small"><input type="radio" name="si-time" value={value} /><span>{name}</span></label>
+                ))}
+              </div>
+            </fieldset>
+
+            <div class="si__field">
+              <label for="si-name">부르실 이름</label>
+              <input id="si-name" maxlength={INTAKE_LIMITS.ownerName} autocomplete="name" placeholder="예: 김 사장님" />
+            </div>
+
+            <div class="si__field">
+              <label for="si-memo">하실 말씀</label>
+              <textarea id="si-memo" rows="3" maxlength={INTAKE_LIMITS.message} placeholder="예: 세입자 있음, 내년 2월 만기" aria-describedby="si-memo-hint"></textarea>
+              <p class="si__hint" id="si-memo-hint">계좌번호·주민등록번호는 적지 마세요.</p>
+            </div>
+          </div>
+
+          {/* 사람은 보지 않는 칸(로봇 거르기). 채워져 오면 서버가 저장하지 않는다(설계서 23.6절 3번). */}
+          <div class="si__trap" aria-hidden="true">
+            <label for="si-website">웹사이트</label>
+            <input id="si-website" name="website" type="text" tabindex="-1" autocomplete="off" data-si-website />
+          </div>
+
+          <div class="si__consent">
+            <label class="si__check">
+              <input type="checkbox" data-si-notice />
+              <span><b>[필수]</b> 개인정보 처리 안내를 읽었습니다</span>
+            </label>
+            <details class="si__consent-detail">
+              <summary>개인정보 처리 안내 보기</summary>
+              <ul>
+                <li>받는 것: 전화번호, 적어 주신 집 정보(이름·동·호수 등은 적으신 경우만)</li>
+                <li>쓰는 곳: 집 내놓기 상담 연락</li>
+                <li>보관: 접수한 날부터 90일 뒤 지웁니다. 상담이 이어지면 손님 자료로 옮겨 처리방침에 따라 보관합니다.</li>
+                <li>처리 근거: 개인정보 보호법 제15조 제1항 제4호(중개 계약을 맺는 과정에서 요청하신 상담 연락)</li>
+                <li>접수 화면을 쓰지 않으셔도 전화·문자({office.mobile})로 상담하실 수 있습니다.</li>
+              </ul>
+              <a class="si__privacy-link" href="/privacy/">개인정보 처리방침 보기</a>
+            </details>
+          </div>
+
+          <div class="si__turnstile" data-si-turnstile>
+            <p class="si__hint" data-si-turnstile-text>사람 확인을 불러오는 중입니다…</p>
+            <div data-si-turnstile-box></div>
+          </div>
+
+          <button class="si__submit" type="submit" data-si-submit>접수하기</button>
+          <p class="si__status" role="status" aria-live="polite" data-si-status></p>
+
+          {/* 400 밖의 모든 실패: 적은 글은 그대로 두고 전화·문자를 함께 보인다(설계서 23.5절). */}
+          <div class="si__fail" data-si-fail hidden>
+            <a class="si__fail-button" href={phoneHref}>전화 {office.mobile}</a>
+            <a class="si__fail-button si__fail-button--light" href={smsHref}>문자 보내기</a>
+          </div>
+        </form>
+
+        <div class="si__done" data-si-done hidden tabindex="-1">
+          <span class="si__done-mark" aria-hidden="true">✓</span>
+          <h2 class="si__done-title">접수되었습니다</h2>
+          <p class="si__done-lead"><b data-si-done-phone></b>로<br />대표가 직접 전화드리겠습니다.</p>
+          <dl class="si__done-list">
+            <div><dt>거래</dt><dd data-si-done-trade></dd></div>
+            <div><dt>단지</dt><dd data-si-done-complex></dd></div>
+            <div><dt>받은 시각</dt><dd data-si-done-time></dd></div>
+          </dl>
+          <p class="si__hint">영업시간(평일 09:00 ~ 20:00, 토 09:00 ~ 18:00) 안에 확인합니다. 급하시면 바로 전화 주세요.</p>
+          <a class="si__done-call" href={phoneHref}>전화 {office.mobile}</a>
+          <a class="si__done-home" href="/">홈으로</a>
+        </div>
+      </div>
+
+      <aside class="si__steps" aria-labelledby="si-steps-title">
+        <h2 id="si-steps-title">이렇게 진행됩니다</h2>
+        <ol>
+          <li><span>1</span><p><b>세 칸 적고 접수</b><small>거래 종류·단지·전화번호</small></p></li>
+          <li><span>2</span><p><b>대표가 전화</b><small>희망 가격·이사 시기를 여쭙니다</small></p></li>
+          <li><span>3</span><p><b>매물 등록·광고</b><small>동의하신 내용만 공개합니다</small></p></li>
+        </ol>
+        <p class="si__office"><b>{office.brandName}</b><br />{office.address}<br />등록번호 {office.registrationNumber}</p>
+      </aside>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  // 접수 주소 확인 → 접수 칸(펼치기·단지별 면적 단추·가격 풀어 보임·전화 하이픈) → 사람 확인 → 보내기.
+  // 서버 요청은 sell-intake-client.ts, 사람 확인은 sell-turnstile.ts 한 곳에서만 한다. 넣은 값은 주소·브라우저 저장소에 넣지 않는다.
+  import { checkIntakeCode, sendIntake } from "../lib/sell-intake-client";
+  import { mountTurnstile, type TurnstileHandle } from "../lib/sell-turnstile";
+  import { INTAKE_SITE_CODE, isIntakeCode, validateIntakeInput } from "../lib/work/intake-form.mjs";
+  import { formatKoreanWon } from "../lib/work/work-format.mjs";
+
+  const root = document.querySelector<HTMLElement>("[data-si]");
+  if (root) {
+    const q = <T extends Element = HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+    const checking = q("[data-si-checking]");
+    const off = q("[data-si-off]");
+    const formCard = q("[data-si-form-card]");
+    const form = q<HTMLFormElement>("[data-si-form]");
+    const callBox = q("[data-si-call]");
+    const more = q<HTMLButtonElement>("[data-si-more]");
+    const moreBox = q("[data-si-more-box]");
+    const direct = q("[data-si-direct]");
+    const place = q<HTMLInputElement>("#si-place");
+    const phone = q<HTMLInputElement>("[data-si-phone]");
+    const priceLabel = q("[data-si-price-label]");
+    const priceInput = q<HTMLInputElement>("[data-si-price-input]");
+    const rentRow = q("[data-si-rent-row]");
+    const rentInput = q<HTMLInputElement>("[data-si-rent-input]");
+    const priceLater = q<HTMLButtonElement>("[data-si-price-later]");
+    const money = q("[data-si-money]");
+    const areaEmpty = q("[data-si-area-empty]");
+    const areaUnknown = q("[data-si-area-unknown]");
+    const areaDirect = q("[data-si-area-direct]");
+    const areaInput = q<HTMLInputElement>("#si-area");
+    const rental = q("[data-si-rental]");
+    const noticeAck = q<HTMLInputElement>("[data-si-notice]");
+    const turnstileText = q("[data-si-turnstile-text]");
+    const turnstileBox = q("[data-si-turnstile-box]");
+    const submit = q<HTMLButtonElement>("[data-si-submit]");
+    const status = q("[data-si-status]");
+    const fail = q("[data-si-fail]");
+    const done = q("[data-si-done]");
+
+    // 빌드 때 intakeComplexSets(Worker와 같은 함수)로 만든 단지 목록. 읽지 못하면 빈 목록이라 단지를 고른 접수는 화면 검사에서 막힌다.
+    const complexSets = (() => {
+      try {
+        const parsed = JSON.parse(root.dataset.siComplexSets ?? "");
+        return { complexSlugs: Array.isArray(parsed?.complexSlugs) ? (parsed.complexSlugs as string[]) : [], mixedComplexSlugs: Array.isArray(parsed?.mixedComplexSlugs) ? (parsed.mixedComplexSlugs as string[]) : [] };
+      } catch {
+        return { complexSlugs: [] as string[], mixedComplexSlugs: [] as string[] };
+      }
+    })();
+    const { mixedComplexSlugs } = complexSets;
+    const priceNames: Record<string, string> = { sale: "희망 매매 가격", jeonse: "희망 보증금", monthly_rent: "희망 보증금" };
+    const fieldNames: Record<string, string> = {
+      phone: "전화번호", ownerName: "부르실 이름", dealKind: "거래 종류", complexSlug: "단지", place: "단지 이름 또는 주소",
+      dong: "동", ho: "호수", tenure: "분양·공공임대", areaClass: "전용면적", priceMan: "희망 가격", rentMan: "월세",
+      moveWhen: "이사 가능 시기", callTime: "전화받기 편한 때", message: "하실 말씀",
+    };
+    const moreFields = new Set(["ownerName", "dong", "ho", "tenure", "areaClass", "priceMan", "rentMan", "moveWhen", "callTime", "message"]);
+    const fieldInputs: Record<string, string> = {
+      phone: "#si-phone", place: "#si-place", dong: "#si-dong", ho: "#si-ho", areaClass: "#si-area", priceMan: "#si-price",
+      rentMan: "#si-rent", ownerName: "#si-name", message: "#si-memo",
+    };
+    const moneyHint = "모르시면 아래 '상담 뒤 정함'을 눌러 주세요.";
+    const rentalNotice = "공공임대 세대는 분양 전환 전이면 매매·전세·월세 내놓기가 제한될 수 있습니다. 접수해 주시면 대표가 전화로 먼저 확인해 드립니다.";
+
+    const checked = (name: string) => root.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`);
+    const labelOf = (input: HTMLInputElement | null) => input?.nextElementSibling?.textContent?.replace(/^✓\s*/u, "") ?? "";
+    const digitsOf = (value: string) => value.replace(/\D/gu, "");
+
+    // 포스터 주소 ?p=<코드>, 없으면 홈페이지 접수. 형식이 틀린 코드는 묻지 않고 바로 '쓰지 않는 주소'로 본다(서버도 404).
+    const rawCode = new URLSearchParams(window.location.search).get("p");
+    const fromPoster = rawCode !== null;
+    const code = fromPoster ? rawCode.trim().toLowerCase() : INTAKE_SITE_CODE;
+
+    let turnstile: TurnstileHandle | null = null;
+    let sending = false;
+
+    const showOff = (kind: "closed" | "error") => {
+      checking.hidden = true;
+      formCard.hidden = true;
+      callBox.hidden = true;
+      if (kind === "closed") {
+        q("[data-si-off-title]").textContent = fromPoster ? "이 QR은 지금 쓰지 않습니다" : "지금은 전화로 접수받고 있습니다";
+        q("[data-si-off-lead]").innerHTML = "번거로우시겠지만<br />전화로 말씀해 주세요.";
+      } else {
+        q("[data-si-off-title]").textContent = "접수 화면을 열지 못했습니다";
+        q("[data-si-off-lead]").innerHTML = "잠시 뒤 다시 열거나<br />전화로 말씀해 주세요.";
+      }
+      q("[data-si-retry]").hidden = kind !== "error";
+      off.hidden = false;
+      off.focus();
+    };
+
+    const showMoney = () => {
+      if (priceLater.getAttribute("aria-pressed") === "true") { money.textContent = "통화로 함께 정합니다."; return; }
+      const deposit = Number(digitsOf(priceInput.value));
+      const rent = Number(digitsOf(rentInput.value));
+      const parts = [deposit ? `= ${formatKoreanWon(deposit * 10000)}` : "", !rentRow.hidden && rent ? `월 ${formatKoreanWon(rent * 10000)}` : ""].filter(Boolean);
+      money.textContent = parts.length ? parts.join(" / ") : moneyHint;
+    };
+
+    // 단지를 고르면 그 단지 면적 단추만 보인다. '다른 곳'이면 숫자 칸. 단지를 바꾸면 고른 면적을 지운다.
+    let lastComplex = "";
+    const showArea = () => {
+      const complex = checked("si-complex")?.value ?? "";
+      if (complex !== lastComplex) {
+        const area = checked("si-area");
+        if (area) area.checked = false;
+        areaInput.value = "";
+        lastComplex = complex;
+      }
+      for (const set of root.querySelectorAll<HTMLElement>("[data-si-area-set]")) set.hidden = set.dataset.siAreaSet !== complex;
+      areaEmpty.hidden = complex !== "";
+      areaUnknown.hidden = complex === "" || complex === "direct";
+      areaDirect.hidden = complex !== "direct";
+      // 분양·공공임대가 섞인 단지는 묶음마다 '면적 모름'이 있으니, 맨 끝 '모름'은 둘 다 모를 때로 쓴다.
+      q("[data-si-area-unknown-text]").textContent = mixedComplexSlugs.includes(complex) ? "둘 다 모름" : "모름";
+      // 공공임대 면적을 고르면 단정하지 않는 안내만 보인다(접수는 막지 않음).
+      rental.textContent = checked("si-area")?.dataset.siAreaKind === "rental" ? rentalNotice : "";
+    };
+
+    const refresh = () => {
+      direct.hidden = checked("si-complex")?.value !== "direct";
+      const trade = checked("si-trade")?.value ?? "sale";
+      priceLabel.textContent = priceNames[trade] ?? priceNames.sale;
+      rentRow.hidden = trade !== "monthly_rent";
+      showArea();
+      showMoney();
+    };
+
+    const setMore = (open: boolean) => {
+      moreBox.hidden = !open;
+      more.setAttribute("aria-expanded", String(open));
+      q(".si__more-plus").textContent = open ? "－" : "＋";
+    };
+
+    const collect = () => {
+      const complex = checked("si-complex")?.value ?? "";
+      const area = checked("si-area");
+      const mixed = mixedComplexSlugs.includes(complex);
+      let tenure = "";
+      let areaClass: string | null = null;
+      if (complex === "direct") {
+        areaClass = digitsOf(areaInput.value) || null;
+      } else if (area) {
+        if (area.hasAttribute("data-si-area-unknown-input")) tenure = mixed ? "unsure" : "";
+        else {
+          tenure = area.dataset.tenure ?? "";
+          areaClass = area.dataset.areaClass || null;
+        }
+      }
+      const later = priceLater.getAttribute("aria-pressed") === "true";
+      const trade = checked("si-trade")?.value ?? "";
+      return {
+        phone: phone.value,
+        ownerName: q<HTMLInputElement>("#si-name").value,
+        dealKind: trade,
+        complexSlug: complex && complex !== "direct" ? complex : null,
+        place: complex === "direct" ? place.value : "",
+        dong: q<HTMLInputElement>("#si-dong").value,
+        ho: q<HTMLInputElement>("#si-ho").value,
+        tenure,
+        areaClass,
+        priceMan: later ? null : digitsOf(priceInput.value) || null,
+        rentMan: later || trade !== "monthly_rent" ? null : digitsOf(rentInput.value) || null,
+        moveWhen: checked("si-move")?.value ?? "",
+        callTime: checked("si-time")?.value ?? "",
+        message: q<HTMLTextAreaElement>("#si-memo").value,
+        noticeAck: noticeAck.checked,
+      };
+    };
+
+    const say = (text: string, { showFail = false } = {}) => {
+      status.textContent = text;
+      fail.hidden = !showFail;
+    };
+
+    const focusField = (field: string) => {
+      if (moreFields.has(field)) setMore(true);
+      const target = fieldInputs[field] ? root.querySelector<HTMLElement>(fieldInputs[field]) : field === "noticeAck" ? noticeAck : null;
+      target?.focus();
+    };
+
+    const showInvalid = (code: string, fields: string[]) => {
+      if (code === "INTAKE_NOTICE_REQUIRED" || fields.includes("noticeAck")) {
+        say("개인정보 처리 안내를 읽었다고 체크해 주세요. 접수 화면 대신 전화·문자로도 상담하실 수 있습니다.");
+        focusField("noticeAck");
+        return;
+      }
+      if (code === "INTAKE_CHECK_FAILED") {
+        say("사람 확인이 끝나지 않았거나 시간이 지났습니다. 아래 확인을 다시 하고 보내 주세요.");
+        return;
+      }
+      const names = fields.map((field) => fieldNames[field]).filter(Boolean);
+      if (fields.includes("phone")) say("전화번호를 다시 확인해 주세요. 0으로 시작하는 9 ~ 11자리 숫자입니다.");
+      else say(names.length ? `${names.join("·")} 칸을 다시 확인해 주세요.` : "적어 주신 내용을 다시 확인해 주세요.");
+      if (fields[0]) focusField(fields[0]);
+    };
+
+    const failText = (status: number, code: string) => {
+      if (code === "INTAKE_DAILY_LIMIT") return "오늘은 접수가 많아 홈페이지로 더 받지 못합니다. 번거로우시겠지만 전화나 문자로 연락 주세요.";
+      if (code === "INTAKE_RATE_LIMITED") return "조금 전에 보내셨습니다. 1분쯤 뒤 다시 보내 주시거나 전화·문자로 연락 주세요.";
+      if (status === 404) return "이 주소로는 지금 접수를 받지 않습니다. 전화나 문자로 연락 주세요.";
+      return "보내지 못했습니다. 적어 주신 글은 그대로 있습니다. 다시 보내거나 전화·문자로 연락 주세요.";
+    };
+
+    const showDone = (sentPhone: string, tradeLabel: string, complexLabel: string) => {
+      const digits = digitsOf(sentPhone);
+      q("[data-si-done-phone]").textContent = digits.length > 7 ? `${digits.slice(0, 3)}-${digits.slice(3, digits.length - 4)}-${digits.slice(-4)}` : digits;
+      q("[data-si-done-trade]").textContent = tradeLabel || "통화로 여쭙겠습니다";
+      q("[data-si-done-complex]").textContent = complexLabel || "통화로 여쭙겠습니다";
+      q("[data-si-done-time]").textContent = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" }).format(new Date());
+      form.reset();
+      form.hidden = true;
+      done.hidden = false;
+      done.focus();
+    };
+
+    more.addEventListener("click", () => setMore(Boolean(moreBox.hidden)));
+    form.addEventListener("change", refresh);
+    phone.addEventListener("input", () => {
+      const digits = digitsOf(phone.value).slice(0, 11);
+      phone.value = digits.length > 7 ? `${digits.slice(0, 3)}-${digits.slice(3, digits.length - 4)}-${digits.slice(-4)}` : digits.length > 3 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : digits;
+    });
+    for (const input of [priceInput, rentInput, areaInput]) {
+      input.addEventListener("input", () => {
+        const digits = digitsOf(input.value);
+        if (input.value !== digits) input.value = digits;
+        showMoney();
+      });
+    }
+    priceLater.addEventListener("click", () => {
+      const on = priceLater.getAttribute("aria-pressed") !== "true";
+      priceLater.setAttribute("aria-pressed", String(on));
+      for (const input of [priceInput, rentInput]) {
+        input.disabled = on;
+        if (on) input.value = "";
+      }
+      showMoney();
+    });
+    q("[data-si-retry]").addEventListener("click", () => window.location.reload());
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (sending) return;
+      const input = collect();
+      const checkedInput = validateIntakeInput(input, complexSets);
+      if (!checkedInput.ok) { showInvalid(checkedInput.code, checkedInput.fields); return; }
+      const token = turnstile?.token() ?? "";
+      if (!token) {
+        say(turnstile ? "아래 사람 확인을 마친 뒤 보내 주세요." : "사람 확인을 불러오지 못했습니다. 화면을 다시 열거나 전화·문자로 연락 주세요.", { showFail: !turnstile });
+        return;
+      }
+      const tradeLabel = labelOf(checked("si-trade"));
+      const complexInput = checked("si-complex");
+      const complexLabel = complexInput?.value === "direct" ? place.value.trim() : labelOf(complexInput);
+      sending = true;
+      submit.disabled = true;
+      say("보내는 중입니다…");
+      const result = await sendIntake(code, { ...checkedInput.value, website: q<HTMLInputElement>("[data-si-website]").value, turnstileToken: token });
+      sending = false;
+      submit.disabled = false;
+      if (result.kind === "sent") {
+        say("");
+        showDone(checkedInput.value.phone, tradeLabel, complexLabel);
+        return;
+      }
+      // 표는 한 번만 쓸 수 있어 보낸 뒤에는 늘 새로 받는다.
+      turnstile?.reset();
+      if (result.kind === "invalid") showInvalid(result.code, result.fields);
+      else say(failText(result.status, result.code), { showFail: true });
+    });
+
+    const start = async () => {
+      if (!isIntakeCode(code)) { showOff("closed"); return; }
+      const check = await checkIntakeCode(code);
+      if (check.kind !== "open") { showOff(check.kind); return; }
+      checking.hidden = true;
+      formCard.hidden = false;
+      // 단지 포스터(엘리베이터)면 그 단지를 미리 고른다. 바꿀 수 있다. 공개 목록에 없는 단지면 고르지 않는다.
+      const presetInput = fromPoster && check.complexSlug ? root.querySelector<HTMLInputElement>(`input[name="si-complex"][value="${CSS.escape(check.complexSlug)}"]`) : null;
+      if (presetInput) {
+        presetInput.checked = true;
+        q("[data-si-preset-name]").textContent = labelOf(presetInput);
+        q("[data-si-preset]").hidden = false;
+      }
+      refresh();
+      try {
+        turnstile = await mountTurnstile(turnstileBox, check.siteKey, {
+          onChange: (state) => {
+            turnstileText.textContent = state === "ready" ? "" : state === "expired" ? "사람 확인 시간이 지났습니다. 다시 확인해 주세요." : "사람 확인에 문제가 있습니다. 다시 시도하거나 전화로 연락 주세요.";
+            turnstileText.hidden = state === "ready";
+          },
+        });
+        if (!turnstile.token()) turnstileText.textContent = "아래 확인을 눌러 주세요(사람인지 확인합니다).";
+      } catch {
+        turnstileText.textContent = "사람 확인을 불러오지 못했습니다. 화면을 다시 열거나 전화로 연락 주세요.";
+      }
+    };
+    void start();
+  }
+</script>
+
+<style>
+  .si { padding-top: 8px; }
+  .si__board { display: grid; gap: 16px; }
+  .si [hidden] { display: none !important; }
+
+  /* 전화 칸: 휴대폰은 맨 위, 넓은 화면은 오른쪽 위. */
+  .si__call { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--ds-edge); border-radius: 4px; background: #f5f6f8; }
+  .si__call-title { margin: 0; color: var(--ds-navy); font-size: 1.125rem; font-weight: 800; }
+  .si__call-button { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 18px; border-radius: 4px; color: #fff; background: var(--ds-ink); text-decoration: none; }
+  .si__call-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(255, 255, 255, 0.14); }
+  .si__call-button b { display: block; font-size: 1.25rem; font-weight: 900; letter-spacing: -0.03em; }
+  .si__call-button small { display: block; color: #d6dce2; font-size: 1.0625rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .si__card { min-width: 0; padding: clamp(20px, 5vw, 36px); border: 1px solid var(--ds-edge); border-radius: 4px; background: var(--ds-paper); }
+  .si__form { display: grid; gap: 28px; }
+  .si__privacy-top { margin: 0; color: var(--ds-ink-soft); font-size: 1rem; font-weight: 600; }
+
+  .si__q, .si__field { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+  .si__q legend, .si__q-label { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 0; color: var(--ds-navy); font-size: 1.375rem; font-weight: 900; letter-spacing: -0.04em; }
+  .si__q-label { margin-bottom: 0; }
+  .si__qnum { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; color: #fff; background: var(--ds-navy); font-size: 1.0625rem; font-weight: 900; letter-spacing: 0; }
+
+  .si__chips { display: grid; gap: 10px; }
+  .si__chips--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .si__chips--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .si__chips--small { display: flex; flex-wrap: wrap; gap: 8px; }
+  .si__chip { position: relative; display: grid; min-width: 0; }
+  .si__chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .si__chip span { display: flex; align-items: center; justify-content: center; min-height: 60px; padding: 8px 10px; border: 2px solid #c3c8ce; border-radius: 4px; color: var(--ds-ink); background: var(--ds-paper); font-size: 1.1875rem; font-weight: 800; text-align: center; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.25; }
+  .si__chip input:checked + span { border-color: var(--ds-navy); color: #fff; background: var(--ds-navy); }
+  .si__chip input:checked + span::before { content: "✓"; margin-right: 6px; }
+  .si__chip input:focus-visible + span { outline: 3px solid var(--focus-ring, #075b74); outline-offset: 3px; }
+  .si__chip--small span { min-height: 48px; padding: 6px 16px; font-size: 1.0625rem; }
+
+  .si input:not([type="radio"], [type="checkbox"]), .si textarea { width: 100%; min-width: 0; min-height: 56px; padding: 12px 14px; border: 1.5px solid var(--ds-field-edge); border-radius: 4px; color: var(--ds-ink); background: #fff; font: inherit; font-size: 1.125rem; }
+  .si textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
+  .si input.si__phone { min-height: 64px; font-size: 1.625rem; font-weight: 800; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+  .si__hint, .si__money { margin: 0; color: var(--ds-ink-soft); font-size: 1rem; }
+  .si__money { color: var(--ds-navy); font-weight: 700; }
+  .si__direct { display: grid; gap: 8px; margin-top: 4px; }
+  .si__direct label, .si__field > label, .si__field legend { padding: 0; color: var(--ds-navy); font-size: 1.125rem; font-weight: 800; }
+  .si__field legend { margin-bottom: 10px; }
+  .si__field legend small { color: var(--ds-ink-soft); font-size: 1rem; font-weight: 600; }
+
+  .si__more { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 12px 16px; border: 2px dashed #9aa1a9; border-radius: 4px; color: var(--ds-ink); background: #fafbfc; font: inherit; text-align: left; cursor: pointer; }
+  .si__more[aria-expanded="true"] { border-style: solid; border-color: var(--ds-navy); }
+  .si__more-plus { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; color: #fff; background: var(--ds-navy); font-size: 1.375rem; font-weight: 900; }
+  .si__more b { display: block; color: var(--ds-navy); font-size: 1.25rem; font-weight: 900; }
+  .si__more small { display: block; color: var(--ds-ink-soft); font-size: 1rem; font-weight: 600; }
+  .si__more-box { display: grid; gap: 22px; margin-top: -12px; padding: 20px 16px; border: 1px solid var(--ds-edge); border-top: 0; border-radius: 0 0 4px 4px; background: #fafbfc; }
+  .si__grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+  .si__unit { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .si__unit span { flex: none; color: var(--ds-ink-soft); font-size: 1.0625rem; font-weight: 800; }
+
+  .si__chip--quiet span { border-style: dashed; color: var(--ds-ink-soft); }
+  .si__area-set, .si__area-group { display: grid; gap: 8px; }
+  .si__area-group .si__chips--small, .si__chips--small[data-si-area-unknown] { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+  .si__area-group .si__chip span { position: relative; padding-inline: 10px; }
+  .si__area-group .si__chip input:checked + span::before { position: absolute; top: 1px; left: 5px; margin: 0; font-size: 0.8125rem; }
+  .si__area-set { gap: 14px; }
+  .si__area-title { margin: 0; color: var(--ds-ink); font-size: 1.0625rem; font-weight: 800; }
+  .si__area-title small { color: var(--ds-ink-soft); font-size: 0.9375rem; font-weight: 600; }
+  .si__notice { margin: 0; padding: 12px 14px; border-left: 4px solid #b07a00; border-radius: 4px; color: #4d3700; background: #fff4d6; font-size: 1rem; font-weight: 700; line-height: 1.5; }
+  .si__notice:empty { display: none; }
+  .si__preset { margin: 2px 0 0; padding: 10px 12px; border-radius: 4px; color: var(--ds-navy); background: #eef3f8; font-size: 1rem; font-weight: 600; }
+  .si__rent label { flex: none; color: var(--ds-navy); font-size: 1.0625rem; font-weight: 800; }
+  .si__toggle { min-height: 48px; padding: 6px 16px; border: 2px solid #c3c8ce; border-radius: 4px; color: var(--ds-ink); background: var(--ds-paper); font: inherit; font-size: 1.0625rem; font-weight: 800; cursor: pointer; }
+  .si__toggle[aria-pressed="true"] { border-color: var(--ds-navy); color: #fff; background: var(--ds-navy); }
+  .si__toggle[aria-pressed="true"]::before { content: "✓"; margin-right: 6px; }
+  .si input:disabled { color: #9aa1a9; background: #f1f2f4; }
+
+  .si__consent { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--ds-edge); border-radius: 4px; }
+  .si__check { display: flex; align-items: flex-start; gap: 12px; font-size: 1.125rem; font-weight: 700; line-height: 1.4; cursor: pointer; }
+  .si__check input { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--ds-navy); }
+  .si__check b { color: var(--ds-navy); }
+  .si__consent-detail summary { min-height: 44px; display: flex; align-items: center; padding-left: 40px; color: var(--ds-navy); font-size: 1rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .si__consent-detail ul { margin: 4px 0 0; padding-left: 60px; color: var(--ds-ink-soft); font-size: 1rem; }
+
+  /* Turnstile 위젯(300×65px)이 들어갈 자리. 자리를 미리 잡아 두어 위젯이 늦게 와도 아래 단추가 밀리지 않게 한다. */
+  .si__turnstile { display: grid; gap: 8px; min-width: 0; }
+  .si__turnstile [data-si-turnstile-box] { min-height: 65px; max-width: 100%; overflow: hidden; }
+  .si__turnstile .si__hint:empty { display: none; }
+
+  .si__submit { width: 100%; min-height: 64px; border: 0; border-radius: 4px; color: #fff; background: var(--ds-ink); font: inherit; font-size: 1.375rem; font-weight: 900; letter-spacing: -0.02em; cursor: pointer; }
+  .si__submit:hover { background: #000; }
+  .si__status { min-height: 1.6em; margin: -16px 0 0; color: var(--ds-navy); font-weight: 700; text-align: center; }
+
+  .si__done { display: grid; justify-items: center; gap: 16px; padding: 12px 0; text-align: center; outline: none; }
+  .si__done-mark { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; color: #fff; background: var(--ds-navy); font-size: 2.5rem; font-weight: 900; }
+  .si__done-title { margin: 0; color: var(--ds-navy); font-size: clamp(1.875rem, 8vw, 2.25rem); font-weight: 900; letter-spacing: -0.04em; }
+  .si__done-lead { margin: 0; font-size: 1.3125rem; font-weight: 700; line-height: 1.5; }
+  .si__done-lead b { font-variant-numeric: tabular-nums; box-shadow: inset 0 -8px 0 #fee98a; }
+  .si__done-list { display: grid; width: 100%; max-width: 420px; margin: 4px 0; border-top: 1px solid var(--ds-edge); }
+  .si__done-list div { display: flex; justify-content: space-between; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--ds-edge); font-size: 1.125rem; }
+  .si__done-list dt { color: var(--ds-ink-soft); font-weight: 700; }
+  .si__done-list dd { margin: 0; font-weight: 800; }
+  .si__done-call { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 420px; min-height: 60px; border-radius: 4px; color: #fff; background: var(--ds-ink); font-size: 1.25rem; font-weight: 900; text-decoration: none; }
+  .si__done-home { display: inline-flex; align-items: center; min-height: 44px; color: var(--ds-navy); font-weight: 800; text-decoration: underline; }
+
+  .si__off { display: grid; justify-items: center; gap: 16px; text-align: center; outline: none; }
+  .si__retry { min-height: 48px; padding: 0 20px; border: 2px solid var(--ds-navy); border-radius: 4px; color: var(--ds-navy); background: #fff; font: inherit; font-size: 1.0625rem; font-weight: 800; cursor: pointer; }
+  .si__wait { display: grid; place-items: center; min-height: 240px; }
+  .si__wait-text { margin: 0; color: var(--ds-ink-soft); font-size: 1.0625rem; font-weight: 700; text-align: center; }
+  .si__privacy-link { display: inline-flex; align-items: center; min-height: 44px; padding-left: 40px; color: var(--ds-navy); font-size: 1rem; font-weight: 700; }
+  /* 사람은 보지 않는 칸: 화면·읽기 프로그램 모두에서 빼되 display:none은 쓰지 않는다(로봇이 건너뛰지 않게). */
+  .si__trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+  .si__fail { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: -12px; }
+  .si__fail-button { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 16px; border-radius: 4px; color: #fff; background: var(--ds-ink); font-size: 1.125rem; font-weight: 900; text-decoration: none; }
+  .si__fail-button--light { border: 2px solid var(--ds-ink); color: var(--ds-ink); background: #fff; }
+  .si__submit:disabled { opacity: 0.6; cursor: progress; }
+  .si__off-mark { background: #7a5600; }
+  .si__steps { display: grid; gap: 14px; padding: 20px; border: 1px solid var(--ds-edge); border-radius: 4px; background: #f5f6f8; }
+  .si__steps h2 { margin: 0; color: var(--ds-navy); font-size: 1.25rem; font-weight: 900; }
+  .si__steps ol { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+  .si__steps li { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start; }
+  .si__steps li > span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--ds-navy); background: #fff; border: 2px solid var(--ds-navy); font-weight: 900; }
+  .si__steps p { display: grid; margin: 0; }
+  .si__steps b { font-size: 1.125rem; }
+  .si__steps small { color: var(--ds-ink-soft); font-size: 1rem; }
+  .si__office { margin: 4px 0 0; padding-top: 14px; border-top: 1px solid var(--ds-edge); color: var(--ds-ink-soft); font-size: 1rem; line-height: 1.6; }
+  .si__office b { color: var(--ds-navy); }
+
+  @media (min-width: 1024px) {
+    .si__board { grid-template-columns: minmax(0, 1fr) 360px; grid-template-areas: "card call" "card steps" "card ."; align-items: start; column-gap: 28px; }
+    .si__card { grid-area: card; }
+    .si__call { grid-area: call; }
+    .si__steps { grid-area: steps; }
+  }
+</style>

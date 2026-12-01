@@ -19,6 +19,8 @@ interface Props {
   noindex?: boolean;
   noindexFollow?: boolean;
   canonicalPath?: string;
+  // 구글 태그를 싣지 않을 화면만 false(집 내놓기 접수 /sell/, 설계서 23.3절 Q4). 기본값은 지금처럼 싣는다.
+  googleTag?: boolean;
   inlineGlobalStyles?: boolean;
   preloadImage?: { href: string; srcset?: string; sizes?: string; type?: string };
 }
@@ -35,13 +37,14 @@ const {
   noindex = false,
   noindexFollow = false,
   canonicalPath,
+  googleTag = true,
   inlineGlobalStyles = false,
   preloadImage,
 } = Astro.props;
 const canonical = Astro.site && (!noindex || canonicalPath) ? new URL(canonicalPath ?? Astro.url.pathname, Astro.site) : undefined;
 const shareImage = Astro.site ? new URL(shareImagePath, Astro.site) : undefined;
 const allowIndexing = import.meta.env.PUBLIC_ALLOW_INDEXING === "true";
-const googleTagLoader = allowIndexing && Astro.site ? createGoogleTagLoader(GOOGLE_TAG_ID, new URL(Astro.site).hostname) : null;
+const googleTagLoader = googleTag && allowIndexing && Astro.site ? createGoogleTagLoader(GOOGLE_TAG_ID, new URL(Astro.site).hostname) : null;
 const breadcrumbStructuredData = breadcrumbItems
   ? createBreadcrumbList(breadcrumbItems.map((item) => ({
       name: item.name,

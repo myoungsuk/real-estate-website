@@ -19,7 +19,8 @@ export default defineConfig({
     sitemap({
       filter: (page) => {
         const pathname = new URL(page).pathname;
-        return !pathname.startsWith("/admin/") && pathname !== "/properties/compare/";
+        // /sell/(집 내놓기 접수)은 공개 전환(설계서 23장 PR ⑤) 전까지 sitemap에서 뺀다. PR ⑤에서 이 조건을 지운다.
+        return !pathname.startsWith("/admin/") && pathname !== "/properties/compare/" && pathname !== "/sell/";
       },
     }),
   ],

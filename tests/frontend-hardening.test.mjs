@@ -265,3 +265,32 @@ test("Google 태그는 공개 레이아웃의 Production 빌드와 운영 도메
   assert.equal(production.dataLayer[1][0], "config");
   assert.equal(production.dataLayer[1][1], "G-DFMC9Y1MG2");
 });
+
+// 집 내놓기 접수(/sell/, 설계서 23.12절): Turnstile 때문에 /sell/에만 CSP를 따로 둔다. 전역 값을 손으로 다시 적은 것이라,
+// 나중에 전역 /* CSP만 고치면 /sell/만 옛 값으로 남는다. 그렇게 어긋나면 이 시험이 떨어진다(2026-12-01 대장 요청).
+test("/sell/ CSP는 전역 /* CSP에서 script-src·frame-src에 https://challenges.cloudflare.com만 더한 것이다", async () => {
+  const headers = await readSource("public/_headers");
+  const blocks = new Map();
+  let current = null;
+  for (const line of headers.split(/\r?\n/u)) {
+    if (line.startsWith("#") || line.trim() === "") continue;
+    if (!/^\s/u.test(line)) {
+      current = line.trim();
+      blocks.set(current, []);
+    } else if (current) blocks.get(current).push(line.trim());
+  }
+  const cspOf = (lines) => lines.filter((line) => line.startsWith("Content-Security-Policy: ")).map((line) => line.slice("Content-Security-Policy: ".length));
+  const directives = (csp) => csp.split(";").map((part) => part.trim()).filter(Boolean).map((part) => [part.split(" ")[0], part]);
+  const globalCsps = cspOf(blocks.get("/*") ?? []);
+  assert.equal(globalCsps.length, 1, "전역 CSP 한 줄");
+  const sell = blocks.get("/sell/");
+  assert.ok(sell, "/sell/ 규칙");
+  // 전역 CSP를 먼저 떼야 응답에 CSP가 두 줄 붙지 않는다(두 줄이면 브라우저가 둘 다 적용해 Turnstile이 막힘).
+  assert.deepEqual(sell.map((line) => line.split(":")[0]), ["! Content-Security-Policy", "Content-Security-Policy"], "/sell/ 규칙은 떼기 한 줄 + CSP 한 줄뿐");
+  assert.deepEqual([...blocks.keys()].filter((key) => key.includes("sell")), ["/sell/"], "/sell/* 같은 겹치는 규칙 없음");
+  const before = directives(globalCsps[0]);
+  const after = directives(cspOf(sell)[0]);
+  const added = " https://challenges.cloudflare.com";
+  const expected = before.map(([name, value]) => [name, name === "script-src" || name === "frame-src" ? value + added : value]);
+  assert.deepEqual(after, expected, "지시문 순서·종류·값이 전역과 같고 두 곳에만 challenges가 더해짐");
+});
