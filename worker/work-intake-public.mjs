@@ -15,7 +15,7 @@ import { INTAKE_DAILY_LIMIT, scheduleIntakeMail } from "./work-intake.mjs";
 export const INTAKE_PATH_PREFIX = "/api/intake/";
 // Turnstile 공개 키(site key). 비밀이 아니다(IndexNow 키와 같음). 위젯을 만든 뒤 채운다(대장 설계 결정 2026-12-01, 23.11절).
 // 비어 있으면 켜기 값이 있어도 503 INTAKE_CONFIG_MISSING이다(설정을 빠뜨린 것이라 알아야 함).
-export const INTAKE_TURNSTILE_SITE_KEY = "";
+export const INTAKE_TURNSTILE_SITE_KEY = "0x4AAAAAAGa2PlS2Q-QT7PW4";
 export const INTAKE_TURNSTILE_HOSTNAME = "leaderscityhappy.com";
 export const INTAKE_TURNSTILE_ACTION = "intake";
 export const INTAKE_SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";

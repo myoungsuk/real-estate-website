@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { handleRequest } from "../worker/index.mjs";
-import { handleIntakeRequest, INTAKE_SITEVERIFY_URL } from "../worker/work-intake-public.mjs";
+import { handleIntakeRequest, INTAKE_SITEVERIFY_URL, INTAKE_TURNSTILE_SITE_KEY } from "../worker/work-intake-public.mjs";
 import { INTAKE_DAILY_LIMIT, INTAKE_MAIL_FROM, INTAKE_MAIL_TO } from "../worker/work-intake.mjs";
 import { NOW, ORIGIN, freshDb, rows, workEnv } from "./work-test-kit.mjs";
 
@@ -400,16 +400,20 @@ test("index.mjs: /api/intake/ 아래만 접수 처리로 보내고 나머지는 
     assert.equal(response.status, 404, method);
     assert.equal(await response.text(), NOT_FOUND);
   }
-  // 이 PR의 공개 키 상수는 빈 글자라, 켜기 값만 넣으면 503 INTAKE_CONFIG_MISSING(공개 키는 켜는 PR에서 넣음).
+  // 켜는 PR ⑤부터 공개 키 상수가 차 있다: 켜기 값·비밀 키가 있으면 없는 포스터 코드는 404(같은 바이트), 비밀 키가 빠지면 503 INTAKE_CONFIG_MISSING.
+  assert.match(INTAKE_TURNSTILE_SITE_KEY, /^0x[0-9A-Za-z_-]{20,}$/u);
   const enabled = await handleRequest(new Request(`${ORIGIN}/api/intake/aaaaaaaaaa`), withAssets, undefined);
-  assert.equal(enabled.status, 503);
-  assert.equal((await enabled.json()).error.code, "INTAKE_CONFIG_MISSING");
+  assert.equal(enabled.status, 404);
+  assert.equal(await enabled.text(), NOT_FOUND);
+  const noSecret = await handleRequest(new Request(`${ORIGIN}/api/intake/aaaaaaaaaa`), { ...withAssets, TURNSTILE_SECRET_KEY: undefined }, undefined);
+  assert.equal(noSecret.status, 503);
+  assert.equal((await noSecret.json()).error.code, "INTAKE_CONFIG_MISSING");
   for (const path of ["/api/intake", "/api/intakex/a", "/sell/"]) {
     assert.equal(await (await handleRequest(new Request(`${ORIGIN}${path}`), withAssets)).text(), "asset", path);
   }
   const config = JSON.parse((await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8")).replace(/^\s*\/\/.*$/gmu, ""));
   assert.deepEqual(config.ratelimits, [{ name: "INTAKE_RATE", namespace_id: "1012", simple: { limit: 3, period: 60 } }]);
-  assert.equal(config.send_email, undefined, "메일 바인딩은 켜는 PR에서");
+  assert.deepEqual(config.send_email, [{ name: "INTAKE_MAIL", destination_address: INTAKE_MAIL_TO }], "메일 바인딩은 받는 주소 상수 한 곳에만");
 });
 
 test("T2-253 하루 상한 경쟁: 세기 뒤 넣기 전에 30건이 차면 batch 첫 문장이 막아 429, 저장 0·포스터 건수 그대로", async () => {
