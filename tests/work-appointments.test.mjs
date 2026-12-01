@@ -382,7 +382,7 @@ test("0009: 0008 위에 appointments 표만 더하고 trash_rows를 옮긴다. �
   assert.deepEqual(rows(database, "PRAGMA foreign_key_check"), []);
   assert.equal(rows(database, "PRAGMA integrity_check")[0].integrity_check, "ok");
 
-  // 지금 코드의 구조 번호까지 올린 뒤(0010·0011이 번호를 옮김) 되살린다.
+  // 지금 코드의 구조 번호까지 올린 뒤(0010 ~ 0012가 번호를 옮김) 되살린다.
   applyMigrationsAfter(database, "0009_appointments.sql");
   const restored = await restore(workEnv(db), trash.batchId);
   assert.equal(restored.status, 200, JSON.stringify(restored.json));

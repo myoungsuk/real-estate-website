@@ -11,7 +11,7 @@
 - Cloudflare Workers Static Assets와 관리 API를 같은 Worker로 배포한다.
 - `/api/admin/*`와 업무 도구 캘린더 구독 주소 `/api/calendar/*`(단계 3, Access 밖에서 토큰으로만 열림)만 Worker 코드가 먼저 처리하고 나머지 공개 요청은 정적 자산으로 제공한다.
 - 관리 API는 Cloudflare Access, 허용 이메일 2개, Email OTP와 JWT 재검증으로 보호한다.
-- 공개 홈페이지에는 DB, 자체 비밀번호, 서버 저장형 상담 게시판을 두지 않는다. 관리자 전용 중개업무 도구(단계 2 손님 자료, 단계 P 공개 실거래 자료)는 D1·R2에 연결돼 있다. 단계 2 업무 도구(손님·매출장부·할 일·휴지통)는 처리방침 개정을 공개한 뒤 2026-11-22 Worker Secret `WORK_TOOLS_ENABLED`를 등록해 켜졌고, 사진은 처리방침에 사진 문장을 공개한 뒤 같은 날 `WORK_FILES_ENABLED`를 등록해 켜졌다. 단계 P는 자기 켜기 값을 따른다. FAQ 상담 작성 화면과 매물 문의 문장 도우미는 입력값을 서버로 보내거나 영구 저장하지 않고, 이용자가 직접 복사해 문자·카카오톡 앱에서 전송한다.
+- 공개 홈페이지에는 DB, 자체 비밀번호, 서버 저장형 상담 게시판을 두지 않는다. 예외는 집 내놓기 접수 하나다: 집주인이 포스터 QR·받은 주소(`/sell/?p=<코드>`)나 홈페이지 메뉴·검색(`/sell/`)으로 연 화면에서 보낸 접수(전화만 필수)를 Worker가 Turnstile·속도 제한·하루 30건 상한을 거쳐 업무 D1 `intakes`에 넣고, 켜기 값 `WORK_INTAKE_ENABLED`가 없으면 공개 API는 404다. 처리 근거는 개인정보 보호법 제15조 제1항 제4호(중개 계약을 맺는 과정의 요청)이고, 통화 뒤 맡기지 않기로 하면 그때, 아니어도 접수한 날부터 90일 뒤 휴지통(7일)을 거쳐 지워진다. 공개 쪽은 보내기만 하며 조회·고치기·로그인이 없다(`docs/work-tools/` 설계서 23장, ADR-013). 관리자 전용 중개업무 도구(단계 2 손님 자료, 단계 P 공개 실거래 자료)는 D1·R2에 연결돼 있다. 단계 2 업무 도구(손님·매출장부·할 일·휴지통)는 처리방침 개정을 공개한 뒤 2026-11-22 Worker Secret `WORK_TOOLS_ENABLED`를 등록해 켜졌고, 사진은 처리방침에 사진 문장을 공개한 뒤 같은 날 `WORK_FILES_ENABLED`를 등록해 켜졌다. 단계 P는 자기 켜기 값을 따른다. FAQ 상담 작성 화면과 매물 문의 문장 도우미는 입력값을 서버로 보내거나 영구 저장하지 않고, 이용자가 직접 복사해 문자·카카오톡 앱에서 전송한다.
 - 운영자는 Access 보호 관리자 화면 또는 승인된 JSON·사진 파일에서 공개 콘텐츠를 수정하고 GitHub에 반영한다.
 - 전화·문자·공식 외부 채널로 상담을 연결한다.
 
@@ -188,7 +188,7 @@ npm run sync:external:dry-run
 - 관리자 복원 → `/api/admin/v1/content-history/:resource`에서 현재 branch 이력·과거 blob 확인 → 현재 전체 허용 JSON과 교차 검증 → `/api/admin/v1/content/restore`가 `force: false` 새 commit 생성 → 일반 배포 상태 추적. Cloudflare 전체 롤백과 혼합하지 않는다.
 - `/api/admin/*` → `worker/index.mjs` → Access JWT·허용 이메일·Origin·CSRF 검증 → `POST /api/admin/v1/content/validate`는 쓰기 없이 같은 branch-tip snapshot과 전체 후보를 교차 검증 → 실제 저장은 요청된 JSON blob을 같은 base tree의 단일 commit으로 저장하고 non-force ref CAS로 갱신. WebP는 별도 허용 경로의 Contents API로 저장
 
-공개 화면의 DB·TR 흐름은 없다. 관리자 중개업무 도구만 D1·R2를 쓰며(단계 P는 공개 실거래 자료만), 단계 2는 2026-11-22 켜졌다(사진도 같은 날 `WORK_FILES_ENABLED`로 켬, `docs/work-tools/`). 공공데이터포털은 Worker만 부르고 브라우저는 부르지 않는다. 관리 API의 콘텐츠 쓰기는 `ADMIN_WRITE_ENABLED=true`와 CSRF·GitHub Secret이 모두 있을 때만 활성화되며, 기본 로컬·Preview 설정은 fail closed다. 브라우저 JavaScript는 공개 화면의 모바일 메뉴·매물 페이징·필터·정렬·관심 ID·비교·비저장 문의 문장과 관리자 폼·WebP 변환에 사용한다. 고객 관심 상태는 공개 매물 ID만 같은 브라우저에 저장하며, 상담 입력은 `localStorage`·URL·서버 요청에 넣지 않는다.
+공개 화면의 DB 흐름은 집 내놓기 접수(쓰기만) 하나다. 관리자 중개업무 도구만 D1·R2를 쓰며(단계 P는 공개 실거래 자료만), 단계 2는 2026-11-22 켜졌다(사진도 같은 날 `WORK_FILES_ENABLED`로 켬, `docs/work-tools/`). 공공데이터포털은 Worker만 부르고 브라우저는 부르지 않는다. 관리 API의 콘텐츠 쓰기는 `ADMIN_WRITE_ENABLED=true`와 CSRF·GitHub Secret이 모두 있을 때만 활성화되며, 기본 로컬·Preview 설정은 fail closed다. 브라우저 JavaScript는 공개 화면의 모바일 메뉴·매물 페이징·필터·정렬·관심 ID·비교·비저장 문의 문장과 관리자 폼·WebP 변환에 사용한다. 고객 관심 상태는 공개 매물 ID만 같은 브라우저에 저장하며, 상담 입력은 `localStorage`·URL·서버 요청에 넣지 않는다.
 
 ## 공개·비공개 데이터 경계
 
@@ -200,6 +200,8 @@ npm run sync:external:dry-run
 - 중개의뢰 내부 근거와 내부 메모
 - 비밀번호, 토큰, API 키, 인증서, 운영 `.env`
 - 신분증·등록증 원본과 사진 원본 메타데이터
+
+공개 접수 화면이 받은 값은 저장소·JSON·HTML·URL·로그·사이트맵·알림 메일에 넣지 않고 D1에만 둔다. 주소에는 포스터 코드(공개 값)만 싣는다. IP·User-Agent·Turnstile 토큰은 저장하지 않는다.
 
 거래 완료 소식(`src/data/deal-news.json`)은 공개 저장소에 들어가는 손님 거래 이야기이므로 위 목록에 더해 금액·동 번호·층·호수·계약일·잔금일·손님 정보를 어떤 칸·글에도 넣지 않는다. 단지 이름 칸은 자유 글이라 꼴 검사가 숫자 없는 동 이름("A동")·말로 쓴 층("고층")·띄어 쓴 숫자·말로 쓴 때("지난주 계약")를 막지 못하므로 입력 화면의 채우기·미리보기로 막고, 검사를 약하게 바꾸지 않는다.
 
@@ -243,6 +245,7 @@ npm run sync:external:dry-run
 - sitemap과 robots.txt를 제공한다.
 - 필터·정렬 쿼리는 사이트맵에서 제외하고 기본 목록 canonical로 통합한다. 비교 페이지도 sitemap에서 제외하고 `noindex,follow`와 `/properties/` canonical을 사용한다. 초안·종료 매물과 Preview는 색인 대상에서 제외한다.
 - 관리자 화면은 sitemap과 `llms.txt`에서 제외하고 `noindex`, `no-store`를 적용한다.
+- `/sell/`은 켜기 뒤 공개 전환 PR 전까지 `noindex,follow`·sitemap 밖이고 홈·머리 메뉴 고리가 없다. 전환 뒤 색인하고 sitemap·`llms.txt`·`BreadcrumbList`를 둔다. 포스터 주소 `/sell/?p=`는 canonical `/sell/`과 `robots.txt`의 `Disallow: /sell/?`로 색인 밖에 두며, 접수 화면에는 구글 태그를 싣지 않는다.
 - `llms.txt`는 보조 안내 파일이며 검색·AI 인용을 보장한다고 표현하지 않는다.
 - Google Search Console과 네이버 Search Advisor의 소유 확인 파일은 원본 이름과 내용을 유지해 `public/`에 둔다.
 - 실제 검색 등록과 색인 요청은 배포·도메인·운영자 공개 검수 후 수행한다.
@@ -252,7 +255,7 @@ npm run sync:external:dry-run
 ## Cloudflare 배포
 
 - `wrangler.jsonc`는 `dist/` 정적 자산과 `worker/index.mjs`를 한 Worker로 배포한다.
-- `assets.run_worker_first`는 `/api/admin`, `/api/admin/*`와 캘린더 구독 `/api/calendar/*`(2026-11-22 단계 3 구독 서버)에만 적용한다. `/api/calendar/*`는 Access 애플리케이션 경로에 넣지 않는다(캘린더 앱은 로그인할 수 없음).
+- `assets.run_worker_first`는 `/api/admin`, `/api/admin/*`, 캘린더 구독 `/api/calendar/*`(2026-11-22 단계 3 구독 서버), 공개 접수 `/api/intake/*`에만 적용한다. `/api/calendar/*`·`/api/intake/*`는 Access 애플리케이션 경로에 넣지 않는다(캘린더 앱은 로그인할 수 없고, 집주인은 로그인하지 않음).
 - Static Assets 라우터는 `ctx.access`를 전달하지 않으므로 관리 API가 `Cf-Access-Jwt-Assertion`을 `jose`로 다시 검증한다.
 - Access 정책은 정확한 허용 이메일 2개와 Email OTP를 사용한다.
 - `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `ADMIN_ALLOWED_EMAILS`는 Production 환경에 등록하고 실제 값을 저장소에 넣지 않는다.
@@ -266,8 +269,8 @@ npm run sync:external:dry-run
 - Production 빌드는 `PUBLIC_SITE_URL=https://leaderscityhappy.com`, `PUBLIC_ALLOW_INDEXING=true`를 사용한다.
 - `npm run build`는 공개 `deployment-marker.json` v2에 Workers Builds·GitHub Actions source commit/branch, 허용 관리자 JSON별 정규화 SHA-256 digest와 검색 대상·Bank·외부 콘텐츠·scheduler scope hash를 생성한다. 기존 v1 scope reader는 2026-09-30까지 호환한다. 동기화 워크플로는 push 후 해당 scope가 운영 URL과 일치할 때까지 확인하며 불일치·시간 초과를 실패로 표시한다. IndexNow 워크플로는 2026-11-19부터 scope 대신 `source.commit`이 같거나 후속 커밋인지로 확인한다(뒤 커밋이 먼저 배포돼 `search` 값이 바뀌면 앞 커밋 알림이 실패하던 문제).
 - `wrangler.jsonc`의 `CF_VERSION_METADATA` binding은 인증된 관리자에게 현재 Worker version ID·생성 시각만 제공하며 Secret·태그·관리자 이메일은 반환하지 않는다.
-- `wrangler.jsonc`의 `WORK_DB` D1 binding(`leaderscity-work`)과 `WORK_FILES` R2 binding(`leaderscity-work-files`)은 운영 Worker를 중개업무 도구의 업무 자료 저장소와 파일 저장소에 연결한다. 켜기 값(`WORK_TOOLS_ENABLED`·`WORK_AI_ENABLED`·`WORK_REALPRICE_ENABLED`·`WORK_BLOG_ENABLED`·`WORK_FILES_ENABLED`·`WORK_NOTE_PHOTOS_ENABLED`), 공공데이터포털 인증키 `MOLIT_RT_SERVICE_KEY`, 캘린더 구독 토큰 해시 키 `WORK_FEED_TOKEN_PEPPER`(32자 이상, 등록한 뒤 바꾸면 모든 구독 주소가 무효), OpenAI 설정은 Worker Secret으로만 등록한다. `WORK_BLOG_ENABLED`는 OpenAI 설정을 먼저 넣은 뒤 켠다(켜기 값만 있고 설정이 빠지면 업무 세션이 503 `BLOG_CONFIG_MISSING`이라 실거래가 화면도 함께 막힌다). 계약서 AI 작업용 `WORK_AI_ENABLED`는 2026-11-24 09:43:56에 사용자 승인(대기 입력 09:38:25 "지금 킬거야")을 받아 마지막에 등록했다. 진행 체크리스트 7.7절 '켜기 전 5'(휴대폰 확인)는 켠 뒤 가상 계약서로 하고, 그 전에는 실제 손님 계약서를 올리지 않는다(막는 장치 없음, 사무소 약속).
-- `wrangler.jsonc`의 `triggers.crons`는 2개다(2026-11-23부터). `* * * * *`는 단계 4 AI 작업 조회와 글 초안 조회(2026-11-25)이며 각각 `WORK_AI_ENABLED`·`WORK_BLOG_ENABLED`가 없으면 D1·외부 요청 없이 끝난다(Worker가 한 달에 약 43,200번 더 깨어남. 글 초안이 켜져 있으면 예약마다 D1 문장 1개를 읽음). `*/10 * * * *`는 단계 P 실거래가 받기(2026-11-25부터 대전 5개 구, 한 번 12개·3분까지)이며, 켜기 값이 없으면 D1·외부 요청 없이 끝난다. `*/10` 예약의 한국 시각 03:00 차례만은 켜기 값과 상관없이 글 초안 보관 정리(P3), 7일 지난 휴지통 영구 삭제, 3년 지난 감사 기록 삭제, 30일 지난 AI 작업 기록 삭제, 1년 지난 거래 없는 일정 삭제를 위해 D1을 읽고 쓴다(구조 번호가 4보다 낮으면 글 초안은 읽기만, 휴지통·AI 작업 기록은 7 이상일 때, 거래 없는 일정은 9 이상일 때, 감사 기록은 구조 번호를 읽을 수 있을 때).
+- `wrangler.jsonc`의 `WORK_DB` D1 binding(`leaderscity-work`)과 `WORK_FILES` R2 binding(`leaderscity-work-files`)은 운영 Worker를 중개업무 도구의 업무 자료 저장소와 파일 저장소에 연결한다. 켜기 값(`WORK_TOOLS_ENABLED`·`WORK_AI_ENABLED`·`WORK_REALPRICE_ENABLED`·`WORK_BLOG_ENABLED`·`WORK_FILES_ENABLED`·`WORK_NOTE_PHOTOS_ENABLED`·`WORK_INTAKE_ENABLED`), 집 내놓기 접수의 Turnstile 비밀 키 `TURNSTILE_SECRET_KEY`, 공공데이터포털 인증키 `MOLIT_RT_SERVICE_KEY`, 캘린더 구독 토큰 해시 키 `WORK_FEED_TOKEN_PEPPER`(32자 이상, 등록한 뒤 바꾸면 모든 구독 주소가 무효), OpenAI 설정은 Worker Secret으로만 등록한다. `WORK_BLOG_ENABLED`는 OpenAI 설정을 먼저 넣은 뒤 켠다(켜기 값만 있고 설정이 빠지면 업무 세션이 503 `BLOG_CONFIG_MISSING`이라 실거래가 화면도 함께 막힌다). 계약서 AI 작업용 `WORK_AI_ENABLED`는 2026-11-24 09:43:56에 사용자 승인(대기 입력 09:38:25 "지금 킬거야")을 받아 마지막에 등록했다. 진행 체크리스트 7.7절 '켜기 전 5'(휴대폰 확인)는 켠 뒤 가상 계약서로 하고, 그 전에는 실제 손님 계약서를 올리지 않는다(막는 장치 없음, 사무소 약속).
+- `wrangler.jsonc`의 `triggers.crons`는 2개다(2026-11-23부터). `* * * * *`는 단계 4 AI 작업 조회와 글 초안 조회(2026-11-25)이며 각각 `WORK_AI_ENABLED`·`WORK_BLOG_ENABLED`가 없으면 D1·외부 요청 없이 끝난다(Worker가 한 달에 약 43,200번 더 깨어남. 글 초안이 켜져 있으면 예약마다 D1 문장 1개를 읽음). `*/10 * * * *`는 단계 P 실거래가 받기(2026-11-25부터 대전 5개 구, 한 번 12개·3분까지)이며, 켜기 값이 없으면 D1·외부 요청 없이 끝난다. `*/10` 예약의 한국 시각 03:00 차례만은 켜기 값과 상관없이 글 초안 보관 정리(P3), 7일 지난 휴지통 영구 삭제, 3년 지난 감사 기록 삭제, 30일 지난 AI 작업 기록 삭제, 1년 지난 거래 없는 일정 삭제, 90일 지난 집 내놓기 접수 정리를 위해 D1을 읽고 쓴다(구조 번호가 4보다 낮으면 글 초안은 읽기만, 휴지통·AI 작업 기록은 7 이상일 때, 거래 없는 일정은 9 이상일 때, 집 내놓기 접수는 12 이상일 때, 감사 기록은 구조 번호를 읽을 수 있을 때).
 - 계정은 2026-11-23부터 Workers Paid(월 5달러)다. D1 하루 한도로 멈추지는 않지만 월 포함량(쓰기 5,000만 행·읽기 250억 행)을 넘으면 쓴 만큼 요금이 붙고, Wrangler·대시보드에서 친 쿼리도 센다. 무료였던 2026-11-22에는 복원 훈련의 원격 넣기 109,682행으로 계정 하루 쓰기 10만 행을 넘겨 다음 09:00 KST까지 운영 D1 쓰기가 막혔다(읽기는 됨, `docs/work-tools/` 설계서 8.10절). 실거래가 받기는 하루 쓰기 30만 행·읽기 첫 상한 600만·끝 상한 1,000만 행까지만 쓴다(2026-11-25 0008, 5개 구 과거 채우기 약 4일 **추정**). 그래서 큰 백업 넣기 같은 대량 쓰기는 `--local` D1에서 하고, 원격 대량 쓰기는 먼저 `wrangler d1 info <이름>`의 `rows_written_24h`로 양을 보고 사용자에게 묻는다.
 - `.github/workflows/verify-production-deploy.yml`은 `master` push마다 `contents: read` 권한과 비밀값 없이 실행한다. 운영 `/deployment-marker.json`의 `source.commit`이 push 커밋과 같거나, push 커밋을 포함한 `master`의 후속 커밋이 될 때까지 10초 간격으로 최대 30분 확인하고, 시간이 지나면 실패로 끝나 GitHub 실패 알림을 남긴다. Cloudflare 알림(Platform Notifications)에는 Workers Builds 실패 항목이 없어 이 방식으로 빌드 실패·미실행을 감지한다. Workers Builds의 빌드 감시 경로는 포함 `*`, 제외 `node_modules/**`·`.git/`이고 프리뷰 브랜치 빌드는 꺼져 있다(2026-11-16 대시보드 확인). 따라서 `master`에 커밋되는 변경은 모두 Production 빌드를 시작해야 하며, 감시 경로를 바꾸면 이 워크플로가 거짓 실패를 낼 수 있으므로 함께 검토한다. 배포·롤백·재실행은 하지 않는다. `GITHUB_TOKEN`으로 push하는 동기화 커밋에서는 GitHub 정책상 실행되지 않으며, 동기화 워크플로는 자체 scope marker를 확인한다. 후속 커밋 판정의 `git fetch`는 자격 증명 없이 하므로 저장소를 비공개로 바꾸면 이 워크플로를 다시 설계한다.
 - 기존 Cloudflare Pages 프로젝트 `real-estate-website`는 운영 도메인 연결 없이 롤백용으로 유지한다. Production 분기 `master`만 `https://real-estate-website-dnv.pages.dev`에 자동 배포하고, 2026-11-16부터 미리보기 브랜치 배포는 "없음"으로 꺼 두었다(이미 만들어진 미리보기 배포는 남아 있음). 이 사본을 운영 경로나 관리자 화면 접속에 쓰지 않는다. 2026-11-16부터 사본 주소 전체(`real-estate-website-dnv.pages.dev`와 미리보기 주소 `*.real-estate-website-dnv.pages.dev`)는 Cloudflare Access 앱 2개로 막아, 운영 관리자와 같은 재사용 정책(허용 이메일 2개, One-time PIN)으로 로그인해야만 열린다. 되돌리려면 두 앱을 지우고 Pages "프리뷰 제한"을 끈다.
@@ -283,7 +286,7 @@ npm run sync:external:dry-run
 - C/C++식 조건부 컴파일 매크로는 없다.
 - 공개 빌드 환경 분기는 `PUBLIC_SITE_URL`, `PUBLIC_ALLOW_INDEXING`을 사용한다.
 - 외부 콘텐츠 동기화는 공개 설정 `YOUTUBE_CHANNEL_ID`를 GitHub Actions Repository Variable로 사용한다. API Key나 Secret으로 취급하지 않는다.
-- 관리 API 환경은 `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `ADMIN_ALLOWED_EMAILS`, `ADMIN_WRITE_ENABLED`, `ADMIN_ALLOWED_ORIGINS`, `ADMIN_CSRF_SECRET`, `GITHUB_CONTENTS_TOKEN`, `GITHUB_REPOSITORY`, `GITHUB_BRANCH`를 사용한다. `ADMIN_ALLOWED_ORIGINS` 미설정 시 운영 원점 `https://leaderscityhappy.com`만 관리자 쓰기를 허용한다. 업무 도구는 여기에 `WORK_TOOLS_ENABLED`·`WORK_AI_ENABLED`·`WORK_REALPRICE_ENABLED`·`WORK_BLOG_ENABLED`·`WORK_FILES_ENABLED`·`WORK_NOTE_PHOTOS_ENABLED`(메모 사진, 2026-11-30 서버)·`MOLIT_RT_SERVICE_KEY`(Secret), 캘린더 구독 `WORK_FEED_TOKEN_PEPPER`(Secret)와 글 초안·계약서 AI 작업용 `OPENAI_API_KEY`(Secret)·`OPENAI_MODEL`·`OPENAI_MODEL_BLOG`·`OPENAI_REASONING_EFFORT`·`OPENAI_MAX_OUTPUT_TOKENS`·`OPENAI_PRICES_JSON`과 계약서 AI 작업용 `OPENAI_MODEL_CONTRACT_A`(`OPENAI_MODEL_CONTRACT_B`는 2026-11-24부터 읽지 않음)·`OPENAI_IMAGE_DETAIL`(`high`·`original`만, 기본값 없음)·글 초안 카드 배경 그림용 `OPENAI_MODEL_IMAGE`(선택, 없으면 코드 상수)을 더 쓴다(모두 Worker Secret으로 등록).
+- 관리 API 환경은 `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `ADMIN_ALLOWED_EMAILS`, `ADMIN_WRITE_ENABLED`, `ADMIN_ALLOWED_ORIGINS`, `ADMIN_CSRF_SECRET`, `GITHUB_CONTENTS_TOKEN`, `GITHUB_REPOSITORY`, `GITHUB_BRANCH`를 사용한다. `ADMIN_ALLOWED_ORIGINS` 미설정 시 운영 원점 `https://leaderscityhappy.com`만 관리자 쓰기를 허용한다. 업무 도구는 여기에 `WORK_TOOLS_ENABLED`·`WORK_AI_ENABLED`·`WORK_REALPRICE_ENABLED`·`WORK_BLOG_ENABLED`·`WORK_FILES_ENABLED`·`WORK_NOTE_PHOTOS_ENABLED`(메모 사진, 2026-11-30 서버)·`MOLIT_RT_SERVICE_KEY`(Secret), 캘린더 구독 `WORK_FEED_TOKEN_PEPPER`(Secret)와 글 초안·계약서 AI 작업용 `OPENAI_API_KEY`(Secret)·`OPENAI_MODEL`·`OPENAI_MODEL_BLOG`·`OPENAI_REASONING_EFFORT`·`OPENAI_MAX_OUTPUT_TOKENS`·`OPENAI_PRICES_JSON`과 계약서 AI 작업용 `OPENAI_MODEL_CONTRACT_A`(`OPENAI_MODEL_CONTRACT_B`는 2026-11-24부터 읽지 않음)·`OPENAI_IMAGE_DETAIL`(`high`·`original`만, 기본값 없음)·글 초안 카드 배경 그림용 `OPENAI_MODEL_IMAGE`(선택, 없으면 코드 상수)과 집 내놓기 접수용 `WORK_INTAKE_ENABLED`·`TURNSTILE_SECRET_KEY`를 더 쓴다(모두 Worker Secret으로 등록). 집 내놓기 접수는 `wrangler.jsonc` 바인딩 `INTAKE_RATE`(속도 제한)를 쓰고, 새 접수 알림 메일 바인딩 `INTAKE_MAIL`(`send_email`)은 Email Routing 외부 설정 뒤 켜는 PR 때 더한다.
 - GitHub 토큰은 Fine-grained token으로 저장소 한 개의 Contents Read/Write만 허용하고 Cloudflare Secret에만 둔다.
 - 소스와 콘텐츠는 UTF-8, LF, 2칸 들여쓰기를 따른다.
 - 공개 사진은 권한과 개인정보를 확인하고 EXIF·GPS를 제거한 WebP/AVIF 최적화본을 우선한다.

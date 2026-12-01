@@ -1,6 +1,7 @@
 // 관리자 대시보드(/admin/) 읽기 API: GET /work/dashboard (사용자 선택 2026-11-23 16:32:35 "읽기 전용 API 하나 새로", 16:55 A안).
 // - work-api.mjs의 handleWorkApi()가 단계 2·단계 P 켜기 값 확인 **전에** 이 파일로 넘긴다. 칸마다 켜기 값을 따로 본다:
-//   할 일·계약 일정·이번 달 돈 = WORK_TOOLS_ENABLED(단계 2), 실거래 = WORK_REALPRICE_ENABLED(단계 P).
+//   할 일·계약 일정·이번 달 돈 = WORK_TOOLS_ENABLED(단계 2), 실거래 = WORK_REALPRICE_ENABLED(단계 P),
+//   새 접수 = WORK_TOOLS_ENABLED와 WORK_INTAKE_ENABLED 둘 다(설계서 23.10절, 개인정보 없는 숫자만이라 감사 대상 아님).
 //   꺼진 칸은 { ok: false, code } 하나로 알리고, 둘 다 꺼져 있으면 D1을 읽지 않는다.
 // - 한 칸이 실패해도 나머지 칸은 그대로 돌려준다(응답 봉투는 늘 200 ok: true, 칸마다 ok).
 // - 감사: 단계 2 칸(손님 이름·할 일 제목이 들어 있음)을 읽었으면 dashboard.view 한 줄(reason result_count=n)을 남기고, 남기지 못하면
@@ -18,6 +19,7 @@ import { addReadUsage, listRealpriceTrades, REALPRICE_NEW_DAYS } from "./realpri
 import { kstMonth, monthKeyRange, rowsReadOf } from "./realprice-store.mjs";
 import { WorkApiError, getWorkConfigState } from "./work-security.mjs";
 import { WORK_SCHEMA_VERSION, readSchemaVersion, recordDenied, workError, workSuccess } from "./work-api.mjs";
+import { isIntakeEnabled, loadIntakeDashboard } from "./work-intake.mjs";
 
 export const DASHBOARD_ITEMS_MAX = 5; // 할 일·계약 일정 목록 줄 수
 export const DASHBOARD_EVENT_DAYS = 14; // 오늘부터 14일 뒤까지
@@ -164,7 +166,7 @@ async function loadRealprice(db, nowMs) {
   };
 }
 
-// GET /work/dashboard. 돌려주는 값: { today, tasks, events, money, realprice } (칸마다 { ok: true, … } 또는 { ok: false, code })
+// GET /work/dashboard. 돌려주는 값: { today, tasks, events, money, realprice, intake } (칸마다 { ok: true, … } 또는 { ok: false, code })
 export async function handleWorkDashboard(request, env, { db, actor, requestId, now, auditLog, method }) {
   if (method !== "GET") {
     return workError(requestId, new WorkApiError("METHOD_NOT_ALLOWED", "허용되지 않은 요청 방식입니다.", 405), { Allow: "GET" });
@@ -179,6 +181,7 @@ export async function handleWorkDashboard(request, env, { db, actor, requestId, 
   let tasks = workOff;
   let events = workOff;
   let money = workOff;
+  let intake = workOff ?? (isIntakeEnabled(env) ? null : { ok: false, code: "INTAKE_DISABLED" });
   if (!workOff || !realprice) {
     // 켜진 칸이 하나라도 있을 때만 D1 구조 번호를 한 번 읽는다(8.4절과 같은 규칙, 맞지 않으면 켜진 칸만 그 코드로).
     let schemaCode = null;
@@ -194,6 +197,7 @@ export async function handleWorkDashboard(request, env, { db, actor, requestId, 
       const failed = { ok: false, code: schemaCode };
       if (!workOff) tasks = events = money = failed;
       if (!realprice) realprice = failed;
+      if (!intake) intake = failed;
     } else {
       const guard = async (section, load) => {
         try {
@@ -223,7 +227,8 @@ export async function handleWorkDashboard(request, env, { db, actor, requestId, 
         }
       }
       if (!realprice) realprice = await guard("realprice", () => loadRealprice(db, now));
+      if (!intake) intake = await guard("intake", () => loadIntakeDashboard(db, now));
     }
   }
-  return workSuccess({ today, tasks, events, money, realprice }, requestId);
+  return workSuccess({ today, tasks, events, money, realprice, intake }, requestId);
 }

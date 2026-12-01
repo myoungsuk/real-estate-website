@@ -217,6 +217,16 @@ export async function loadDeal(db, id) {
   return (await db.prepare(SQL.dealById).bind(id).first()) ?? null;
 }
 
+// 다른 모듈의 batch 안에서 거래를 만들 때 쓰는 문장 둘(거래 넣기 + 참여자 넣기). 집 내놓기 접수 옮기기(work-intake.mjs, 설계서 23.8절)가 쓴다.
+// deal은 parseDealCreate()가 돌려준 값, parties는 [{ customerId, role }]. 참여자 손님이 있는지는 부르는 쪽이 같은 batch 안에서 보장한다.
+export function dealCreateStatements(db, { id, deal, parties, at, today }) {
+  const partiesJson = JSON.stringify(parties);
+  return [
+    db.prepare(SQL.dealInsert).bind(id, ...dealValues(deal, closedFields(deal.status, null, today)), at, at),
+    db.prepare(SQL.partiesInsert).bind(id, partiesJson),
+  ];
+}
+
 async function assertPartiesExist(db, parties) {
   if (parties.length === 0) return;
   const ids = [...new Set(parties.map((party) => party.customerId))];

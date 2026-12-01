@@ -71,8 +71,8 @@ const trashFileRows = (database, batchId) => rows(database, "SELECT row_id FROM 
 
 // ── 마이그레이션 ─────────────────────────────────────────────────────────
 
-test("0011: 옛 메모는 제목 ''·폴더 없음·즐겨찾기 아님·태그 []·블록 없음으로 그대로 읽히고, 적용 전에 지운 메모 묶음도 번호가 11로 옮겨져 되살아난다", async () => {
-  assert.equal(migrationFiles.at(-1), "0011_memo_blocks.sql");
+test("0011: 옛 메모는 제목 ''·폴더 없음·즐겨찾기 아님·태그 []·블록 없음으로 그대로 읽히고, 적용 전에 지운 메모 묶음도 번호가 지금 번호(0012 뒤 12)로 옮겨져 되살아난다", async () => {
+  assert.ok(migrationFiles.includes("0011_memo_blocks.sql"));
   const database = new DatabaseSync(":memory:");
   database.exec("PRAGMA foreign_keys = ON;");
   for (const sql of allMigrationSql.slice(0, 9)) database.exec(sql);
@@ -90,8 +90,8 @@ test("0011: 옛 메모는 제목 ''·폴더 없음·즐겨찾기 아님·태그 
   assert.equal(rows(database, "SELECT schema_version FROM trash_batches")[0].schema_version, 9);
 
   applyMigrationsAfter(database, "0009_appointments.sql");
-  assert.equal(rows(database, "SELECT value_json FROM settings WHERE key = 'schema_version'")[0].value_json, "11");
-  assert.equal(rows(database, "SELECT schema_version FROM trash_batches")[0].schema_version, 11);
+  assert.equal(rows(database, "SELECT value_json FROM settings WHERE key = 'schema_version'")[0].value_json, "12");
+  assert.equal(rows(database, "SELECT schema_version FROM trash_batches")[0].schema_version, 12);
   assert.deepEqual(rows(database, "SELECT title, blocks_json, folder_id, starred, tags FROM notes WHERE id = 'n-keep'")[0],
     { title: "", blocks_json: null, folder_id: null, starred: 0, tags: "[]" });
   const filled = JSON.parse(rows(database, "SELECT row_json FROM trash_rows WHERE row_id = 'n-old'")[0].row_json);

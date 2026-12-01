@@ -17,6 +17,8 @@ const OFF_ALL = {
   events: { ok: false, code: "WORK_DISABLED" },
   money: { ok: false, code: "WORK_DISABLED" },
   realprice: { ok: false, code: "REALPRICE_DISABLED" },
+  // 새 접수 칸(0012)은 단계 2가 꺼지면 단계 2와 같은 코드
+  intake: { ok: false, code: "WORK_DISABLED" },
 };
 const bothOn = (db, extra = {}) => workEnv(db, { WORK_REALPRICE_ENABLED: "true", MOLIT_RT_SERVICE_KEY: FAKE_SERVICE_KEY, ...extra });
 const realpriceOnly = (db, extra = {}) => bothOn(db, { WORK_TOOLS_ENABLED: undefined, ...extra });
@@ -159,7 +161,7 @@ test("대시보드: GET 말고는 405 METHOD_NOT_ALLOWED와 Allow: GET이고 아
 });
 
 test("대시보드: 구조 번호가 다르면 켜진 칸만 WORK_SCHEMA_OUTDATED·AHEAD이고 request.denied 한 줄, 꺼진 칸은 꺼짐 코드 그대로다", async () => {
-  for (const [version, code] of [[10, "WORK_SCHEMA_OUTDATED"], [12, "WORK_SCHEMA_AHEAD"]]) {
+  for (const [version, code] of [[11, "WORK_SCHEMA_OUTDATED"], [13, "WORK_SCHEMA_AHEAD"]]) {
     const { database, db } = freshDb();
     seedWork(database);
     setSchema(database, version);

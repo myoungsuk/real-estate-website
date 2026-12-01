@@ -158,12 +158,12 @@ test("T3-03 취소한 토큰·없는 토큰·형식이 틀린 토큰·업무 도
   const current = await createFeed(env);
   assert.equal((await fetchFeed(env, feedPath(current.token))).status, 200);
   const usedAt = rows(database, "SELECT last_used_at FROM calendar_feeds WHERE id = ?", current.feed.id)[0].last_used_at;
-  for (const version of ["10", "12"]) {
+  for (const version of ["11", "13"]) {
     database.prepare("UPDATE settings SET value_json = ? WHERE key = 'schema_version'").run(version);
     const result = await fetchFeed(env, feedPath(current.token), { now: NOW + 2 * DAY });
     assert.deepEqual({ status: result.status, headers: result.headers, text: result.text }, { status: 404, ...seen[0] }, `구조 번호 ${version}`);
   }
-  database.prepare("UPDATE settings SET value_json = '11' WHERE key = 'schema_version'").run();
+  database.prepare("UPDATE settings SET value_json = '12' WHERE key = 'schema_version'").run();
   assert.equal(rows(database, "SELECT last_used_at FROM calendar_feeds WHERE id = ?", current.feed.id)[0].last_used_at, usedAt, "404 때는 받은 날짜를 쓰지 않음");
   assert.equal(writes.length, 1, "D1 쓰기는 200 한 번뿐");
 });
@@ -378,10 +378,10 @@ test("구독을 읽다 D1이 실패하면 503(Retry-After, 같은 보안 헤더)
   assert.deepEqual(result.logs, [{ event: "calendar_feed", outcome: "unavailable", errorName: "TypeError" }]);
 });
 
-test("T3-09 run_worker_first는 /api/admin·/api/admin/*·/api/calendar/* 세 개뿐이고, Worker는 /api/calendar/ 아래만 구독 처리로 보내며 나머지 공개 경로는 ASSETS가 준다", async () => {
+test("T3-09 run_worker_first는 /api/admin·/api/admin/*·/api/calendar/*·/api/intake/*(0012 집 내놓기) 네 개뿐이고, Worker는 /api/calendar/ 아래만 구독 처리로 보내며 나머지 공개 경로는 ASSETS가 준다", async () => {
   const raw = await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   const config = JSON.parse(raw.replace(/^\s*\/\/.*$/gmu, ""));
-  assert.deepEqual(config.assets.run_worker_first, ["/api/admin", "/api/admin/*", "/api/calendar/*"]);
+  assert.deepEqual(config.assets.run_worker_first, ["/api/admin", "/api/admin/*", "/api/calendar/*", "/api/intake/*"]);
   assert.equal(config.assets.not_found_handling, "404-page", "다른 경로는 정적 404가 주고 Worker로 오지 않음");
 
   const { env } = setup();

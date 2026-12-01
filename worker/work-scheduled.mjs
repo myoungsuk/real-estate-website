@@ -4,7 +4,7 @@
 // 같은 Cron의 한국 시각 03:00 차례에는 실거래가 켜기 값을 보기 **전에** 글 초안 보관 정리(P3, DEC-WT-24)를 먼저 한다(지시서 D-5).
 // 조건은 D1이 있고 구조 번호가 4 이상인 것뿐이다(글 초안·실거래가 켜기 값과 상관없이, 꺼 둔 뒤에도 오래된 초안이 지워지게).
 // 같은 차례에 휴지통 7일 영구 삭제(runTrashExpire)와 감사 로그 3년 삭제(runAuditExpire), AI 작업 기록 30일 삭제(runAiJobExpire),
-// 거래 없는 일정 1년 삭제(runAppointmentExpire, 0009)도 켜기 값과 상관없이 한다.
+// 거래 없는 일정 1년 삭제(runAppointmentExpire, 0009), 집 내놓기 접수 90일 정리(runIntakeExpire, 0012)도 켜기 값과 상관없이 한다.
 // 시각은 Cron이 정한 시각(controller.scheduledTime)을 쓴다. 실행이 몇 초 늦게 시작해도 03:00 차례를 그 시각으로 판정한다.
 // - 맨 바깥에서 모든 예외를 잡아 실행 번호와 고정 코드 RT_INTERNAL만 남긴다. 잡지 못한 예외는 플랫폼이 메시지·스택을
 //   기록해 그 안에 요청 주소(인증키 포함)가 섞일 수 있어서다.
@@ -52,6 +52,7 @@ import { cleanupBlogDrafts } from "./work-blog.mjs";
 import { expireTrash } from "./work-trash.mjs";
 import { expireAiJobs } from "./work-ai-expire.mjs";
 import { expireAppointments } from "./work-appointments.mjs";
+import { expireIntakes } from "./work-intake.mjs";
 import { hasD1 } from "./work-security.mjs";
 import { AI_POLL_CRON, runAiPollCron } from "./work-ai-cron.mjs";
 import { runBlogPollCron } from "./work-blog-cron.mjs";
@@ -143,12 +144,13 @@ async function runInner(env, options, state) {
   const fetcher = options.fetcher ?? fetch;
   const randomUUID = options.randomUUID ?? (() => crypto.randomUUID());
 
-  // ⓪ 03:00 차례면 글 초안 보관 정리, 휴지통 7일 영구 삭제, 감사 로그 3년 삭제, AI 작업 기록 30일 삭제, 일정 1년 삭제부터(켜기 값과 상관없이, D-5·T-9·8.7절). 실패해도 아래로 이어 간다.
+  // ⓪ 03:00 차례면 글 초안 보관 정리, 휴지통 7일 영구 삭제, 감사 로그 3년 삭제, AI 작업 기록 30일 삭제, 일정 1년 삭제, 접수 90일 정리부터(켜기 값과 상관없이, D-5·T-9·8.7절). 실패해도 아래로 이어 간다.
   await runBlogCleanup(db, nowMs, log);
   await runTrashExpire(db, nowMs, log, randomUUID, options.files ?? env?.WORK_FILES);
   await runAuditExpire(db, nowMs, log);
   await runAiJobExpire(db, nowMs, log, randomUUID);
   await runAppointmentExpire(db, nowMs, log);
+  await runIntakeExpire(db, nowMs, log, randomUUID);
 
   // ① 켜기 값·설정. 꺼져 있으면 D1·외부 요청 없이 끝(로그도 남기지 않음, 10분마다 쌓이지 않게).
   const config = getRealpriceConfigState(env, db);
@@ -441,6 +443,24 @@ export async function runAppointmentExpire(db, nowMs, log = defaultLog) {
     return { outcome: "ok", ...result };
   } catch {
     log({ event: "appointment_expire", level: "warn", code: "APPOINTMENT_EXPIRE_FAILED" });
+    return { outcome: "failed" };
+  }
+}
+
+// 집 내놓기 접수 90일 정리(설계서 23.9절, 0012). 켜기 값(WORK_INTAKE_ENABLED)과 상관없이 03:00 차례에 한다(처리방침의 90일 약속).
+// 로그에는 건수만 남긴다(이름·전화·소재지 없음).
+export async function runIntakeExpire(db, nowMs, log = defaultLog, randomUUID = () => crypto.randomUUID()) {
+  if (!isDailyCheckWindow(nowMs) || !hasD1(db)) return { outcome: "skipped" };
+  try {
+    const schemaVersion = await readSchemaVersion(db);
+    if (schemaVersion === null || schemaVersion < 12) return { outcome: "skipped" };
+    const result = await expireIntakes(db, nowMs, randomUUID);
+    const counts = { expired: result.expired, movedDeleted: result.movedDeleted, purged: result.purged };
+    if (result.backlog) log({ event: "intake_expire", level: "warn", code: "INTAKE_EXPIRE_BACKLOG", ...counts, left: true });
+    else if (result.expired + result.movedDeleted + result.purged > 0) log({ event: "intake_expire", ...counts, left: false });
+    return { outcome: "ok", ...result };
+  } catch {
+    log({ event: "intake_expire", level: "warn", code: "INTAKE_EXPIRE_FAILED" });
     return { outcome: "failed" };
   }
 }

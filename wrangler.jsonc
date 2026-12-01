@@ -33,10 +33,20 @@
     "run_worker_first": [
       "/api/admin",
       "/api/admin/*",
-      "/api/calendar/*"
+      "/api/calendar/*",
+      "/api/intake/*"
     ],
     "not_found_handling": "404-page"
   },
+  // 집 내놓기 공개 접수 API(/api/intake/*, 설계서 23.6절)의 IP별 속도 제한: 같은 IP 60초에 3번. 코드가 key "intake:<IP>"로 부른다.
+  // namespace_id는 계정 안에서 겹치지 않는 정수 글자다(비밀값 아님). 지역(Cloudflare 위치)마다 따로 세므로 정확한 상한이 아니다.
+  "ratelimits": [
+    {
+      "name": "INTAKE_RATE",
+      "namespace_id": "1012",
+      "simple": { "limit": 3, "period": 60 }
+    }
+  ],
   // 단계 P 실거래가 받기(10분마다 1개월 1종류). 켜기 값 Secret WORK_REALPRICE_ENABLED가 없으면 D1·외부 요청 없이 끝난다.
   // 단계 4 AI 작업 보조 조회(1분마다 열린 작업의 결과 받기). 켜기 값 Secret WORK_AI_ENABLED가 없으면 D1·외부 요청 없이 끝난다.
   "triggers": {
