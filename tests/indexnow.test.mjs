@@ -63,6 +63,8 @@ test("관리자 전용 코드·자료·스타일만 바뀐 병합은 공개 URL 
   assert.deepEqual(planIndexNowUrls([...adminOnly, "src/data/faq.json"], sitemapUrls), ["https://leaderscityhappy.com/faq/"], "공개 자료가 함께 바뀌면 그 URL만");
   assert.equal(isAdminOnlyPath("src/lib/site.ts"), false);
   assert.equal(isAdminOnlyPath("src/styles/global.css"), false);
+  assert.deepEqual(planIndexNowUrls(["src/lib/work/intake-form.mjs", "src/lib/work/work-format.mjs"], sitemapUrls), ["https://leaderscityhappy.com/sell/"], "공개 접수 화면이 같이 쓰는 파일은 /sell/만");
+  assert.equal(isAdminOnlyPath("src/lib/work/ad-disclosure.mjs"), true);
 });
 
 test("공개 화면 코드는 관리자 전용 경로를 가져다 쓰지 않는다(쓰면 위 제외가 공개 변경을 놓침)", async () => {

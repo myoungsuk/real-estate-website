@@ -14,6 +14,9 @@ const exactDataRoutes = new Map([
   ["src/data/reviews.json", ["/reviews/"]],
   ["src/data/complexes-overview.json", ["/", "/complexes/"]],
   ["src/data/deal-news.json", ["/"]],
+  // 관리자 폴더에 있지만 공개 접수 화면(/sell/)도 같이 쓰는 파일(설계서 23장). 아래 관리자 전용 판정에서 뺀다.
+  ["src/lib/work/intake-form.mjs", ["/sell/"]],
+  ["src/lib/work/work-format.mjs", ["/sell/"]],
 ]);
 
 function normalizeRepositoryPath(value) {
@@ -72,6 +75,7 @@ const ADMIN_ONLY_PREFIXES = Object.freeze([
 const ADMIN_ONLY_FILES = new Set(["src/layouts/AdminLayout.astro", "src/styles/admin.css"]);
 
 export function isAdminOnlyPath(path) {
+  if (exactDataRoutes.has(path)) return false;
   return ADMIN_ONLY_FILES.has(path) || ADMIN_ONLY_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
