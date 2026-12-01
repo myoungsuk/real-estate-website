@@ -41,7 +41,8 @@ const auditActions = (database) => rows(database, "SELECT action, target_type, r
 const auditRows = (database) => rows(database, "SELECT action, target_type, target_id, reason, actor_email FROM audit_events ORDER BY seq");
 const NOT_IN_AUDIT = [PHONE, "9876", "5432", "가상집주인", "가상동네", "1203", "가상 메모 글", "가상 유리문"];
 function assertAuditClean(database) {
-  const text = JSON.stringify(rows(database, "SELECT * FROM audit_events"));
+  // 무작위 UUID(포스터·접수 ID)의 16진수에 '1203' 같은 글이 우연히 들 수 있어 UUID는 빼고 본다(2026-12-01 CI에서 한 번 떨어짐).
+  const text = JSON.stringify(rows(database, "SELECT * FROM audit_events")).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu, "");
   for (const value of NOT_IN_AUDIT) assert.ok(!text.includes(value), `감사에 ${value} 없음`);
 }
 

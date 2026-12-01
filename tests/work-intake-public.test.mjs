@@ -359,7 +359,10 @@ test("T2-264 알림 메일: 첫 접수 1통, 10분 안 안 보냄, 동시 둘 1�
   assert.ok(raw.includes(`To: ${INTAKE_MAIL_TO}`));
   const decoded = Buffer.from(raw.split("\r\n\r\n")[1].replace(/\r\n/gu, ""), "base64").toString("utf8");
   assert.match(decoded, /새 접수가 1건/u);
-  for (const value of PERSONAL.concat("가상 유리문")) assert.ok(!raw.includes(value) && !decoded.includes(value), value);
+  // Message-ID는 무작위 UUID라 '1203' 같은 글이 우연히 들 수 있어 빼고 본다.
+  const rawWithoutId = raw.replace(/Message-ID: <[^>]*>/u, "");
+  assert.notEqual(rawWithoutId, raw, "Message-ID 줄이 있음");
+  for (const value of PERSONAL.concat("가상 유리문")) assert.ok(!rawWithoutId.includes(value) && !decoded.includes(value), value);
 
   await call(env, { now: NOW + 9 * 60 * 1000 });
   assert.equal(sent.length, 1, "10분 안");
