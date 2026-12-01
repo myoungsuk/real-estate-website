@@ -30,6 +30,7 @@ const migration0008Sql = await readFile(new URL("../migrations/work/0008_realpri
 const migration0009Sql = await readFile(new URL("../migrations/work/0009_appointments.sql", import.meta.url), "utf8");
 const migration0010Sql = await readFile(new URL("../migrations/work/0010_task_customer.sql", import.meta.url), "utf8");
 const migration0011Sql = await readFile(new URL("../migrations/work/0011_memo_blocks.sql", import.meta.url), "utf8");
+const migration0012Sql = await readFile(new URL("../migrations/work/0012_intake.sql", import.meta.url), "utf8");
 const ORIGIN = "https://leaderscityhappy.com";
 const TEAM = "https://leaderscityhappy.cloudflareaccess.com";
 const AUD = "test-audience";
@@ -64,7 +65,7 @@ function createD1(database) {
   };
 }
 
-// 업무 시험 DB: 지금 코드의 구조 번호(0011까지)와 맞게 마이그레이션을 차례로 적용한다. F 시험은 0001만 따로 본다.
+// 업무 시험 DB: 지금 코드의 구조 번호(0012까지)와 맞게 마이그레이션을 차례로 적용한다. F 시험은 0001만 따로 본다.
 function freshDb({ only0001 = false } = {}) {
   const database = new DatabaseSync(":memory:");
   database.exec("PRAGMA foreign_keys = ON;");
@@ -80,6 +81,7 @@ function freshDb({ only0001 = false } = {}) {
     database.exec(migration0009Sql);
     database.exec(migration0010Sql);
     database.exec(migration0011Sql);
+    database.exec(migration0012Sql);
   }
   return { database, db: createD1(database) };
 }
@@ -186,7 +188,7 @@ test("B. 업무 도구는 정확히 \"true\"일 때만 켜지고, 꺼져 있으�
     const session = await call(workRequest("/session", { token }), env);
     assert.equal(session.response.status, 200);
     assert.deepEqual(session.json.data, {
-      enabled: false, filesEnabled: false, notePhotosEnabled: false, aiEnabled: false, administrator: maskEmail(OWNER), csrfToken: null, schemaVersion: null, aiWarnings: [],
+      enabled: false, filesEnabled: false, notePhotosEnabled: false, aiEnabled: false, intakeEnabled: false, administrator: maskEmail(OWNER), csrfToken: null, schemaVersion: null, aiWarnings: [],
     });
     const other = await call(workRequest("/customers", { token }), env);
     assert.equal(other.response.status, 503);
@@ -210,7 +212,7 @@ test("B. 켰는데 D1·CSRF Secret(32자)·허용 출처 중 하나라도 없으
   assert.equal(env.GITHUB_CONTENTS_TOKEN, undefined);
   const { response, json } = await call(workRequest("/session", { token }), env);
   assert.equal(response.status, 200);
-  assert.deepEqual(Object.keys(json.data).sort(), ["administrator", "aiEnabled", "aiWarnings", "csrfToken", "enabled", "filesEnabled", "notePhotosEnabled", "schemaVersion"]);
+  assert.deepEqual(Object.keys(json.data).sort(), ["administrator", "aiEnabled", "aiWarnings", "csrfToken", "enabled", "filesEnabled", "intakeEnabled", "notePhotosEnabled", "schemaVersion"]);
   assert.equal(json.data.schemaVersion, WORK_SCHEMA_VERSION);
   assert.equal(json.data.filesEnabled, false);
   assert.equal(json.data.notePhotosEnabled, false);
@@ -245,7 +247,8 @@ test("C. 스키마 번호가 낮거나 없으면 503 WORK_SCHEMA_OUTDATED, 높�
     ["8(0009 적용 전)", (database) => database.exec("UPDATE settings SET value_json = '8' WHERE key = 'schema_version'"), "WORK_SCHEMA_OUTDATED"],
     ["9(0010 적용 전)", (database) => database.exec("UPDATE settings SET value_json = '9' WHERE key = 'schema_version'"), "WORK_SCHEMA_OUTDATED"],
     ["10(0011 적용 전)", (database) => database.exec("UPDATE settings SET value_json = '10' WHERE key = 'schema_version'"), "WORK_SCHEMA_OUTDATED"],
-    ["12", (database) => database.exec("UPDATE settings SET value_json = '12' WHERE key = 'schema_version'"), "WORK_SCHEMA_AHEAD"],
+    ["11(0012 적용 전)", (database) => database.exec("UPDATE settings SET value_json = '11' WHERE key = 'schema_version'"), "WORK_SCHEMA_OUTDATED"],
+    ["13", (database) => database.exec("UPDATE settings SET value_json = '13' WHERE key = 'schema_version'"), "WORK_SCHEMA_AHEAD"],
   ]) {
     const { database, db } = freshDb();
     setup(database);

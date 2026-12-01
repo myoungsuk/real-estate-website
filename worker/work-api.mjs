@@ -20,12 +20,13 @@ import { getWorkAiState } from "./work-ai-config.mjs";
 import { isWorkAiRoute, readAiWarnings, routeWorkAi } from "./work-ai-jobs.mjs";
 import { handlePublicToolsApi, isPublicToolsRoute } from "./work-public-tools.mjs";
 import { handleWorkDashboard } from "./work-dashboard.mjs";
+import { isIntakeEnabled, isIntakeRoute, routeWorkIntake } from "./work-intake.mjs";
 
 // 기존 시험·다른 모듈이 쓰던 이름을 그대로 내보낸다(감사 도우미는 work-audit.mjs로 옮김).
 export { withViewAudit, writeBatchWithAudit };
 
 export const WORK_API_ROOT = "/api/admin/v1/work";
-export const WORK_SCHEMA_VERSION = 11; // migrations/work 0011(메모 블록·폴더·메모 사진)까지(0010은 할 일 손님 칸). 단계 2와 단계 P가 같은 번호를 쓴다
+export const WORK_SCHEMA_VERSION = 12; // migrations/work 0012(집 내놓기 접수함)까지(0011은 메모 블록·폴더·메모 사진, 0010은 할 일 손님 칸). 단계 2와 단계 P가 같은 번호를 쓴다
 export const MAX_WORK_JSON_BYTES = 256 * 1024;
 const WRITE_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 const RAY_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/u;
@@ -191,6 +192,7 @@ export async function handleWorkApi(request, env, options = {}) {
         filesEnabled: false,
         notePhotosEnabled: false,
         aiEnabled: false,
+        intakeEnabled: false,
         administrator: maskEmail(actor.email),
         csrfToken: null,
         schemaVersion: null,
@@ -200,6 +202,13 @@ export async function handleWorkApi(request, env, options = {}) {
     // 꺼진 기능은 손님 자료 DB에 쓰지 않는다. 거부는 HMAC 작업자 ID만 Worker 로그에 남긴다.
     await recordDenied(db, actor, env, request, requestId, now, "WORK_DISABLED", auditLog, { storeInD1: false });
     return workError(requestId, new WorkApiError("WORK_DISABLED", "업무 도구가 아직 켜지지 않았습니다.", 503));
+  }
+
+  // 집 내놓기 접수함(설계서 23.7절): WORK_INTAKE_ENABLED가 없으면 구조 번호도 읽지 않고 503 INTAKE_DISABLED(D1을 부르지 않음, T2-259).
+  const intakeEnabled = isIntakeEnabled(env);
+  if (isIntakeRoute(route) && !intakeEnabled) {
+    await recordDenied(db, actor, env, request, requestId, now, "INTAKE_DISABLED", auditLog, { storeInD1: false });
+    return workError(requestId, new WorkApiError("INTAKE_DISABLED", "집 내놓기 접수함이 아직 켜지지 않았습니다.", 503));
   }
 
   let schemaVersion;
@@ -284,6 +293,7 @@ export async function handleWorkApi(request, env, options = {}) {
       filesEnabled,
       notePhotosEnabled,
       aiEnabled: aiState === "enabled",
+      intakeEnabled,
       administrator: maskEmail(actor.email),
       csrfToken: await createWorkCsrfToken(actor.email, env.ADMIN_CSRF_SECRET, now),
       schemaVersion,
@@ -306,7 +316,7 @@ export async function handleWorkApi(request, env, options = {}) {
     const handled = (await routeWorkData(dataContext)) ?? (await routeWorkDeals(dataContext)) ?? (await routeWorkEvents(dataContext))
       ?? (await routeWorkLedger(dataContext)) ?? (await routeWorkTasks(dataContext)) ?? (await routeWorkTrash(dataContext)) ?? (await routeWorkFiles(dataContext))
       ?? (await routeWorkCalendarFeeds(dataContext)) ?? (await routeWorkAi(dataContext)) ?? (await routeWorkAppointments(dataContext))
-      ?? (await routeWorkSearch(dataContext)) ?? (await routeWorkSnippets(dataContext));
+      ?? (await routeWorkSearch(dataContext)) ?? (await routeWorkSnippets(dataContext)) ?? (await routeWorkIntake(dataContext));
     if (handled?.response) return handled.response;
     if (handled?.raw) return workFileResponse(handled.raw, requestId);
     if (handled) return jsonResponse({ ok: true, data: handled.data, requestId }, { status: handled.status ?? 200, headers: { "X-Request-Id": requestId } });
