@@ -58,6 +58,12 @@ const wooriSeenOn = wooriLastSeenOn(reviewState);
     <!-- 숫자 4칸(980px 이상만 보임). 칸을 누르면 그 화면으로 간다. -->
     <nav class="dsh-strip" aria-label="오늘 숫자" data-dsh-strip hidden></nav>
 
+    <!-- 집 내놓기 접수 알림(접수가 켜져 있고 새 접수나 상한 닿음이 있을 때만). 새 접수 글은 숫자 띠가 없는 979px 이하에서만 보인다. -->
+    <a class="dsh-intake" href="/admin/work/intake/" data-dsh-intake hidden>
+      <span class="dsh-intake__new" data-dsh-intake-new></span>
+      <span class="dsh-intake__limit" data-dsh-intake-limit></span>
+    </a>
+
     <div class="dsh-grid">
       <section class="dsh-panel" aria-labelledby="dsh-tasks-title" data-dsh-section="tasks">
         <header class="dsh-panel__head">
@@ -122,6 +128,7 @@ const wooriSeenOn = wooriLastSeenOn(reviewState);
       eventPartyText,
       eventWhen,
       highListTitle,
+      intakeNotice,
       kpiItems,
       loadFailedState,
       moneyFigures,
@@ -177,7 +184,23 @@ const wooriSeenOn = wooriLastSeenOn(reviewState);
         cell.append(el("span", "dsh-kpi__label", item.label), value, el("span", item.warn ? "dsh-kpi__sub is-warn" : "dsh-kpi__sub", item.sub));
         return cell;
       }));
+      strip!.dataset.count = String(strip!.children.length);
       strip!.hidden = false;
+    }
+
+    // 접수 알림 줄: 숫자만 싣는다(이름·전화 없음). 알릴 것이 없으면 숨긴다.
+    const intakeLine = root?.querySelector<HTMLElement>("[data-dsh-intake]");
+    function renderIntake(data: Dashboard | null) {
+      if (!intakeLine) return;
+      const notice = data ? intakeNotice(data.intake) : null;
+      const newPart = intakeLine.querySelector<HTMLElement>("[data-dsh-intake-new]")!;
+      const limitPart = intakeLine.querySelector<HTMLElement>("[data-dsh-intake-limit]")!;
+      newPart.textContent = notice?.newText ?? "";
+      newPart.hidden = !notice?.newText;
+      limitPart.textContent = notice?.limitText ?? "";
+      limitPart.hidden = !notice?.limitText;
+      intakeLine.dataset.hasLimit = String(Boolean(notice?.limitText));
+      intakeLine.hidden = !notice;
     }
 
     function renderTasks(section: DashboardTasks, today: string) {
@@ -283,6 +306,7 @@ const wooriSeenOn = wooriLastSeenOn(reviewState);
         dateLine!.textContent = dateTitle(data.today);
         boot!.hidden = true;
         renderStrip(data);
+        renderIntake(data);
         KEYS.forEach((key) => renderSection(key, data, null));
       } catch (error) {
         if (mine !== token) return;
@@ -290,6 +314,7 @@ const wooriSeenOn = wooriLastSeenOn(reviewState);
         const code = error instanceof WorkApiError ? error.code : null;
         boot!.hidden = true;
         strip!.hidden = true;
+        renderIntake(null);
         KEYS.forEach((key) => renderSection(key, null, code));
       }
     }

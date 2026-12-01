@@ -3,6 +3,7 @@ import AdminIcon from "../../../components/admin/AdminIcon.astro";
 import AdminPageHelp from "../../../components/admin/AdminPageHelp.astro";
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import { TRASH_BACKUP_NOTICE, TRASH_KINDS, TRASH_KIND_LABELS, TRASH_PURGE_WORD } from "../../../lib/work/trash-view.mjs";
+import { INTAKE_TRASH_FILTER, INTAKE_TRASH_TAG } from "../../../lib/work/intake-view.mjs";
 
 // 휴지통(단계 2, WT-2-13): 지운 손님·거래·메모·일정·장부 줄·할 일·사진·계약서 사본 묶음을 7일 동안 두었다가 되살리거나 영구 삭제한다.
 // 사용자 선택 2026-11-22 14:31:26 "손님 화면 고리 + 처음 화면 바로가기"라 메뉴에는 넣지 않는다(메모 창고와 같음). 시안 2026-11-22 14:42:41 "이 시안대로".
@@ -10,6 +11,8 @@ import { TRASH_BACKUP_NOTICE, TRASH_KINDS, TRASH_KIND_LABELS, TRASH_PURGE_WORD }
 // - 서버를 부르므로 탭 미리 그리기 prerender 목록에 넣지 않는다.
 // - 종류 거르기는 서버에 없다. 받은 목록에서 거르고, 0건이어도 더 받을 것이 있으면 '더 보기'를 보인다(2026-11-22 대장 판단).
 // - 묶음 이름(label)에는 손님 이름·메모 첫머리가 들어 있으므로 글자(textContent)로만 그리고 주소·브라우저 저장소에 넣지 않는다.
+// - '지운 접수' 칸(설계서 23.8절 안 B): 업무 세션 intakeEnabled일 때만 그린다. 목록 API(GET /intake/trash)·커서가 따로이고,
+//   실패해도 그 칸 아래 한 줄로만 알려 기존 묶음 목록에 번지지 않는다. 거르기 '접수'는 이 칸만, 다른 종류는 묶음만 보인다.
 const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
 ---
 
@@ -49,7 +52,9 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
         {TRASH_KINDS.map((kind) => (
           <button class="rt-chip" type="button" aria-pressed="false" data-tr-filter={kind}>{kindLabels[kind]}</button>
         ))}
+        <button class="rt-chip" type="button" aria-pressed="false" data-tr-filter={INTAKE_TRASH_FILTER} data-tr-intake-chip hidden>{INTAKE_TRASH_TAG}</button>
       </div>
+      <div class="tr-batches" data-tr-batches>
       <div class="rt-strip cu-strip">
         <div class="rt-strip__text"><h2 id="tr-count" data-tr-count>지운 묶음</h2></div>
         <button class="rt-strip__clear" type="button" data-tr-clear hidden>거르기 풀기</button>
@@ -69,6 +74,20 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
         <button class="work-secondary-button cu-more" type="button" data-tr-more hidden>50개 더 보기</button>
         <p class="admin-form-status" role="status" aria-live="polite" data-tr-list-status></p>
       </div>
+      </div>
+
+      <!-- 지운 접수(집 내놓기 접수). intakeEnabled일 때만 보인다. -->
+      <section class="tr-intake" aria-labelledby="tr-intake-count" data-tr-intake hidden>
+        <div class="rt-strip cu-strip">
+          <div class="rt-strip__text"><h2 id="tr-intake-count" data-tr-intake-count>지운 접수</h2></div>
+        </div>
+        <ol class="tr-rows" data-tr-intake-list></ol>
+        <p class="tr-intake__empty" data-tr-intake-empty hidden></p>
+        <div class="cu-more-line">
+          <button class="work-secondary-button cu-more" type="button" data-tr-intake-more hidden>20개 더 보기</button>
+          <p class="admin-form-status" role="status" aria-live="polite" data-tr-intake-status></p>
+        </div>
+      </section>
     </section>
 
     <!-- 묶음 한 개 아래에 펼치는 '영구 삭제' 칸(복사해서 씀). 글자를 그대로 넣어야 단추가 켜진다(확인 창 없음). -->
@@ -94,6 +113,20 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
 
   <script>
     import { WorkApiError, getTrashSession, listTrash, purgeTrash, restoreTrash, type TrashItem } from "../../../lib/work-trash-client";
+    import { listIntakeTrash, purgeIntake, restoreIntake, type IntakeTrashItem } from "../../../lib/work-intake-client";
+    import {
+      INTAKE_PURGE_WHAT_TEXT,
+      INTAKE_TRASH_EMPTY_TEXT,
+      INTAKE_TRASH_FILTER,
+      INTAKE_TRASH_TAG,
+      intakePurgeAskTitle,
+      intakePurgeResultText,
+      intakeRestoreText,
+      intakeTrashErrorText,
+      intakeTrashQuery,
+      intakeTrashReasonText,
+      intakeTrashStripText,
+    } from "../../../lib/work/intake-view.mjs";
     import { element, setStatus } from "../../../lib/work-customers-dom";
     import { customerErrorText, isRetryable } from "../../../lib/work/customers-view.mjs";
     import {
@@ -117,6 +150,7 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
       trashListQuery,
       trashStateText,
       trashStripText,
+      TRASH_BACKUP_NOTICE,
     } from "../../../lib/work/trash-view.mjs";
 
     const root = document.querySelector<HTMLElement>("[data-tr-page]");
@@ -139,6 +173,14 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
         const listStatus = pick("[data-tr-list-status]");
         const purgeTemplate = pick<HTMLTemplateElement>("[data-tr-purge-template]");
         const filters = [...root.querySelectorAll<HTMLButtonElement>("[data-tr-filter]")];
+        const batches = pick("[data-tr-batches]");
+        const intakeBox = pick("[data-tr-intake]");
+        const intakeList = pick<HTMLOListElement>("[data-tr-intake-list]");
+        const intakeCount = pick("[data-tr-intake-count]");
+        const intakeEmpty = pick("[data-tr-intake-empty]");
+        const intakeMore = pick<HTMLButtonElement>("[data-tr-intake-more]");
+        const intakeStatus = pick("[data-tr-intake-status]");
+        const intakeChip = pick<HTMLButtonElement>("[data-tr-intake-chip]");
 
         let items: TrashItem[] = [];
         let cursor: string | null = null;
@@ -148,6 +190,12 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
         let panelSeq = 0;
         // 되살리기를 했는데 남은 묶음 id(되살리기 응답 remaining > 0). 화면 메모리에만 두고, 다시 열면 비운다.
         const partial = new Set<string>();
+        // 지운 접수 칸(intakeEnabled일 때만). 묶음 목록과 커서·불러오기 차례를 따로 둔다.
+        let intakeOn = false;
+        let intakeItems: IntakeTrashItem[] = [];
+        let intakeCursor: string | null = null;
+        let intakeLoaded = false;
+        let intakeToken = 0;
         const errorCode = (error: unknown) => (error instanceof WorkApiError ? error.code : null);
 
         function showState(title: string, body: string, { symbol = "!", retry = false, home = false } = {}) {
@@ -201,8 +249,8 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
         };
 
         function closePanels() {
-          for (const open of list!.querySelectorAll<HTMLElement>("[data-tr-panel]")) open.remove();
-          for (const button of list!.querySelectorAll<HTMLButtonElement>("[data-tr-purge-open]")) button.setAttribute("aria-expanded", "false");
+          for (const open of root!.querySelectorAll<HTMLElement>("[data-tr-panel]")) open.remove();
+          for (const button of root!.querySelectorAll<HTMLButtonElement>("[data-tr-purge-open]")) button.setAttribute("aria-expanded", "false");
         }
 
         // ── 묶음 한 줄: 종류 | 이름·지운 때·함께 든 것 | 남은 날 | '되살리기'·'영구 삭제' ──
@@ -280,7 +328,26 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
           }
         }
 
+        // '영구 삭제' 칸: 글자를 그대로 넣어야 단추가 켜진다. 묶음과 지운 접수가 같이 쓴다(run·문장만 다름).
+        type PurgeSpec = { title: string; what: string; run: (word: string) => Promise<void>; errorText: (code: string | null) => string; onStale: () => Promise<void> };
         function openPurge(item: TrashItem, row: HTMLElement, opener: HTMLButtonElement) {
+          openPurgePanel({
+            title: purgeAskTitle(item.label),
+            what: purgeAskText(item),
+            run: async (word) => {
+              await purgeTrash(item.batchId, word);
+              partial.delete(item.batchId);
+              showNotice(purgeResultText(item.label));
+              await loadList();
+            },
+            errorText: (code) => trashErrorText(code, customerErrorText(code), "purge"),
+            onStale: async () => {
+              partial.delete(item.batchId);
+              await loadList();
+            },
+          }, row, opener);
+        }
+        function openPurgePanel(spec: PurgeSpec, row: HTMLElement, opener: HTMLButtonElement) {
           if (busy) return;
           const already = row.nextElementSibling?.hasAttribute("data-tr-panel");
           closePanels();
@@ -299,8 +366,8 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
           const status = pick("[data-tr-purge-status]", panel);
           title.id = `tr-purge-title-${seq}`;
           section.setAttribute("aria-labelledby", title.id);
-          title.textContent = purgeAskTitle(item.label);
-          pick("[data-tr-purge-what]", panel).textContent = purgeAskText(item);
+          title.textContent = spec.title;
+          pick("[data-tr-purge-what]", panel).textContent = spec.what;
           input.id = `tr-purge-${seq}`;
           label.htmlFor = input.id;
           row.after(panel);
@@ -320,19 +387,15 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
             go.disabled = true;
             setStatus(status, "영구 삭제하고 있습니다…", "saving");
             try {
-              await purgeTrash(item.batchId, input.value.trim());
-              partial.delete(item.batchId);
-              showNotice(purgeResultText(item.label));
-              await loadList();
+              await spec.run(input.value.trim());
             } catch (error) {
               const code = errorCode(error);
               if (isTrashStale(code)) {
-                showNotice(trashErrorText(code, customerErrorText(code), "purge"), { state: "error" });
-                partial.delete(item.batchId);
-                await loadList();
+                showNotice(spec.errorText(code), { state: "error" });
+                await spec.onStale();
                 return;
               }
-              setStatus(status, trashErrorText(code, customerErrorText(code), "purge"), "error");
+              setStatus(status, spec.errorText(code), "error");
               go.disabled = !isPurgeWord(input.value);
             } finally {
               busy = false;
@@ -349,7 +412,105 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
           input.focus();
         }
 
+        // ── 지운 접수 한 줄: '접수' | 이름·지운 때·까닭 | 남은 날 | '되살리기'·'영구 삭제' ──
+        function intakeRow(item: IntakeTrashItem) {
+          const left = trashLeftText(item);
+          const row = element("li", `tr-row${left.late ? " tr-row--late" : ""}`);
+          row.dataset.trIntakeRow = item.id;
+          const body = element("div", "tr-row__body");
+          body.append(element("p", "tr-row__title", item.label));
+          const meta = element("p", "tr-row__meta");
+          meta.append(element("span", "", `지운 때 ${trashDeletedText(item.deletedAt)}`), element("span", "", `까닭: ${intakeTrashReasonText(item.reason)}`));
+          body.append(meta);
+          const leftLine = element("p", `tr-left${left.late ? " tr-left--late" : ""}`);
+          leftLine.append(element("strong", "", left.big), element("small", "", left.small));
+          const actions = element("div", "tr-actions");
+          const restoreButton = element("button", "work-secondary-button tr-restore", "되살리기");
+          restoreButton.type = "button";
+          restoreButton.setAttribute("aria-label", `되살리기: ${item.label}`);
+          restoreButton.addEventListener("click", () => void restoreIntakeRow(item, row, restoreButton));
+          const purgeButton = element("button", "admin-text-link cu-linkbtn cu-danger", "영구 삭제");
+          purgeButton.type = "button";
+          purgeButton.dataset.trPurgeOpen = "";
+          purgeButton.setAttribute("aria-expanded", "false");
+          purgeButton.setAttribute("aria-label", `영구 삭제: ${item.label}`);
+          purgeButton.addEventListener("click", () => openPurgePanel({
+            title: intakePurgeAskTitle(item.label),
+            what: INTAKE_PURGE_WHAT_TEXT,
+            run: async (word) => {
+              await purgeIntake(item.id, word);
+              showNotice(intakePurgeResultText(item.label, TRASH_BACKUP_NOTICE));
+              await loadIntake();
+            },
+            errorText: (code) => intakeTrashErrorText(code, customerErrorText(code), "purge"),
+            onStale: () => loadIntake(),
+          }, row, purgeButton));
+          actions.append(restoreButton, purgeButton);
+          row.append(element("span", "tr-kind", INTAKE_TRASH_TAG), body, leftLine, actions);
+          return row;
+        }
+
+        async function restoreIntakeRow(item: IntakeTrashItem, row: HTMLElement, button: HTMLButtonElement) {
+          if (busy) return;
+          busy = true;
+          closePanels();
+          const buttons = [...row.querySelectorAll<HTMLButtonElement>("button")];
+          for (const each of buttons) each.disabled = true;
+          button.textContent = "되살리는 중…";
+          try {
+            await restoreIntake(item.id);
+            showNotice(intakeRestoreText(item.label, item.reason), { link: { text: "접수함 열기", href: "/admin/work/intake/" } });
+            await loadIntake();
+          } catch (error) {
+            const code = errorCode(error);
+            showNotice(intakeTrashErrorText(code, customerErrorText(code)), { state: "error" });
+            if (code === "NOT_FOUND") await loadIntake();
+            else {
+              for (const each of buttons) each.disabled = false;
+              button.textContent = "되살리기";
+            }
+          } finally {
+            busy = false;
+          }
+        }
+
+        function renderIntake() {
+          intakeChip.hidden = !intakeOn;
+          intakeBox.hidden = !intakeOn || (kind !== "" && kind !== INTAKE_TRASH_FILTER);
+          if (!intakeOn) return;
+          intakeList.replaceChildren(...intakeItems.map(intakeRow));
+          intakeCount.textContent = intakeTrashStripText(intakeItems.length, Boolean(intakeCursor));
+          intakeMore.hidden = !intakeCursor;
+          intakeEmpty.textContent = INTAKE_TRASH_EMPTY_TEXT;
+          intakeEmpty.hidden = !intakeLoaded || intakeItems.length > 0;
+        }
+
+        // 실패는 이 칸 아래 한 줄로만 알린다(묶음 목록은 그대로).
+        async function loadIntake({ append = false } = {}) {
+          if (!intakeOn) return;
+          const mine = ++intakeToken;
+          intakeMore.disabled = true;
+          setStatus(intakeStatus, append ? "더 불러오고 있습니다…" : "지운 접수를 불러오고 있습니다…", "saving");
+          try {
+            const page = await listIntakeTrash(intakeTrashQuery({ cursor: append ? intakeCursor : null }));
+            if (mine !== intakeToken) return;
+            intakeItems = append ? [...intakeItems, ...page.items] : page.items;
+            intakeCursor = page.nextCursor;
+            intakeLoaded = true;
+            setStatus(intakeStatus, "", "idle");
+            renderIntake();
+          } catch (error) {
+            if (mine !== intakeToken) return;
+            const code = errorCode(error);
+            setStatus(intakeStatus, `지운 접수를 불러오지 못했습니다. ${code === "INTAKE_DISABLED" ? "집 내놓기 접수가 꺼져 있습니다." : customerErrorText(code)}`, "error");
+          } finally {
+            if (mine === intakeToken) intakeMore.disabled = false;
+          }
+        }
+
         function renderList() {
+          batches.hidden = kind === INTAKE_TRASH_FILTER;
+          renderIntake();
           const shown = kind ? items.filter((item) => item.kind === kind) : items;
           list!.replaceChildren(...shown.map(trashRow));
           count.textContent = trashStripText(shown.length, { kind, more: Boolean(cursor) });
@@ -404,6 +565,9 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
         more.addEventListener("click", () => {
           if (cursor && !busy) void loadList({ append: true });
         });
+        intakeMore.addEventListener("click", () => {
+          if (intakeCursor && !busy) void loadIntake({ append: true });
+        });
 
         // ── 처음 불러오기: 업무 세션(켜짐) → 휴지통 ──
         async function start() {
@@ -416,12 +580,16 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
               showCode("WORK_DISABLED");
               return;
             }
+            intakeOn = session.intakeEnabled === true;
           } catch (error) {
             showCode(errorCode(error));
             return;
           }
           boot.hidden = true;
           main.hidden = false;
+          renderIntake();
+          // 지운 접수는 묶음 목록과 따로 부른다(기다리지 않음, 실패해도 묶음 목록에 번지지 않음).
+          void loadIntake();
           await loadList({ first: true });
         }
         pick("[data-tr-state-retry]").addEventListener("click", () => void start());
@@ -433,6 +601,14 @@ const kindLabels = TRASH_KIND_LABELS as Record<string, string>;
           kind = "";
           busy = false;
           partial.clear();
+          intakeOn = false;
+          intakeItems = [];
+          intakeCursor = null;
+          intakeLoaded = false;
+          intakeToken += 1;
+          intakeList.replaceChildren();
+          setStatus(intakeStatus, "", "idle");
+          renderIntake();
           list.replaceChildren();
           clearNotice();
           setStatus(listStatus, "", "idle");

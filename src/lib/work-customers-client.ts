@@ -15,6 +15,8 @@ export interface CustomerSession {
   aiEnabled?: boolean;
   // 메모 창고 메모 사진 올리기가 켜졌는지(WORK_NOTE_PHOTOS_ENABLED, 0011). 옛 응답에는 없을 수 있다.
   notePhotosEnabled?: boolean;
+  // 집 내놓기 접수함이 켜졌는지(WORK_INTAKE_ENABLED, 0012). 옛 응답에는 없을 수 있다.
+  intakeEnabled?: boolean;
   administrator: string;
   csrfToken: string | null;
   schemaVersion: number | null;
