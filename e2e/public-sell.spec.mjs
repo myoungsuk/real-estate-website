@@ -149,11 +149,11 @@ test("전화번호가 없거나 안내 확인을 하지 않으면 보내지 않�
   expect(calls.posts).toHaveLength(0);
 });
 
-test("'다른 곳'은 소재지 글·전용면적 숫자를 보내고, '상담 뒤 정함'은 가격을 비워 보낸다", async ({ page }) => {
+test("'그 외'는 소재지 글·전용면적 숫자를 보내고, '상담 뒤 정함'은 가격을 비워 보낸다", async ({ page }) => {
   const calls = await setupSell(page);
   await page.goto("/sell/");
   await chip(page, "매매").click();
-  await chip(page, "다른 곳").click();
+  await chip(page, "그 외").click();
   await page.locator("#si-place").fill("천동 휴먼시아");
   await page.locator("#si-phone").fill("0421234567");
   await page.locator("[data-si-more]").click();
@@ -167,6 +167,25 @@ test("'다른 곳'은 소재지 글·전용면적 숫자를 보내고, '상담 �
   await expect(page.locator("[data-si-done-complex]")).toHaveText("천동 휴먼시아");
   const body = calls.posts[0].body;
   expect([body.complexSlug, body.place, body.areaClass, body.priceMan, body.rentMan, body.tenure]).toEqual([null, "천동 휴먼시아", 84, null, null, ""]);
+});
+
+test("단지 단추는 리더스시티 4·5블록·위드힐·천동휴먼시아·그 외이고, 이름 단추는 소재지 글에 그 이름을 실어 보낸다", async ({ page }) => {
+  const calls = await setupSell(page);
+  await page.goto("/sell/");
+  await expect(page.locator('label.si__chip:has(input[name="si-complex"])')).toHaveText(["리더스시티 4블록", "리더스시티 5블록", "위드힐", "천동휴먼시아", "그 외"]);
+  await chip(page, "전세").click();
+  await chip(page, "위드힐").click();
+  await expect(page.locator("[data-si-direct]")).toBeHidden();
+  await page.locator("#si-phone").fill("010-2222-3333");
+  await page.locator("[data-si-more]").click();
+  await expect(page.locator("#si-area")).toBeVisible();
+  await page.locator("#si-area").fill("59");
+  await page.locator("[data-si-notice]").check();
+  await page.locator("[data-si-submit]").click();
+  await expect(page.locator("[data-si-done]")).toBeVisible();
+  await expect(page.locator("[data-si-done-complex]")).toHaveText("위드힐");
+  const body = calls.posts[0].body;
+  expect([body.complexSlug, body.place, body.areaClass, body.tenure]).toEqual([null, "위드힐", 59, ""]);
 });
 
 test("서버 400(사람 확인 실패)은 새 표를 받아 다시 보내고, 429·503은 적은 글을 두고 전화·문자를 보인다", async ({ page }) => {

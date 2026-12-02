@@ -8,7 +8,7 @@ export const INTAKE_STATUS_LABELS = Object.freeze({ new: "새로", contacted: "�
 // 거르기 단추 순서(급한 것부터)
 export const INTAKE_STATUS_ORDER = Object.freeze(["new", "contacted", "held", "moved"]);
 // 거래 종류·분양 구분·이사 시기·통화 때 글과 희망 가격 글은 공개 접수 화면·Worker와 같은 intake-form.mjs 한 곳의 것을 다시 내보낸다.
-import { INTAKE_CALL_TIME_LABELS, INTAKE_DEAL_KIND_LABELS, INTAKE_MOVE_WHEN_LABELS, INTAKE_TENURE_LABELS, hasUnitNumber, intakePriceText } from "./intake-form.mjs";
+import { INTAKE_CALL_TIME_LABELS, INTAKE_DEAL_KIND_LABELS, INTAKE_MOVE_WHEN_LABELS, INTAKE_NAMED_PLACES, INTAKE_TENURE_LABELS, hasUnitNumber, intakePriceText } from "./intake-form.mjs";
 import { DEAL_SCHEDULE_TARGET_LABELS } from "./customers-view.mjs";
 export { INTAKE_CALL_TIME_LABELS, INTAKE_DEAL_KIND_LABELS, INTAKE_MOVE_WHEN_LABELS, INTAKE_TENURE_LABELS, intakePriceText };
 
@@ -66,13 +66,13 @@ export function askListFor(intake, complexes) {
 }
 
 /**
- * 어디 집인지: "리더스시티 5블록 503동", '다른 곳'이면 "천동 휴먼시아(직접 적음) 12동". 호수는 넣지 않는다.
+ * 어디 집인지: "리더스시티 5블록 503동", '그 외'(옛 '다른 곳')면 "대동 ○○아파트(직접 적음) 12동". 이름 단추(INTAKE_NAMED_PLACES)로 고른 곳은 "위드힐 12동"처럼 '(직접 적음)' 없이. 호수는 넣지 않는다.
  * 목록 줄은 소재지 앞 20자만 온다(서버가 자름). 단지가 공개 목록에서 빠졌으면 "목록에 없는 단지".
  * @param {Record<string, any>} intake @param {{ slug: string, name: string }[]} complexes
  */
 export function intakePlaceText(intake, complexes) {
   const complex = findComplex(complexes, intake?.complexSlug);
-  const place = intake?.complexSlug ? (complex?.name ?? "목록에 없는 단지") : intake?.place ? `${intake.place}(직접 적음)` : "";
+  const place = intake?.complexSlug ? (complex?.name ?? "목록에 없는 단지") : intake?.place ? (INTAKE_NAMED_PLACES.includes(intake.place) ? intake.place : `${intake.place}(직접 적음)`) : "";
   return [place, intake?.dong ? `${intake.dong}동` : ""].filter(Boolean).join(" ");
 }
 
