@@ -3205,6 +3205,17 @@ nav.tr-homelinks { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 0 0 14px
 .dsh .admin-api-status > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ds-ink); font-weight: 700; cursor: pointer; }
 .dsh .admin-api-status[open] { padding-bottom: 12px; }
 .dsh .admin-api-status__message { min-height: 0; margin: 4px 0 10px; }
+/* 메뉴 판(2026-12-02 사용자 선택 "메뉴 판만"·"휴대폰·PC 모두"). 칸 사이는 세로 줄, 글자 16px, 누르는 곳 44px 이상. */
+.dsh-menu { flex: 1 1 100%; min-width: 0; margin: 0; padding: 6px 4px 0; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: var(--ds-paper); }
+.dsh-menu__list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 2px; margin: 0; padding: 0; list-style: none; }
+.dsh-menu__list[hidden] { display: none; }
+.dsh-menu__list li { position: relative; min-width: 0; }
+.dsh-menu__list li:not(:nth-child(4n + 1))::before { content: ""; position: absolute; top: 50%; left: 0; width: 1px; height: 18px; background: var(--ds-edge); transform: translateY(-50%); }
+.dsh-menu__list a { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 4px 2px; color: var(--ds-ink); font-size: 1rem; font-weight: 700; text-align: center; text-decoration: none; word-break: keep-all; line-height: 1.25; }
+.dsh-menu__list a:hover { color: var(--ds-navy); text-decoration: underline; text-underline-offset: 4px; }
+.dsh-menu__toggle { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; border: 0; background: transparent; color: var(--ds-ink-soft); font: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; }
+.dsh-menu__toggle[aria-expanded="true"] .dsh-menu__toggle-text { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.dsh-menu__toggle[aria-expanded="false"] .dsh-menu__chevron { transform: rotate(180deg); }
 .dsh-boot { margin: 0 0 12px; color: var(--ds-ink-soft); }
 .dsh-boot[hidden] { display: none; }
 
@@ -3273,6 +3284,8 @@ nav.tr-homelinks { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 0 0 14px
 @media (min-width: 980px) {
   .dsh .admin-api-status { flex: 0 1 auto; margin-left: auto; }
   .dsh .admin-api-status[open] { flex-basis: 100%; }
+  .dsh-menu__list { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .dsh-menu__list li:nth-child(4n + 1):not(:nth-child(8n + 1))::before { content: ""; position: absolute; top: 50%; left: 0; width: 1px; height: 18px; background: var(--ds-edge); transform: translateY(-50%); }
   .dsh-strip:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: var(--ds-paper); overflow: hidden; }
   .dsh-strip[data-count="5"]:not([hidden]) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   /* 980px 이상은 새 접수 수를 숫자 띠가 보이므로 알림 줄에는 상한 글만 남긴다. */

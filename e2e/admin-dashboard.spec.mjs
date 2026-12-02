@@ -113,6 +113,33 @@ test("대시보드: 979px 이하에서는 숫자 띠를 숨기고 칸 넷은 보
   }
 });
 
+test("대시보드 메뉴 판: 16곳이 휴대폰 4칸·980px 이상 8칸이고, 꺾쇠로 접고 '메뉴 펼치기'로 다시 펼치며 저장소에 남기지 않는다", async ({ page }) => {
+  await setup(page, { width: 390 });
+  const links = page.locator("[data-dsh-menu] .dsh-menu__list a");
+  await expect(links).toHaveCount(16);
+  await expect(links.first()).toHaveText("손님");
+  await expect(links.first()).toHaveAttribute("href", "/admin/work/customers/");
+  const columns = () => page.locator(".dsh-menu__list").evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length);
+  expect(await columns()).toBe(4);
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await overflowOf(page), String(width)).toBe(0);
+    const heights = await links.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+    expect(Math.min(...heights), String(width)).toBeGreaterThanOrEqual(44);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  expect(await columns()).toBe(8);
+  const toggle = page.locator("[data-dsh-menu-toggle]");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(links.first()).toBeHidden();
+  await expect(toggle).toContainText("메뉴 펼치기");
+  await toggle.click();
+  await expect(links.first()).toBeVisible();
+  expect(await storageOf(page)).toEqual({ local: [], session: [] });
+});
+
 test("대시보드: 1221px 이상 + 마우스에서만 날짜·곁말 14px·줄 36px, 1220px는 16px·44px", async ({ page }) => {
   await setup(page, { width: 1280 });
   const measure = () => page.evaluate(() => {
