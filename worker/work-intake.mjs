@@ -856,7 +856,7 @@ export async function loadIntakeDashboard(db, nowMs) {
 }
 
 // ── 알림 메일(23.10절) ──────────────────────────────────────────────
-// INTAKE_MAIL(send_email 바인딩)이 없으면 건너뛴다(PR ①에는 바인딩 줄이 없음). 글에 이름·전화·소재지·하실 말씀·포스터 이름을 넣지 않는다.
+// INTAKE_MAIL(send_email 바인딩)이 없으면 건너뛴다(바인딩 줄은 wrangler.jsonc, 켜는 PR ⑤에서 더함). 글에 이름·전화·소재지·하실 말씀·포스터 이름을 넣지 않는다.
 // 10분 안에 보냈거나 오늘 20통을 보냈으면 보내지 않는다. 읽은 값과 같을 때만 새 값으로 바꾸는 UPDATE가 1줄일 때만 보낸다(동시에 와도 1통).
 
 function base64Utf8(text) {
