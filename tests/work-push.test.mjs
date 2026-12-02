@@ -145,7 +145,7 @@ test("업무 API 시험 알림: 내용 없는 POST(빈 본문·TTL·Urgency·VAP
   for (const call of push.calls) {
     assert.equal(call.init.method, "POST");
     assert.equal(call.init.body, undefined, "본문 없음");
-    assert.equal(call.init.headers.TTL, "3600");
+    assert.equal(call.init.headers.TTL, "86400");
     assert.equal(call.init.headers.Urgency, "high");
     await verifyJwt(call.init.headers.Authorization, call.url);
   }

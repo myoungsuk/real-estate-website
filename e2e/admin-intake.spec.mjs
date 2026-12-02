@@ -274,3 +274,47 @@ test("휴대폰 알림 칸: 서버가 꺼져 있으면 준비 중만, 켜져 있
   expect(on.writes.map((call) => `${call.method} ${call.path}`)).toEqual(["POST /push-subscriptions/test"]);
   expect(off.errors).toEqual([]);
 });
+
+test("휴대폰 알림 칸: 알림이 막혀 있으면 푸는 길을 보이고, 눌러서 막힘·창 닫기가 돌아오면 서로 다른 글로 알린다", async ({ page }) => {
+  // 권한 값과 허용 창 답을 시험이 정한다(실제 크롬 창은 띄우지 않음).
+  await page.addInitScript(() => {
+    window.__perm = "denied";
+    window.__answer = "denied";
+    Object.defineProperty(Notification, "permission", { get: () => window.__perm });
+    Notification.requestPermission = async () => {
+      window.__perm = window.__answer;
+      return window.__answer;
+    };
+  });
+  const { calls, errors } = await open(page, { push: { enabled: true, count: 0, publicKey: "BI8UC4YPY95r9K0H37Xeyc_9DhcNhPHNpTS6fFR_M8s4aERAfR1AOAcGComiRzJv-51Enlm6m_zNgIGYXcArvoM" } });
+  const state = page.locator("[data-sia-push-state]");
+  const status = page.locator("[data-sia-push-status]");
+  await expect(state).toContainText("단추를 다시 눌러도 묻지 않습니다");
+  await expect(state).toContainText("주소창 왼쪽 표시 → '권한' → '알림'");
+  await page.locator("[data-sia-push-on]").click();
+  await expect(status).toHaveText("알림이 막혀 있어 켜지 못했습니다. 위 안내대로 알림을 허용한 뒤 다시 누르세요.");
+
+  // 허용 창을 그냥 닫은 경우(아직 막히지 않음)
+  await page.evaluate(() => {
+    window.__perm = "default";
+    window.__answer = "default";
+  });
+  await page.locator("[data-sia-push-on]").click();
+  await expect(status).toHaveText("알림 허용 창에서 '허용'을 고르지 않아 켜지 못했습니다. 다시 눌러 '허용'을 고르세요.");
+  await expect(state).toHaveText("이 휴대폰: 받지 않음 · 알림 받는 기기 0대");
+  expect(calls.writes.filter((call) => call.path.startsWith("/push-subscriptions"))).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("휴대폰 알림 칸: 홈 화면 앱에서 막혀 있으면 주소창 길 대신 크롬 사이트 설정 길을 '~해 보세요'로 보인다", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { get: () => "denied" });
+    const original = window.matchMedia.bind(window);
+    window.matchMedia = (query) =>
+      query === "(display-mode: standalone)" ? { matches: true, media: query, addEventListener() {}, removeEventListener() {} } : original(query);
+  });
+  await open(page, { push: { enabled: true, count: 0, publicKey: "BI8UC4YPY95r9K0H37Xeyc_9DhcNhPHNpTS6fFR_M8s4aERAfR1AOAcGComiRzJv-51Enlm6m_zNgIGYXcArvoM" } });
+  const state = page.locator("[data-sia-push-state]");
+  await expect(state).toContainText("'사이트 설정' → '알림'에서 이 사이트를 허용해 보세요");
+  await expect(state).not.toContainText("주소창");
+});
