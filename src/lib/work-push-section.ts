@@ -24,6 +24,15 @@ function sameKey(subscription: PushSubscription, key: Uint8Array) {
 
 const supported = () => typeof window !== "undefined" && window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
+// 한 번 막은 알림은 단추를 다시 눌러도 크롬이 묻지 않으므로 푸는 길을 적는다.
+// 홈 화면 앱(주소창 없음)의 길은 실기기 확인 전이라 단정하지 않고 '~해 보세요'로 적는다.
+function blockedText() {
+  const standalone = window.matchMedia?.("(display-mode: standalone)").matches;
+  return standalone
+    ? "이 휴대폰은 알림이 막혀 있어 단추를 다시 눌러도 묻지 않습니다. 크롬 앱 메뉴(⋮) → '설정' → '사이트 설정' → '알림'에서 이 사이트를 허용해 보세요. 그래도 안 되면 홈 화면 아이콘을 길게 눌러 '앱 정보' → '알림'을 확인해 보세요."
+    : "이 휴대폰은 알림이 막혀 있어 단추를 다시 눌러도 묻지 않습니다. 크롬 주소창 왼쪽 표시 → '권한' → '알림'을 허용한 뒤 다시 누르세요.";
+}
+
 export function setupPushSection(root: HTMLElement, fallbackErrorText: (error: unknown) => string) {
   const pick = <T extends HTMLElement = HTMLElement>(selector: string) => {
     const node = root.querySelector<T>(selector);
@@ -52,7 +61,7 @@ export function setupPushSection(root: HTMLElement, fallbackErrorText: (error: u
     else if (!server) stateLine.textContent = loadFailed ? "알림 상태를 불러오지 못했습니다. '다시 불러오기'를 눌러 주세요." : "알림 상태를 불러오고 있습니다…";
     else if (!ready) stateLine.textContent = "휴대폰 알림은 아직 준비 중입니다.";
     else if (mine) stateLine.textContent = `이 휴대폰: 받는 중 · 알림 받는 기기 ${server.count}대`;
-    else if (blocked) stateLine.textContent = "이 휴대폰은 알림이 막혀 있습니다. 크롬 주소창 왼쪽 표시 → '권한' → '알림'을 허용한 뒤 다시 누르세요.";
+    else if (blocked) stateLine.textContent = blockedText();
     else stateLine.textContent = `이 휴대폰: 받지 않음 · 알림 받는 기기 ${server.count}대`;
     onButton.hidden = !supported() || !ready || mine;
     offButton.hidden = !supported() || !ready || !mine;
@@ -85,8 +94,13 @@ export function setupPushSection(root: HTMLElement, fallbackErrorText: (error: u
       setStatus(status, "알림 허용을 묻고 있습니다…", "saving");
       // 권한 묻기는 누른 그 자리에서 해야 크롬이 창을 띄운다.
       const permission = await Notification.requestPermission();
+      if (permission === "denied") {
+        // 막힌 상태의 푸는 길은 위 상태 줄(blockedText)에 보인다.
+        setStatus(status, "알림이 막혀 있어 켜지 못했습니다. 위 안내대로 알림을 허용한 뒤 다시 누르세요.", "error");
+        return;
+      }
       if (permission !== "granted") {
-        setStatus(status, "알림을 허용하지 않아 켜지 못했습니다.", "error");
+        setStatus(status, "알림 허용 창에서 '허용'을 고르지 않아 켜지 못했습니다. 다시 눌러 '허용'을 고르세요.", "error");
         return;
       }
       await navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });

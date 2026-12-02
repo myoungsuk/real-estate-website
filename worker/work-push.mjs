@@ -19,7 +19,7 @@ export const PUSH_MAX = 10;
 const ENDPOINT_MAX = 1024;
 const VAPID_SUBJECT = "mailto:packjinok123@gmail.com"; // 사무소 공개 이메일(확정 공개 정보)
 const VAPID_TTL_SECONDS = 12 * 60 * 60;
-const PUSH_TTL_SECONDS = "3600";
+const PUSH_TTL_SECONDS = "86400"; // 휴대폰이 꺼져 있거나 연결이 끊겨도 푸시 서비스가 하루 동안 맡아 두었다 전한다
 const PUSH_TIMEOUT_MS = 5000;
 
 // 푸시 서비스 호스트(정확히 같거나, 점으로 시작하는 줄은 그 아래 이름).
