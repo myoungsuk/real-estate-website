@@ -2,29 +2,40 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-// 공개 '집 내놓기 접수'(/sell/, 설계서 23장 PR ②)의 공개 전환 전 경계와 /sell/ 경로 CSP(23.12절)를 원본으로 본다.
+// 공개 '집 내놓기 접수'(/sell/, 설계서 23장 PR ②)의 공개 경계(PR ⑤ 공개 전환 뒤)와 /sell/ 경로 CSP(23.12절)를 원본으로 본다.
 const root = new URL("../", import.meta.url);
 const readSource = (path) => readFile(new URL(path, root), "utf8");
 
 // /sell/ CSP 대조 시험은 _headers 시험이 모인 tests/frontend-hardening.test.mjs에 있다.
 
-test("/sell/은 공개 전환(PR ⑤) 전: noindex,follow·구글 태그 끔·sitemap 밖·머리 메뉴 고리 없음, 접수 API는 robots에서 막음", async () => {
-  const [page, layout, config, robots, site, assertBuild] = await Promise.all([
+test("/sell/은 공개 전환(PR ⑤) 뒤: 색인 허용·구글 태그 끔·sitemap·llms.txt·머리 메뉴 알약·홈 띠, 접수 API는 robots에서 막음", async () => {
+  const [page, layout, config, robots, site, assertBuild, header, home, llms] = await Promise.all([
     readSource("src/pages/sell.astro"),
     readSource("src/layouts/BaseLayout.astro"),
     readSource("astro.config.mjs"),
     readSource("src/pages/robots.txt.ts"),
     readSource("src/lib/site.ts"),
     readSource("scripts/assert-production-build.mjs"),
+    readSource("src/components/SiteHeader.astro"),
+    readSource("src/pages/index.astro"),
+    readSource("src/pages/llms.txt.ts"),
   ]);
-  assert.match(page, /<BaseLayout \{title\} \{description\} noindexFollow googleTag=\{false\}/u);
+  assert.match(page, /<BaseLayout \{title\} \{description\} googleTag=\{false\}/u);
+  assert.doesNotMatch(page, /noindex/u, "공개 전환 뒤에는 색인을 막지 않음");
   assert.match(layout, /googleTag = true,/u, "다른 공개 화면은 지금처럼 구글 태그를 실음");
   assert.match(layout, /const googleTagLoader = googleTag && allowIndexing && Astro\.site \?/u);
-  assert.match(config, /pathname !== "\/sell\/"/u);
+  assert.doesNotMatch(config, /\/sell\//u, "sitemap에서 빼지 않음");
   assert.match(robots, /Disallow: \/api\/intake\//u);
-  // 포스터 주소(/sell/?p=)는 막지 않는다: 막으면 로봇이 noindex·canonical을 읽지 못해 주소만 색인될 수 있다.
+  // 포스터 주소(/sell/?p=)는 막지 않는다: 막으면 로봇이 canonical(/sell/)을 읽지 못해 포스터 주소만 색인될 수 있다.
   assert.doesNotMatch(robots, /Disallow: \/sell/u);
-  assert.doesNotMatch(site, /\/sell\//u, "머리 메뉴 고리는 PR ⑤에서");
+  assert.match(site, /href: "\/properties\/", label: "매물" \},\r?\n  \{ href: "\/sell\/", label: "집 내놓기", highlight: true \}/u, "머리 메뉴는 매물 바로 뒤");
+  assert.match(header, /class=\{item\.highlight \? "nav-highlight" : undefined\}/u);
+  assert.match(
+    home,
+    /id="home-find-heading"[\s\S]*<a class="home-sell__go" href="\/sell\/">집 내놓기 접수<\/a>\s*<a href=\{phoneHref\}>전화로 내놓기<\/a>[\s\S]*id="area-guide-heading"/u,
+    "홈 띠는 조건으로 찾기와 단지 구역 사이",
+  );
+  assert.match(llms, /\[집 내놓기 접수\]\(\$\{absolute\("\/sell\/"\)\}\)/u);
   assert.match(assertBuild, /path === "sell\/index\.html"/u);
 });
 

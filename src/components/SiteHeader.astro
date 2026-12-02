@@ -36,7 +36,7 @@ const pathname = Astro.url.pathname;
                 {item.label} <span aria-hidden="true">↗</span><span class="sr-only">(새 창)</span>
               </a>
             ) : (
-              <a href={item.href} aria-current={isCurrentPath(pathname, item.href) ? "page" : undefined}>
+              <a href={item.href} class={item.highlight ? "nav-highlight" : undefined} aria-current={isCurrentPath(pathname, item.href) ? "page" : undefined}>
                 {item.label}
               </a>
             )}

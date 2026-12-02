@@ -89,6 +89,8 @@ h3 { font-size: 1.35rem; }
 .site-nav ul { display: grid; gap: 4px; margin: 0 0 16px; padding: 0; list-style: none; }
 .site-nav li a { display: flex; align-items: center; min-height: 48px; padding: 0 12px; border-radius: 10px; font-weight: 700; }
 .site-nav li a[aria-current="page"] { color: var(--ds-navy); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+/* 집주인이 머리 메뉴에서 바로 찾게 '집 내놓기'만 남색 테두리 알약으로 구별한다(2026-12-02 사용자 선택 "남색 테두리 알약"). */
+.site-nav li a.nav-highlight { border: 1.5px solid var(--ds-navy); border-radius: 999px; color: var(--ds-navy); }
 .site-nav__call { width: 100%; }
 
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 12px 22px; border: 1px solid transparent; border-radius: 999px; font-weight: 800; letter-spacing: -0.02em; transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease; }
@@ -672,6 +674,7 @@ h3 { font-size: 1.35rem; }
   .site-nav ul { display: flex; align-items: center; gap: 0; margin: 0; }
   .site-nav li a { min-height: 44px; padding: 0 8px; font-size: 1rem; }
   .site-nav li a[aria-current="page"] { background: transparent; }
+  .site-nav li a.nav-highlight { margin-left: 4px; padding: 0 14px; }
   .site-nav__call { width: auto; min-height: 44px; padding-inline: 16px; }
 }
 
