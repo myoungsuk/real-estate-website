@@ -4,6 +4,7 @@
 // - 서버를 부르므로 탭 미리 그리기 prerender 목록에 넣지 않는다(AdminLayout prerenderPages).
 // - 목록에는 호수가 없고 전화는 끝 4자리만 온다. 카드를 '열기'로 펼쳐야 한 건을 읽고(감사 intake.view) 전화·'호수 보기'가 보인다.
 // - 이름·전화·소재지·동·호수·남긴 말은 화면 글로만 그리고 주소·브라우저 저장소·제목에 넣지 않는다.
+// - 휴대폰 알림 칸(2026-12-02): 업무 API /push-subscriptions와 /admin/push-sw.js는 work-push-section.ts가 다룬다(본문 없는 푸시, 고정 글).
 // - 포스터 칸(PR ④): 포스터마다 다른 주소(QR). '다시 만들기'·'포스터 지우기'는 한 번 더 묻고, 인쇄는 고른 포스터 한 장만 A4로 나온다.
 import AdminIcon from "../../../components/admin/AdminIcon.astro";
 import AdminPageHelp from "../../../components/admin/AdminPageHelp.astro";
@@ -61,6 +62,16 @@ const pageData = {
               <p>접수한 날부터 90일이 지나면 휴지통으로 갑니다. 그 전에 손님으로 옮기세요. 새 접수는 대표 메일로 알려 드립니다(이름·전화는 메일에 싣지 않음).</p>
             </div>
             <button class="work-secondary-button sia-btn" type="button" data-sia-reload>다시 불러오기</button>
+          </div>
+          <div class="sia-push" role="group" aria-labelledby="sia-push-title" data-sia-push hidden>
+            <p class="sia-push__title" id="sia-push-title"><b>이 휴대폰에 알림 받기</b> <small>새 접수만 · 글은 &lsquo;집 내놓기: 새 접수가 들어왔습니다&rsquo;뿐</small></p>
+            <p class="sia-push__state" data-sia-push-state></p>
+            <div class="sia-push__actions">
+              <button class="work-primary-button sia-btn" type="button" data-sia-push-on hidden>이 휴대폰에 알림 받기</button>
+              <button class="work-secondary-button sia-btn" type="button" data-sia-push-off hidden>이 휴대폰 알림 끄기</button>
+              <button class="work-secondary-button sia-btn" type="button" data-sia-push-test hidden>시험 알림 보내기</button>
+            </div>
+            <p class="admin-form-status" role="status" aria-live="polite" data-sia-push-status></p>
           </div>
           <div class="sia-filter" role="group" aria-label="상태로 거르기" data-sia-filter>
             <button type="button" aria-pressed="true" data-sia-filter-status="new">새로 <b data-sia-count="new">0</b></button>
@@ -184,6 +195,7 @@ const pageData = {
   } from "../../../lib/work-intake-client";
   import { element, setStatus } from "../../../lib/work-customers-dom";
   import { fillIntakePoster } from "../../../lib/work-intake-poster";
+  import { setupPushSection } from "../../../lib/work-push-section";
   import { customerErrorText, customerHref, customerSaveErrorText, dealSaveUnsure, isRetryable, phoneText } from "../../../lib/work/customers-view.mjs";
   import { DEAL_PROPERTY_KIND_LABELS, DEAL_PROPERTY_KIND_ORDER, DEAL_SCHEDULE_TARGET_LABELS } from "../../../lib/work/customers-view.mjs";
   import { trashUntilText } from "../../../lib/work/trash-view.mjs";
@@ -256,6 +268,7 @@ const pageData = {
     const errorCode = (error: unknown) => (error instanceof WorkApiError ? error.code : null);
     const loadErrorText = (code: string | null) => intakeErrorText(code, customerErrorText(code));
     const saveErrorText = (error: unknown) => intakeErrorText(errorCode(error), customerSaveErrorText(errorCode(error), error));
+    const pushSection = setupPushSection(pick("[data-sia-push]"), saveErrorText);
 
     let filter: IntakeStatus | "" = "new";
     let items: IntakeListItem[] = [];
@@ -400,6 +413,7 @@ const pageData = {
       showSaved("");
       void loadList(true);
       void loadPosters();
+      void pushSection.load();
     });
 
     // ── 펼친 카드(한 건 읽기) ──
@@ -1098,6 +1112,7 @@ const pageData = {
         bootLine.hidden = true;
         main.hidden = false;
         void loadPosters();
+        void pushSection.load();
       } catch (error) {
         showLoadError(error);
       }
@@ -1231,6 +1246,12 @@ const pageData = {
   :global(.sia-pick[aria-pressed="true"])::before { content: "● "; }
   .sia-preview__opts { padding: 4px 12px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: #fff; }
   .sia-preview__hint { margin: 0; color: var(--ds-ink-soft); font-size: 0.875rem; }
+  .sia-push { display: grid; gap: 8px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--ds-edge); border-radius: var(--ad-radius); background: #fff; }
+  .sia-push[hidden] { display: none; }
+  .sia-push__title, .sia-push__state { margin: 0; color: var(--ds-ink); font-size: 1rem; }
+  .sia-push__title small { color: var(--ds-ink-soft); font-size: 0.875rem; font-weight: 400; }
+  .sia-push__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sia-push__actions:not(:has(button:not([hidden]))) { display: none; }
   .sia-note { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--ad-radius); color: var(--ds-ink); background: var(--ad-auto); font-size: 0.9375rem; }
 
   :global(.sia-switch) { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; flex: none; cursor: pointer; }

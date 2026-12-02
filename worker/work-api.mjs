@@ -21,6 +21,7 @@ import { isWorkAiRoute, readAiWarnings, routeWorkAi } from "./work-ai-jobs.mjs";
 import { handlePublicToolsApi, isPublicToolsRoute } from "./work-public-tools.mjs";
 import { handleWorkDashboard } from "./work-dashboard.mjs";
 import { isIntakeEnabled, isIntakeRoute, routeWorkIntake } from "./work-intake.mjs";
+import { routeWorkPush } from "./work-push.mjs";
 
 // 기존 시험·다른 모듈이 쓰던 이름을 그대로 내보낸다(감사 도우미는 work-audit.mjs로 옮김).
 export { withViewAudit, writeBatchWithAudit };
@@ -312,11 +313,13 @@ export async function handleWorkApi(request, env, options = {}) {
       feedPepper: env?.WORK_FEED_TOKEN_PEPPER, randomBytes: options.randomBytes,
       // AI 작업(단계 4): OpenAI 설정을 읽을 env와 OpenAI 요청에 쓸 fetch(시험은 가짜를 넣어 실제 OpenAI를 부르지 않음)
       env, openaiFetch: options.openaiFetch ?? ((...args) => fetch(...args)),
+      // 휴대폰 푸시 알림(새 접수): 푸시 서비스 요청에 쓸 fetch(시험은 가짜를 넣음)
+      pushFetch: options.pushFetch ?? ((...args) => fetch(...args)), pushPublicKey: options.pushPublicKey,
     };
     const handled = (await routeWorkData(dataContext)) ?? (await routeWorkDeals(dataContext)) ?? (await routeWorkEvents(dataContext))
       ?? (await routeWorkLedger(dataContext)) ?? (await routeWorkTasks(dataContext)) ?? (await routeWorkTrash(dataContext)) ?? (await routeWorkFiles(dataContext))
       ?? (await routeWorkCalendarFeeds(dataContext)) ?? (await routeWorkAi(dataContext)) ?? (await routeWorkAppointments(dataContext))
-      ?? (await routeWorkSearch(dataContext)) ?? (await routeWorkSnippets(dataContext)) ?? (await routeWorkIntake(dataContext));
+      ?? (await routeWorkSearch(dataContext)) ?? (await routeWorkSnippets(dataContext)) ?? (await routeWorkIntake(dataContext)) ?? (await routeWorkPush(dataContext));
     if (handled?.response) return handled.response;
     if (handled?.raw) return workFileResponse(handled.raw, requestId);
     if (handled) return jsonResponse({ ok: true, data: handled.data, requestId }, { status: handled.status ?? 200, headers: { "X-Request-Id": requestId } });

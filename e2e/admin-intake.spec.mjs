@@ -254,3 +254,23 @@ for (const width of [360, 390, 1280]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("휴대폰 알림 칸: 서버가 꺼져 있으면 준비 중만, 켜져 있으면 받는 기기 수와 시험 알림 단추가 보인다", async ({ page }) => {
+  const off = await open(page);
+  await expect(page.locator("[data-sia-push-state]")).toHaveText("휴대폰 알림은 아직 준비 중입니다.");
+  await expect(page.locator("[data-sia-push-on]")).toBeHidden();
+  await expect(page.locator("[data-sia-push-test]")).toBeHidden();
+  expect(off.calls.writes.filter((call) => call.path.startsWith("/push-subscriptions"))).toEqual([]);
+
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  // 머리 없는 크롬은 알림 권한이 늘 '막힘'이라, 갤럭시 크롬 처음 상태(아직 묻지 않음)로 맞춘다.
+  await page.addInitScript(() => Object.defineProperty(Notification, "permission", { get: () => "default" }));
+  const on = await routeIntakeAdmin(page, { push: { enabled: true, count: 1, publicKey: "BI8UC4YPY95r9K0H37Xeyc_9DhcNhPHNpTS6fFR_M8s4aERAfR1AOAcGComiRzJv-51Enlm6m_zNgIGYXcArvoM" } });
+  await page.goto(PAGE);
+  await expect(page.locator("[data-sia-push-state]")).toHaveText("이 휴대폰: 받지 않음 · 알림 받는 기기 1대");
+  await expect(page.locator("[data-sia-push-on]")).toBeVisible();
+  await page.locator("[data-sia-push-test]").click();
+  await expect(page.locator("[data-sia-push-status]")).toContainText("1대에 보냈습니다.");
+  expect(on.writes.map((call) => `${call.method} ${call.path}`)).toEqual(["POST /push-subscriptions/test"]);
+  expect(off.errors).toEqual([]);
+});
