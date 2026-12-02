@@ -61,6 +61,12 @@ function amount(value) {
   return Number(digits);
 }
 
+function signedAmount(value) {
+  const digits = text(value).replace(/,/gu, "");
+  if (!/^-?\d+$/u.test(digits)) return null;
+  return Number(digits);
+}
+
 function withCommas(number) {
   return number.toLocaleString("en-US");
 }
@@ -117,7 +123,8 @@ function priceText(row) {
   const sale = amount(row.DEAL_AMT);
   if (sale && sale > 0) return withCommas(sale);
   if (text(row.SUB_RLSTTYPE_NM).includes("분양권")) {
-    const parts = [row.prcl_price, row.premium_price, row.optionPrice].map(amount);
+    // 프리미엄만 음수(마이너스 피)일 수 있다(2026-12-02 받은 "-1300"이 그날 받기 전체를 막음). 분양가·옵션은 그대로 0 이상만.
+    const parts = [amount(row.prcl_price), signedAmount(row.premium_price), amount(row.optionPrice)];
     if (parts.some((part) => part === null)) return "";
     const total = parts.reduce((sum, part) => sum + part, 0);
     return total > 0 ? withCommas(total) : "";

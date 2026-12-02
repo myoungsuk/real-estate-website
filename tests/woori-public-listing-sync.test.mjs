@@ -128,6 +128,15 @@ test("공개 매물 줄을 엑셀과 같은 16칸으로 바꾸고 상세주소�
   const records = table.rows.map((values) => Object.fromEntries(table.headers.map((header, index) => [header, values[index]])));
   assert.equal(records[0]["상세주소"], "101동 (7/22층)");
   assert.equal(records[1]["상세주소"], "101동 (고/29층)");
+  // 마이너스 피(2026-12-02 실제로 받은 꼴): 분양가 41,260 + 프리미엄 -1,300 + 옵션 2,385
+  const minus = wooriPublicRowsToTable([apiRow({ naver_uid: "2700000007", SUB_RLSTTYPE_NM: "아파트 분양권", DEAL_AMT: "0", prcl_price: "41260", premium_price: "-1300", optionPrice: "2,385" })]);
+  assert.equal(minus.rows[0][minus.headers.indexOf("매물가")], "42,345", "프리미엄만 음수를 받는다");
+  for (const [field, value] of [["prcl_price", "-41260"], ["optionPrice", "-10"], ["premium_price", "-"], ["premium_price", "1-300"]]) {
+    const bad = wooriPublicRowsToTable([apiRow({ naver_uid: "2700000008", SUB_RLSTTYPE_NM: "아파트 분양권", DEAL_AMT: "0", prcl_price: "41260", premium_price: "0", optionPrice: "0", [field]: value })]);
+    assert.equal(bad.rows[0][bad.headers.indexOf("매물가")], "", `${field} ${value}는 빈 값(저장을 막음)`);
+  }
+  const negativeTotal = wooriPublicRowsToTable([apiRow({ naver_uid: "2700000009", SUB_RLSTTYPE_NM: "아파트 분양권", DEAL_AMT: "0", prcl_price: "1000", premium_price: "-2000", optionPrice: "0" })]);
+  assert.equal(negativeTotal.rows[0][negativeTotal.headers.indexOf("매물가")], "", "합이 0 이하면 빈 값");
   assert.equal(records[0]["매물가"], "41,500");
   assert.equal(records[2]["매물가"], "41,500", "분양권은 분양가 + 프리미엄 + 옵션");
   assert.equal(records[3]["매물가"], "2,000/80");
