@@ -98,9 +98,10 @@ const listItem = (row) => ({
 /**
  * @param {import("@playwright/test").Page} page
  * loseMove: 옮기기 응답을 잃은 상황. "moved"면 옮긴 뒤 502, "notMoved"면 옮기지 않고 502(한 번만).
- * @param {{ enabled?: boolean, intakeEnabled?: boolean, intakes?: any[], posters?: any[], conflictOnce?: boolean, loseMove?: "moved" | "notMoved" | null }} [options]
+ * push: 휴대폰 알림 상태(GET /push-subscriptions). 처음 값은 꺼짐(공개 키 없음).
+ * @param {{ enabled?: boolean, intakeEnabled?: boolean, intakes?: any[], posters?: any[], conflictOnce?: boolean, loseMove?: "moved" | "notMoved" | null, push?: { enabled: boolean, count: number, publicKey: string | null } }} [options]
  */
-export async function routeIntakeAdmin(page, { enabled = true, intakeEnabled = true, intakes = makeIntakes(), posters = makePosters(), conflictOnce = false, loseMove = null } = {}) {
+export async function routeIntakeAdmin(page, { enabled = true, intakeEnabled = true, intakes = makeIntakes(), posters = makePosters(), conflictOnce = false, loseMove = null, push = { enabled: false, count: 0, publicKey: null } } = {}) {
   const calls = { all: [], writes: [] };
   const rows = intakes.map((row) => ({ ...row }));
   let list = posters.map((row) => ({ ...row }));
@@ -123,6 +124,8 @@ export async function routeIntakeAdmin(page, { enabled = true, intakeEnabled = t
     }
     if (path === "/session") return route.fulfill(envelope({ enabled, intakeEnabled, filesEnabled: false, administrator: "시험 관리자", csrfToken: enabled ? "test-csrf" : null, schemaVersion: enabled ? 12 : null }));
     if (!enabled) return route.fulfill(failure(503, "WORK_DISABLED"));
+    if (path === "/push-subscriptions" && method === "GET") return route.fulfill(envelope(push));
+    if (path === "/push-subscriptions/test" && method === "POST") return route.fulfill(envelope({ sent: push.count, removed: 0, failed: 0, count: push.count }));
     if (!intakeEnabled && path.startsWith("/intake")) return route.fulfill(failure(503, "INTAKE_DISABLED"));
 
     if (path === "/intake/posters" && method === "GET") return route.fulfill(envelope({ items: list, site }));

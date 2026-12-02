@@ -61,7 +61,7 @@ function setup({ env: extra = {}, rate = fakeRate(), posters = true } = {}) {
 
 const BODY = { phone: "010-9876-5432", noticeAck: true, turnstileToken: "token-ok" };
 
-async function call(env, { method = "POST", code = CODE, body = BODY, headers = {}, turnstile = fakeTurnstile(), now = NOW, raw, ctx, log } = {}) {
+async function call(env, { method = "POST", code = CODE, body = BODY, headers = {}, turnstile = fakeTurnstile(), now = NOW, raw, ctx, log, pushFetch, pushPublicKey } = {}) {
   const logs = [];
   const init = { method, headers: method === "POST" ? { Origin: ORIGIN, "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.7", ...headers } : headers };
   if (method === "POST" || method === "PUT") init.body = raw ?? JSON.stringify(body);
@@ -69,6 +69,7 @@ async function call(env, { method = "POST", code = CODE, body = BODY, headers = 
   const response = await handleIntakeRequest(request, env, ctx, {
     now: () => now, log: log ?? ((entry) => logs.push(entry)), turnstileFetch: turnstile.fetcher, siteKey: SITE_KEY, turnstileTimeoutMs: 50,
     createMailMessage: (from, to, raw) => ({ from, to, raw }),
+    pushFetch: pushFetch ?? (async () => { throw new Error("이 시험은 푸시 서비스를 부르지 않아야 함"); }), pushPublicKey,
   });
   const text = await response.text();
   return { response, status: response.status, text, json: text ? JSON.parse(text) : null, logs, turnstile };
@@ -414,6 +415,31 @@ test("index.mjs: /api/intake/ 아래만 접수 처리로 보내고 나머지는 
   const config = JSON.parse((await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8")).replace(/^\s*\/\/.*$/gmu, ""));
   assert.deepEqual(config.ratelimits, [{ name: "INTAKE_RATE", namespace_id: "1012", simple: { limit: 3, period: 60 } }]);
   assert.deepEqual(config.send_email, [{ name: "INTAKE_MAIL", destination_address: INTAKE_MAIL_TO }], "메일 바인딩은 받는 주소 상수 한 곳에만");
+});
+
+test("휴대폰 푸시: 저장한 뒤에만 내용 없는 푸시를 보내고(이름·전화 없음), 푸시가 실패해도 201, 숨은 칸·Turnstile 실패는 보내지 않음", async () => {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const pushPublicKey = Buffer.from(await crypto.subtle.exportKey("raw", pair.publicKey)).toString("base64url");
+  const { env, database } = setup({ env: { WORK_PUSH_VAPID_PRIVATE_KEY: (await crypto.subtle.exportKey("jwk", pair.privateKey)).d } });
+  const sub = { id: "sub-1", endpoint: "https://fcm.googleapis.com/fcm/send/" + "e".repeat(30), createdAt: STAMP, lastOkAt: null, failCount: 0 };
+  database.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('push_subscriptions', ?, ?)").run(JSON.stringify([sub]), STAMP);
+  const calls = [];
+  const pushFetch = async (url, init) => { calls.push({ url, init }); return new Response(null, { status: 201 }); };
+
+  const ok = await call(env, { body: { ...BODY, ownerName: "가상집주인" }, pushFetch, pushPublicKey });
+  assert.equal(ok.status, 201);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, sub.endpoint);
+  assert.equal(calls[0].init.body, undefined, "본문 없음");
+  assert.ok(!JSON.stringify(calls[0].init.headers).includes("가상집주인") && !JSON.stringify(calls[0].init.headers).includes("9876"));
+
+  await call(env, { body: { ...BODY, website: "spam" }, pushFetch, pushPublicKey });
+  await call(env, { turnstile: fakeTurnstile({ success: false }), pushFetch, pushPublicKey });
+  assert.equal(calls.length, 1, "저장하지 않은 요청은 보내지 않음");
+
+  const down = await call(env, { pushFetch: async () => { throw new TypeError("network"); }, pushPublicKey });
+  assert.equal(down.status, 201, "푸시가 실패해도 접수는 성공");
+  assert.deepEqual(down.logs.at(-1), { event: "intake", outcome: "INTAKE_PUSH_FAILED", step: "push", failed: 1 });
 });
 
 test("T2-253 하루 상한 경쟁: 세기 뒤 넣기 전에 30건이 차면 batch 첫 문장이 막아 429, 저장 0·포스터 건수 그대로", async () => {

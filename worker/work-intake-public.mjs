@@ -11,6 +11,7 @@ import { getWorkConfigState } from "./work-security.mjs";
 import { koreaDate, maskResidentNumbers } from "./work-input.mjs";
 import { WORK_SCHEMA_VERSION, readSchemaVersion } from "./work-api.mjs";
 import { INTAKE_DAILY_LIMIT, scheduleIntakeMail } from "./work-intake.mjs";
+import { sendIntakePush } from "./work-push.mjs";
 
 export const INTAKE_PATH_PREFIX = "/api/intake/";
 // Turnstile 공개 키(site key). 비밀이 아니다(IndexNow 키와 같음). 위젯을 만든 뒤 채운다(대장 설계 결정 2026-12-01, 23.11절).
@@ -231,7 +232,7 @@ function maskedText(text, maximum) {
  * @param {object} env
  * @param {{ waitUntil?: (promise: Promise<unknown>) => void }} [ctx]
  * @param {{ now?: () => number, log?: (entry: object) => void, turnstileFetch?: typeof fetch, randomUUID?: () => string,
- *   siteKey?: string, turnstileTimeoutMs?: number, createMailMessage?: (from: string, to: string, raw: string) => unknown }} [options] 시험만 넣는다(가짜 siteverify·고정 시각).
+ *   siteKey?: string, turnstileTimeoutMs?: number, createMailMessage?: (from: string, to: string, raw: string) => unknown, pushFetch?: typeof fetch, pushPublicKey?: string }} [options] 시험만 넣는다(가짜 siteverify·고정 시각).
  */
 export async function handleIntakeRequest(request, env, ctx, options = {}) {
   const method = request.method;
@@ -352,6 +353,10 @@ export async function handleIntakeRequest(request, env, ctx, options = {}) {
     const mail = scheduleIntakeMail({ env, db, now, log, createMessage: options.createMailMessage });
     if (typeof ctx?.waitUntil === "function") ctx.waitUntil(mail);
     else await mail;
+    // 휴대폰 푸시 알림(내용 없는 Web Push, work-push.mjs)도 같은 방식으로 뒤에서 보낸다. pushFetch: 시험만 넣는다.
+    const push = sendIntakePush({ env, db, now, log, fetcher: options.pushFetch, publicKey: options.pushPublicKey });
+    if (typeof ctx?.waitUntil === "function") ctx.waitUntil(push);
+    else await push;
     return json(201, { ok: true });
   } catch (error) {
     if (error instanceof IntakeError) {

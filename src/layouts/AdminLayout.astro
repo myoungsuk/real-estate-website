@@ -181,6 +181,9 @@ const speculationRules = {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#ffffff" />
+    {/* 휴대폰 홈 화면에 관리자 화면을 앱처럼 둔다(2026-12-02). 설명 파일은 Access 밖(사이트 맨 위)에 둬야 브라우저가 로그인 없이 읽는다. */}
+    <link rel="manifest" href="/leaders-admin.webmanifest" />
+    <link rel="apple-touch-icon" href="/images/brand/app/admin-apple-180.png" />
     <meta name="description" content={description} />
     <meta name="robots" content="noindex,nofollow,noarchive" />
     <title>{title}</title>
