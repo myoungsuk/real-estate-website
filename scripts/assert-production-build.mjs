@@ -58,8 +58,9 @@ export async function assertProductionBuild({ distDir = "dist" } = {}) {
   assert(sitemapIndex.includes(`${PRODUCTION_ORIGIN}/sitemap-0.xml`), "sitemap index가 Production origin을 사용하지 않습니다.");
   assert(!sitemap.includes("/admin/"), "sitemap에 관리자 URL이 포함되었습니다.");
   assert(!sitemap.includes("/properties/compare/"), "sitemap에 검색 제외 비교 URL이 포함되었습니다.");
-  // 집 내놓기 접수(/sell/)는 공개 전환(설계서 23장 PR ⑤) 전까지 sitemap 밖이다. PR ⑤에서 "있음"으로 바꾼다.
-  assert(!sitemap.includes("/sell/"), "sitemap에 공개 전환 전 집 내놓기 접수 URL이 포함되었습니다.");
+  // 집 내놓기 접수(/sell/)는 공개 전환(설계서 23장 PR ⑤, 2026-12-02)부터 sitemap에 있다. 포스터 주소(?p=)는 넣지 않는다.
+  assert(sitemap.includes(`<loc>${PRODUCTION_ORIGIN}/sell/</loc>`), "sitemap에 집 내놓기 접수 URL이 없습니다.");
+  assert(!sitemap.includes("/sell/?"), "sitemap에 집 내놓기 포스터 주소(?p=)가 포함되었습니다.");
   assert(!sitemap.includes("http://leaderscityhappy.com"), "sitemap에 HTTP URL이 포함되었습니다.");
   assert(
     redirects.trim() === "/sitemap.xml /sitemap-index.xml 301",
@@ -115,9 +116,10 @@ export async function assertProductionBuild({ distDir = "dist" } = {}) {
     }
     if (path === "404.html") continue;
     if (path === "sell/index.html") {
-      // 공개 전환(PR ⑤) 전: noindex,follow · canonical /sell/ · 구글 태그 없음(설계서 23.3절).
-      assert(html.includes('name="robots" content="noindex,follow"'), `${path}: 공개 전환 전 noindex,follow가 없습니다.`);
+      // 공개 전환(PR ⑤, 2026-12-02) 뒤: index,follow · canonical /sell/ · BreadcrumbList · 구글 태그 없음(설계서 23.3절).
+      assert(html.includes('name="robots" content="index,follow"'), `${path}: 집 내놓기 접수 index,follow가 없습니다.`);
       assert(html.includes(`rel="canonical" href="${PRODUCTION_ORIGIN}/sell/"`), `${path}: canonical이 /sell/이 아닙니다.`);
+      assert(html.includes('"@type":"BreadcrumbList"'), `${path}: BreadcrumbList JSON-LD가 없습니다.`);
       assert(!html.includes("googletagmanager.com"), `${path}: 접수 화면에 구글 태그가 실렸습니다.`);
       continue;
     }

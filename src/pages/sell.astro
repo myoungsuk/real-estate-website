@@ -2,14 +2,14 @@
 // 공개 '집 내놓기 접수'(/sell/, 설계서 23장 PR ②). 집주인이 거래 종류·단지·전화 세 칸만 적어 접수하고, 나머지는 '더 적기'로 펼쳐 적는다.
 // 흐름: 주소의 ?p=<포스터 코드>(없으면 홈페이지 접수 'site')로 GET /api/intake/<코드> → 살아 있으면 접수 칸·사람 확인(Turnstile)을 보이고,
 // 404면 접수 칸 없이 전화 안내만 보인다(꺼 둔 포스터·없는 주소·켜기 전을 가르지 않음). 보내기는 POST /api/intake/<코드>.
-// 넣은 값은 요청 본문에만 싣고 주소·브라우저 저장소에 넣지 않는다. 공개 전환(PR ⑤) 전에는 noindex·sitemap 밖·홈/메뉴 고리 없음.
+// 넣은 값은 요청 본문에만 싣고 주소·브라우저 저장소에 넣지 않는다. 공개 전환(PR ⑤, 2026-12-02)부터 색인·sitemap·머리 메뉴·홈 띠로 연다(?p= 주소는 canonical /sell/로 묶임).
 import BaseLayout from "../layouts/BaseLayout.astro";
 import PageIntro from "../components/PageIntro.astro";
 import { complexes, publishedComplexes } from "../lib/complexes";
 import { office, phoneHref, smsHref } from "../lib/site";
 import { INTAKE_CALL_TIME_LABELS, INTAKE_DEAL_KIND_LABELS, INTAKE_LIMITS, INTAKE_MOVE_WHEN_LABELS, intakeComplexSets } from "../lib/work/intake-form.mjs";
 
-// 검색 결과에 보이는 제목·설명(시안 v2 승인 2026-12-01 14:20:11). 색인은 PR ⑤에서 켠다.
+// 검색 결과에 보이는 제목·설명(시안 v2 승인 2026-12-01 14:20:11). 색인은 PR ⑤(2026-12-02)에서 켰다.
 const title = "대전 동구 아파트 집 내놓기 접수 | 행복한부동산";
 const description = "대전 동구 아파트를 매매·전세·월세로 내놓으실 때 거래 종류·단지·전화번호만 남기시면 리더스시티 행복한부동산 대표가 직접 전화드립니다. 전화 접수도 됩니다.";
 // 단추 값은 설계서 23.4절 deal_kind·move_when·call_time 목록 그대로다(통화 편한 때는 하나만 고름).
@@ -52,7 +52,7 @@ const areaSets = publishedComplexes.map((complex) => {
 });
 ---
 
-<BaseLayout {title} {description} noindexFollow googleTag={false} breadcrumbItems={[{ name: "홈", path: "/" }, { name: "집 내놓기", path: "/sell/" }]}>
+<BaseLayout {title} {description} googleTag={false} breadcrumbItems={[{ name: "홈", path: "/" }, { name: "집 내놓기", path: "/sell/" }]}>
   <PageIntro eyebrow="SELL YOUR HOME" title="집 내놓기 접수" description="매매·전세·월세로 내놓으실 집을 세 칸만 적어 주시면 대표가 직접 전화드립니다. 자세한 내용은 통화로 여쭙겠습니다." />
 
   <section class="section si" aria-label="집 내놓기 접수" data-si data-si-complex-sets={JSON.stringify(complexSets)}>

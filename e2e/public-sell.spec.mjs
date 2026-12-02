@@ -15,13 +15,14 @@ function watchErrors(page) {
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const chip = (page, name) => page.locator("label.si__chip", { hasText: new RegExp(`^${name}$`, "u") });
 
-test("/sell/: 공개 전환 전에는 noindex,follow·canonical /sell/·구글 태그 없음, 머리 메뉴에 고리 없음", async ({ page }) => {
+test("/sell/: canonical /sell/·구글 태그 없음, 머리 메뉴 '집 내놓기'가 지금 화면으로 표시됨", async ({ page }) => {
   await setupSell(page);
   await page.goto("/sell/");
   await expect(page).toHaveTitle("대전 동구 아파트 집 내놓기 접수 | 행복한부동산");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/sell\/$/u);
   expect(await page.locator('script:not([src])').evaluateAll((items) => items.some((item) => item.textContent.includes("googletagmanager")))).toBe(false);
-  await expect(page.locator('header a[href="/sell/"]')).toHaveCount(0);
+  await expect(page.locator('header a[href="/sell/"]')).toHaveCount(1);
+  await expect(page.locator('header a[href="/sell/"]')).toHaveAttribute("aria-current", "page");
 });
 
 test("홈페이지 접수(주소에 p 없음): site 코드로 확인하고 미리 고른 단지 없이 세 칸 + 사람 확인을 보인다", async ({ page }) => {
