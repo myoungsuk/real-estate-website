@@ -158,7 +158,8 @@ test("360px 화면에서 메뉴와 빠른 상담이 가로 넘침 없이 동작�
   // 매물 바로 아래 '집 내놓기 접수'(2026-12-02): 칸 안에 들어오고 손가락으로 누를 만한 높이
   const listingSell = page.locator("#listings .hw__sell");
   await expect(listingSell).toHaveAttribute("href", "/sell/");
-  await expect(listingSell).toHaveText("집 내놓기 접수");
+  await expect(listingSell.locator(".hw__sell-main")).toHaveText("집 내놓기 접수하기 →");
+  await expect(listingSell.locator(".hw__sell-note")).toHaveText("집주인이신가요? 여기서 바로 접수하시면 대표가 직접 전화드립니다");
   const sellBox = await listingSell.boundingBox();
   expect(sellBox.height).toBeGreaterThanOrEqual(44);
   expect(sellBox.x).toBeGreaterThanOrEqual(0);
