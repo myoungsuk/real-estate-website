@@ -10,6 +10,7 @@ import {
   intakeComplexList,
   intakeCountsWithAll,
   intakeDealTitle,
+  intakePlaceText,
   intakeErrorText,
   intakeKeepText,
   intakeListQuery,
@@ -189,4 +190,13 @@ test("되살리기 알림: 90일 지남(expired)이면 오늘 밤 다시 휴지�
   for (const reason of ["user", "spam", undefined]) {
     assert.equal(intakeRestoreText("접수 · 가짜", reason), "✓ 지운 접수를 되살렸습니다('접수 · 가짜'). 접수함에서 다시 볼 수 있습니다.");
   }
+});
+
+test("intakePlaceText: 공개 단지는 이름, 이름 단추로 고른 곳은 그 이름만, '그 외'에 적은 곳은 '(직접 적음)'을 붙인다", () => {
+  const complexes = [{ slug: "leaders-city-5", name: "리더스시티 5블록" }];
+  assert.equal(intakePlaceText({ complexSlug: "leaders-city-5", place: "", dong: "503" }, complexes), "리더스시티 5블록 503동");
+  assert.equal(intakePlaceText({ complexSlug: null, place: "위드힐", dong: "102" }, complexes), "위드힐 102동");
+  assert.equal(intakePlaceText({ complexSlug: null, place: "천동휴먼시아", dong: "" }, complexes), "천동휴먼시아");
+  assert.equal(intakePlaceText({ complexSlug: null, place: "대동 새아파트", dong: "12" }, complexes), "대동 새아파트(직접 적음) 12동");
+  assert.equal(intakePlaceText({ complexSlug: "sinheung-sk-view", place: "", dong: "" }, complexes), "목록에 없는 단지");
 });

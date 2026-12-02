@@ -157,6 +157,12 @@ export function hasUnitNumber(text, ho = "") {
   return new RegExp(`(^|[^0-9A-Za-z])${digits}(?![0-9A-Za-z\\p{Script=Hangul}])`, "u").test(value);
 }
 
+// 공개 접수 화면 '어느 단지예요?' 단추(2026-12-02 사용자 요청). 공개 단지 중 아래 단지만 단추로 두고(면적 단추가 나옴),
+// 공개 단지 자료가 없는 단지는 이름 단추로 둔다(고르면 소재지 글에 그 이름이 실리고 면적은 숫자 칸). 나머지는 '그 외'에서 직접 적는다.
+// 서버는 이 목록과 상관없이 공개 단지(intakeComplexSets)를 그대로 받는다.
+export const INTAKE_COMPLEX_CHIP_SLUGS = Object.freeze(["leaders-city-4", "leaders-city-5"]);
+export const INTAKE_NAMED_PLACES = Object.freeze(["위드힐", "천동휴먼시아"]);
+
 export function intakeComplexSets(complexes) {
   const published = (Array.isArray(complexes) ? complexes : []).filter((complex) => complex?.status === "published" && typeof complex.slug === "string");
   return {

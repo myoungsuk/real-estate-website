@@ -7,7 +7,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import PageIntro from "../components/PageIntro.astro";
 import { complexes, publishedComplexes } from "../lib/complexes";
 import { office, phoneHref, smsHref } from "../lib/site";
-import { INTAKE_CALL_TIME_LABELS, INTAKE_DEAL_KIND_LABELS, INTAKE_LIMITS, INTAKE_MOVE_WHEN_LABELS, intakeComplexSets } from "../lib/work/intake-form.mjs";
+import { INTAKE_CALL_TIME_LABELS, INTAKE_COMPLEX_CHIP_SLUGS, INTAKE_DEAL_KIND_LABELS, INTAKE_LIMITS, INTAKE_MOVE_WHEN_LABELS, INTAKE_NAMED_PLACES, intakeComplexSets } from "../lib/work/intake-form.mjs";
 
 // 검색 결과에 보이는 제목·설명(시안 v2 승인 2026-12-01 14:20:11). 색인은 PR ⑤(2026-12-02)에서 켰다.
 const title = "대전 동구 아파트 집 내놓기 접수 | 행복한부동산";
@@ -26,7 +26,9 @@ const unitText = (label: string) => {
 };
 // 고를 수 있는 단지와 분양·공공임대가 섞인 단지는 Worker 접수 API와 같은 intakeComplexSets로 정하고, 화면 검사에 그대로 넘긴다.
 const complexSets = intakeComplexSets(complexes);
-const areaSets = publishedComplexes.map((complex) => {
+// 단지 단추는 공개 단지 중 INTAKE_COMPLEX_CHIP_SLUGS 순서대로, 그 뒤에 이름 단추(INTAKE_NAMED_PLACES)와 '그 외'(2026-12-02 사용자 요청).
+const chipComplexes = INTAKE_COMPLEX_CHIP_SLUGS.map((slug) => publishedComplexes.find((complex) => complex.slug === slug)).filter((complex) => complex !== undefined);
+const areaSets = chipComplexes.map((complex) => {
   const categories = [...new Set(complex.unitGroups.map((unit) => unit.category))].sort((a, b) => Number(a.includes("임대")) - Number(b.includes("임대")));
   const mixed = complexSets.mixedComplexSlugs.includes(complex.slug);
   return {
@@ -101,15 +103,18 @@ const areaSets = publishedComplexes.map((complex) => {
           <fieldset class="si__q">
             <legend><span class="si__qnum" aria-hidden="true">2</span>어느 단지예요?</legend>
             <div class="si__chips si__chips--2">
-              {publishedComplexes.map((complex) => (
+              {chipComplexes.map((complex) => (
                 <label class="si__chip"><input type="radio" name="si-complex" value={complex.slug} /><span>{complex.name}</span></label>
               ))}
-              <label class="si__chip"><input type="radio" name="si-complex" value="direct" /><span>다른 곳</span></label>
+              {INTAKE_NAMED_PLACES.map((name) => (
+                <label class="si__chip"><input type="radio" name="si-complex" value={`place:${name}`} /><span>{name}</span></label>
+              ))}
+              <label class="si__chip"><input type="radio" name="si-complex" value="direct" /><span>그 외</span></label>
             </div>
             <p class="si__preset" data-si-preset hidden>엘리베이터 포스터를 보고 오셔서 <b data-si-preset-name></b>를 미리 골라 두었습니다. 다르면 바꿔 주세요.</p>
             <div class="si__direct" data-si-direct hidden>
               <label for="si-place">단지 이름 또는 주소</label>
-              <input id="si-place" maxlength={INTAKE_LIMITS.place} autocomplete="off" placeholder="예: 천동 휴먼시아" />
+              <input id="si-place" maxlength={INTAKE_LIMITS.place} autocomplete="off" placeholder="예: ○○아파트 또는 도로명 주소" />
             </div>
           </fieldset>
 
@@ -372,7 +377,11 @@ const areaSets = publishedComplexes.map((complex) => {
       money.textContent = parts.length ? parts.join(" / ") : moneyHint;
     };
 
-    // 단지를 고르면 그 단지 면적 단추만 보인다. '다른 곳'이면 숫자 칸. 단지를 바꾸면 고른 면적을 지운다.
+    // 이름 단추(place:<이름>)와 '그 외'(direct)는 공개 단지 자료가 없어 소재지 글로 보내고 면적은 숫자 칸으로 받는다.
+    const isPlaceChoice = (value: string) => value === "direct" || value.startsWith("place:");
+    const placeOf = (value: string) => (value === "direct" ? place.value : value.startsWith("place:") ? value.slice("place:".length) : "");
+
+    // 단지를 고르면 그 단지 면적 단추만 보인다. 이름 단추·'그 외'면 숫자 칸. 단지를 바꾸면 고른 면적을 지운다.
     let lastComplex = "";
     const showArea = () => {
       const complex = checked("si-complex")?.value ?? "";
@@ -384,8 +393,8 @@ const areaSets = publishedComplexes.map((complex) => {
       }
       for (const set of root.querySelectorAll<HTMLElement>("[data-si-area-set]")) set.hidden = set.dataset.siAreaSet !== complex;
       areaEmpty.hidden = complex !== "";
-      areaUnknown.hidden = complex === "" || complex === "direct";
-      areaDirect.hidden = complex !== "direct";
+      areaUnknown.hidden = complex === "" || isPlaceChoice(complex);
+      areaDirect.hidden = !isPlaceChoice(complex);
       // 분양·공공임대가 섞인 단지는 묶음마다 '면적 모름'이 있으니, 맨 끝 '모름'은 둘 다 모를 때로 쓴다.
       q("[data-si-area-unknown-text]").textContent = mixedComplexSlugs.includes(complex) ? "둘 다 모름" : "모름";
       // 공공임대 면적을 고르면 단정하지 않는 안내만 보인다(접수는 막지 않음).
@@ -413,7 +422,7 @@ const areaSets = publishedComplexes.map((complex) => {
       const mixed = mixedComplexSlugs.includes(complex);
       let tenure = "";
       let areaClass: string | null = null;
-      if (complex === "direct") {
+      if (isPlaceChoice(complex)) {
         areaClass = digitsOf(areaInput.value) || null;
       } else if (area) {
         if (area.hasAttribute("data-si-area-unknown-input")) tenure = mixed ? "unsure" : "";
@@ -428,8 +437,8 @@ const areaSets = publishedComplexes.map((complex) => {
         phone: phone.value,
         ownerName: q<HTMLInputElement>("#si-name").value,
         dealKind: trade,
-        complexSlug: complex && complex !== "direct" ? complex : null,
-        place: complex === "direct" ? place.value : "",
+        complexSlug: complex && !isPlaceChoice(complex) ? complex : null,
+        place: placeOf(complex),
         dong: q<HTMLInputElement>("#si-dong").value,
         ho: q<HTMLInputElement>("#si-ho").value,
         tenure,
