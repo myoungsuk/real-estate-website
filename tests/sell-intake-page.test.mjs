@@ -37,7 +37,7 @@ test("/sell/은 공개 전환(PR ⑤) 뒤: 색인 허용·구글 태그 끔·sit
   );
   assert.match(
     home,
-    /<a class="hw__all" href="\/properties\/">[\s\S]*?<a class="hw__sell" href="\/sell\/">집 내놓기 접수<\/a>[\s\S]*?<a class="hw__naver"[\s\S]*id="home-find-heading"/u,
+    /<a class="hw__all" href="\/properties\/">[\s\S]*?<a class="hw__sell" href="\/sell\/">\s*<span class="hw__sell-main">집 내놓기 접수하기 <span aria-hidden="true">→<\/span><\/span>\s*<span class="hw__sell-note">집주인이신가요\? 여기서 바로 접수하시면 대표가 직접 전화드립니다<\/span>\s*<\/a>[\s\S]*?<a class="hw__naver"[\s\S]*id="home-find-heading"/u,
     "매물 바로 아래 줄: 현재 매물 보기 다음, 네이버 지도 앞",
   );
   assert.match(llms, /\[집 내놓기 접수\]\(\$\{absolute\("\/sell\/"\)\}\)/u);
