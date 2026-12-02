@@ -100,6 +100,8 @@ const structuredData = {
       {naverListings.length > 0 && (
         <div class="hw__more">
           <a class="hw__all" href="/properties/">현재 매물 {naverListings.length}건 보기</a>
+          {/* 매물 바로 아래 집주인 고리(2026-12-02 사용자 "매물 아래에 넣어"). 아래 남색 띠는 그대로 둔다. */}
+          <a class="hw__sell" href="/sell/">집 내놓기 접수</a>
           <a class="hw__naver" href={office.naverListingsUrl} target="_blank" rel="noopener noreferrer">네이버 지도에서 매물 보기 <span aria-hidden="true">↗</span></a>
         </div>
       )}
