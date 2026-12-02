@@ -155,6 +155,15 @@ test("360px 화면에서 메뉴와 빠른 상담이 가로 넘침 없이 동작�
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 
+  // 매물 바로 아래 '집 내놓기 접수'(2026-12-02): 칸 안에 들어오고 손가락으로 누를 만한 높이
+  const listingSell = page.locator("#listings .hw__sell");
+  await expect(listingSell).toHaveAttribute("href", "/sell/");
+  await expect(listingSell).toHaveText("집 내놓기 접수");
+  const sellBox = await listingSell.boundingBox();
+  expect(sellBox.height).toBeGreaterThanOrEqual(44);
+  expect(sellBox.x).toBeGreaterThanOrEqual(0);
+  expect(sellBox.x + sellBox.width).toBeLessThanOrEqual(360.5);
+
   const quickLinks = page.getByRole("complementary", { name: "빠른 상담" }).getByRole("link");
   await expect(quickLinks).toHaveCount(3);
   for (const link of await quickLinks.all()) {

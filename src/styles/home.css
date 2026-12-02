@@ -919,6 +919,7 @@
 
   /* ② 단추를 누르면 0.1초 97%로 눌린다. 눌린 동안 투명 칸(::before)을 반대로 키워 누름 영역은 그대로 둔다. */
   .hw__board .hw__all,
+  .hw__board .hw__sell,
   .listing-pager--sheet .listing-sort button,
   .listing-pagination--sheet button,
   .home-find__row a,
@@ -929,6 +930,7 @@
   }
 
   .hw__board .hw__all::before,
+  .hw__board .hw__sell::before,
   .listing-pager--sheet .listing-sort button::before,
   .listing-pagination--sheet button::before,
   .home-find__row a::before,
@@ -940,6 +942,7 @@
   }
 
   .hw__board .hw__all:active,
+  .hw__board .hw__sell:active,
   .listing-pager--sheet .listing-sort button:active,
   .listing-pagination--sheet button:active:not(:disabled),
   .home-find__row a:active,
@@ -949,6 +952,7 @@
   }
 
   .hw__board .hw__all:active::before,
+  .hw__board .hw__sell:active::before,
   .listing-pager--sheet .listing-sort button:active::before,
   .listing-pagination--sheet button:active:not(:disabled)::before,
   .home-find__row a:active::before,

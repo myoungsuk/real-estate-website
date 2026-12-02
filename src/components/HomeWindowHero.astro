@@ -169,6 +169,22 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
     text-decoration: none;
   }
 
+  /* 집 내놓기 접수: 검은 '현재 매물' 단추보다 한 단계 약하게 흰 바탕·남색 테두리 */
+  .hw__board .hw__sell {
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 20px;
+    border: 2px solid var(--hw-navy);
+    border-radius: 2px;
+    color: var(--hw-navy);
+    background: var(--hw-paper);
+    font-size: 1rem;
+    font-weight: 800;
+    text-decoration: none;
+  }
+
   .hw__board .hw__naver {
     min-height: 44px;
     display: inline-flex;
@@ -317,7 +333,7 @@ const portraitSrcSet = getResponsivePublicImageSrcSet(portrait.src);
     }
 
     .hw__board .hw__more {
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1fr) auto auto;
       align-items: center;
       gap: 16px;
     }

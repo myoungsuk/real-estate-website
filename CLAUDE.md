@@ -248,7 +248,7 @@ npm run sync:external:dry-run
 - sitemap과 robots.txt를 제공한다.
 - 필터·정렬 쿼리는 사이트맵에서 제외하고 기본 목록 canonical로 통합한다. 비교 페이지도 sitemap에서 제외하고 `noindex,follow`와 `/properties/` canonical을 사용한다. 초안·종료 매물과 Preview는 색인 대상에서 제외한다.
 - 관리자 화면은 sitemap과 `llms.txt`에서 제외하고 `noindex`, `no-store`를 적용한다.
-- `/sell/`은 2026-12-02 공개 전환 PR부터 색인(`index,follow`)하고 sitemap·`llms.txt`·`BreadcrumbList`를 두며, 머리 메뉴 '매물' 다음 '집 내놓기'(남색 테두리 알약)와 홈 '조건으로 찾기' 아래 남색 띠로 들어온다. 포스터 주소 `/sell/?p=`는 canonical `/sell/`로 묶고 `robots.txt`로 막지 않는다(막으면 로봇이 canonical을 읽지 못함). 접수 화면에는 구글 태그를 싣지 않는다.
+- `/sell/`은 2026-12-02 공개 전환 PR부터 색인(`index,follow`)하고 sitemap·`llms.txt`·`BreadcrumbList`를 두며, 머리 메뉴 '매물' 다음 '집 내놓기'(남색 테두리 알약), 홈 매물 바로 아래 줄 '집 내놓기 접수' 단추(2026-12-02 사용자 "매물 아래에 넣어"), 홈 '조건으로 찾기' 아래 남색 띠로 들어온다. 포스터 주소 `/sell/?p=`는 canonical `/sell/`로 묶고 `robots.txt`로 막지 않는다(막으면 로봇이 canonical을 읽지 못함). 접수 화면에는 구글 태그를 싣지 않는다.
 - `llms.txt`는 보조 안내 파일이며 검색·AI 인용을 보장한다고 표현하지 않는다.
 - Google Search Console과 네이버 Search Advisor의 소유 확인 파일은 원본 이름과 내용을 유지해 `public/`에 둔다.
 - 실제 검색 등록과 색인 요청은 배포·도메인·운영자 공개 검수 후 수행한다.

@@ -35,6 +35,11 @@ test("/sell/은 공개 전환(PR ⑤) 뒤: 색인 허용·구글 태그 끔·sit
     /id="home-find-heading"[\s\S]*<a class="home-sell__go" href="\/sell\/">집 내놓기 접수<\/a>\s*<a href=\{phoneHref\}>전화로 내놓기<\/a>[\s\S]*id="area-guide-heading"/u,
     "홈 띠는 조건으로 찾기와 단지 구역 사이",
   );
+  assert.match(
+    home,
+    /<a class="hw__all" href="\/properties\/">[\s\S]*?<a class="hw__sell" href="\/sell\/">집 내놓기 접수<\/a>[\s\S]*?<a class="hw__naver"[\s\S]*id="home-find-heading"/u,
+    "매물 바로 아래 줄: 현재 매물 보기 다음, 네이버 지도 앞",
+  );
   assert.match(llms, /\[집 내놓기 접수\]\(\$\{absolute\("\/sell\/"\)\}\)/u);
   assert.match(assertBuild, /path === "sell\/index\.html"/u);
 });
