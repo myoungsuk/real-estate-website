@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-07",
+  "updatedAt": "2026-12-08",
   "items": {
     "2640120487": {
       "source": "manual",
@@ -69,12 +69,12 @@
     },
     "2660550000": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2660554431": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2660571107": {
@@ -84,7 +84,7 @@
     },
     "2660584009": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2660588655": {
@@ -92,19 +92,14 @@
       "lastSeenAt": "2026-12-07",
       "lastReviewedAt": null
     },
-    "2660826177": {
-      "source": "bank",
-      "lastSeenAt": "2026-12-07",
-      "lastReviewedAt": null
-    },
     "2660826830": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2660827595": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2660845192": {
@@ -124,17 +119,17 @@
     },
     "2661535738": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2661536401": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2661675641": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2661852327": {
@@ -149,7 +144,7 @@
     },
     "2662315983": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2662349408": {
@@ -189,37 +184,37 @@
     },
     "2662763820": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2662764390": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2662764631": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2662765926": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2662768643": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2662769063": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2662769727": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2662772860": {
@@ -239,7 +234,7 @@
     },
     "2662897981": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2662902993": {
@@ -259,7 +254,7 @@
     },
     "2663057304": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2663060950": {
@@ -269,37 +264,37 @@
     },
     "2663243480": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2663243981": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2663426060": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2663426225": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2663426349": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2663426627": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2663426870": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2663672512": {
@@ -309,7 +304,7 @@
     },
     "2663675101": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2663985354": {
@@ -364,42 +359,37 @@
     },
     "2665567134": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2665567809": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
-      "lastReviewedAt": null
-    },
-    "2665568373": {
-      "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2665591248": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2665592584": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2665592668": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2665592927": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2665593180": {
       "source": "bank",
-      "lastSeenAt": "2026-12-07",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     },
     "2665597203": {
@@ -447,6 +437,16 @@
       "lastSeenAt": "2026-12-07",
       "lastReviewedAt": null
     },
+    "2666292812": {
+      "source": "bank",
+      "lastSeenAt": "2026-12-08",
+      "lastReviewedAt": null
+    },
+    "2666292973": {
+      "source": "bank",
+      "lastSeenAt": "2026-12-08",
+      "lastReviewedAt": null
+    },
     "2666293486": {
       "source": "woori",
       "lastSeenAt": "2026-12-07",
@@ -455,6 +455,11 @@
     "2666295194": {
       "source": "woori",
       "lastSeenAt": "2026-12-07",
+      "lastReviewedAt": null
+    },
+    "2666521681": {
+      "source": "bank",
+      "lastSeenAt": "2026-12-08",
       "lastReviewedAt": null
     }
   }

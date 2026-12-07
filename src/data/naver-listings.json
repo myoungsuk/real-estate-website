@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-07",
+  "checkedAt": "2026-12-08",
   "items": [
     {
       "id": "2645736151",
@@ -196,20 +196,6 @@
       "registeredAt": "2026-11-10",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2660827595"
-    },
-    {
-      "id": "2660826177",
-      "title": "리더스시티 4블록",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "4억 9,000",
-      "areaLabel": "99㎡ · 전용 74㎡",
-      "floorLabel": "고/29층",
-      "direction": "남동향",
-      "summary": "초등학교 전망이 탁 트였어요. 시스템에어컨5대외 옵션 설치",
-      "registeredAt": "2026-11-10",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2660826177"
     },
     {
       "id": "2661675641",
@@ -1024,20 +1010,6 @@
       "url": "https://fin.land.naver.com/articles/2665593180"
     },
     {
-      "id": "2665568373",
-      "title": "아침LH",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "3억 8,500",
-      "areaLabel": "112㎡ · 전용 84㎡",
-      "floorLabel": "12/25층",
-      "direction": "남동향",
-      "summary": "로얄동 즉시입주가능 전망좋아요",
-      "registeredAt": "2026-12-03",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2665568373"
-    },
-    {
       "id": "2665592927",
       "title": "리더스시티 5블록",
       "propertyType": "아파트",
@@ -1274,6 +1246,48 @@
       "registeredAt": "2026-12-01",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2665195715"
+    },
+    {
+      "id": "2666292812",
+      "title": "리더스시티 5블록",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "3억 8,000",
+      "areaLabel": "81㎡ · 전용 59㎡",
+      "floorLabel": "저/29층",
+      "direction": "남동향",
+      "summary": "소나무가 보이는 예쁜 단지뷰 부출입구 동으로 생활편리한 동",
+      "registeredAt": "2026-12-07",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2666292812"
+    },
+    {
+      "id": "2666521681",
+      "title": "리더스시티 4블록",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억 5,500",
+      "areaLabel": "99㎡ · 전용 74㎡",
+      "floorLabel": "고/29층",
+      "direction": "남동향",
+      "summary": "급매 초등학교 전망이 탁 트였어요. 시스템에어컨5대외 옵션...",
+      "registeredAt": "2026-12-07",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2666521681"
+    },
+    {
+      "id": "2666292973",
+      "title": "리더스시티 5블록",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "5억 3,000",
+      "areaLabel": "113㎡ · 전용 84㎡",
+      "floorLabel": "중/29층",
+      "direction": "남서향",
+      "summary": "엘리베이터2대로 출퇴근이 편한 집. 중앙광장과...",
+      "registeredAt": "2026-12-07",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2666292973"
     }
   ]
 }
