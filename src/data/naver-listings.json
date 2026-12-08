@@ -702,34 +702,6 @@
       "url": "https://fin.land.naver.com/articles/2660588655"
     },
     {
-      "id": "2660283387",
-      "title": "어진마을 102동",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "2억 6,500",
-      "areaLabel": "78㎡ · 전용 59.44㎡",
-      "floorLabel": "저/18층",
-      "direction": null,
-      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
-      "registeredAt": "2026-11-07",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2660283387"
-    },
-    {
-      "id": "2660283659",
-      "title": "신흥SK뷰 109동",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "5억 3,000",
-      "areaLabel": "100㎡ · 전용 74.93㎡",
-      "floorLabel": "25/33층",
-      "direction": null,
-      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
-      "registeredAt": "2026-11-07",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2660283659"
-    },
-    {
       "id": "2663426060",
       "title": "대전르에브스위첸1단지",
       "propertyType": "아파트분양권",
@@ -840,20 +812,6 @@
       "registeredAt": "2026-11-21",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2663243981"
-    },
-    {
-      "id": "2660284315",
-      "title": "천동 복합상가 168㎡",
-      "propertyType": "상가점포",
-      "tradeType": "monthly-rent",
-      "priceLabel": "6,000/355",
-      "areaLabel": "계약 299.04㎡ · 전용 168.8㎡",
-      "floorLabel": "4/6층",
-      "direction": null,
-      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
-      "registeredAt": "2026-11-07",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2660284315"
     },
     {
       "id": "2663985354",
@@ -1288,6 +1246,20 @@
       "registeredAt": "2026-12-07",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2666292973"
+    },
+    {
+      "id": "2666293240",
+      "title": "리더스시티 5블록 506동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억 7,000",
+      "areaLabel": "100㎡ · 전용 74.52㎡",
+      "floorLabel": "8/28층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-07",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2666293240"
     }
   ]
 }
