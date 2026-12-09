@@ -19,12 +19,12 @@
 
 1. **글 초안과 계약서 AI는 Anthropic Claude API(Messages)를 쓴다.** 모델은 설정값으로 두고 처음 값은 Opus 5.5(`claude-opus-5-5`)다. 사진(계약서 사본)은 base64 이미지 블록으로 보낸다.
 2. **공식 SDK `@anthropic-ai/sdk`를 쓴다.** ADR-011 결정 5의 "SDK 없이 직접 `fetch`"를 바꾼다. 시험은 SDK에 가짜 `fetch`를 넣어 실제 API를 부르지 않는다. SDK 자동 재시도는 0번(`maxRetries: 0`), 요청 시간 제한은 12분이다. 생성 요청을 다시 보내면 비용이 다시 들기 때문이다.
-3. **화면 요청은 예산 예약과 대기(`queued`) 행만 넣고, 1분 예약(`* * * * *`)이 행을 잡아 그 자리에서 Claude를 부른다.** 행을 잡으면 14분 임대(lease)를 걸고, 스트리밍으로 받아 끝까지 모은 결과를 같은 실행에서 검사해 D1에 쓴다. 한 번 깨어날 때 최대 3행을 부른다. 임대가 지나도록 끝나지 않은 행은 `AI_STATE_UNKNOWN`으로 닫고 예약한 비용은 되돌리지 않는다(실제로 요금이 붙었을 수 있음).
+3. **화면 요청은 예산 예약과 대기(`queued`) 행만 넣고, 1분 예약(`* * * * *`)이 행을 잡아 그 자리에서 Claude를 부른다.** 행을 잡으면 14분 임대(lease)를 걸고, 스트리밍으로 받아 끝까지 모은 결과를 같은 실행에서 검사해 D1에 쓴다. 한 번 깨어날 때 최대 3행을 함께(동시에) 부른다(12분 × 3이 15분 벽시계를 넘지 않게). 임대가 지나도록 끝나지 않은 행은 `AI_STATE_UNKNOWN`으로 닫고 예약한 비용은 되돌리지 않는다(실제로 요금이 붙었을 수 있음).
 4. **Anthropic 쪽에 결과를 맡겨 두는 단계가 없다.** 결과는 부른 Worker 실행 안에서 바로 D1로 간다. 그래서 OpenAI의 '약 10분 임시 보관 → `expired`' 규칙은 새 행에는 없다. 그 전에 만든 OpenAI 행의 처리는 설계서 14.12절을 따른다.
 5. **D1 구조는 바꾸지 않는다(마이그레이션 없음).** 열 이름(`ai_jobs.openai_response_id`, `blog_drafts.openai_response_id` 등)은 그대로 두고 뜻만 바꾼다: 행을 잡은 동안 `claim:<uuid>`, 끝나면 Claude 메시지 ID(`msg_…`).
 6. **설정은 Worker Secret `ANTHROPIC_API_KEY`·`ANTHROPIC_MODEL`·`ANTHROPIC_MODEL_BLOG`·`ANTHROPIC_MODEL_CONTRACT`·`ANTHROPIC_EFFORT`·`ANTHROPIC_MAX_OUTPUT_TOKENS`·`ANTHROPIC_PRICES_JSON`이다.** 글 초안·계약서 AI는 `OPENAI_*`를 읽지 않고, `OPENAI_IMAGE_DETAIL`은 없앤다. 카드 배경 그림만 `OPENAI_API_KEY`·`OPENAI_MODEL_IMAGE`·`OPENAI_PRICES_JSON`을 계속 읽는다.
 7. **모델이 거절하면 서버 쪽 대체 모델(`fallbacks: "default"`)로 다시 받는다.** 그래도 거절이면 결과 오류로 닫는다.
-8. **사진 한 장이 base64로 10MB(원본 약 7.5MB)를 넘으면 보내기 전에 거절한다.** 계약서 사본은 올릴 때 10MB까지 받으므로 이 사이(약 7.5 ~ 10MB)의 사본은 AI로 보내지 못한다.
+8. **사진 한 장이 base64로 10MB(원본 약 7.5MB)를 넘으면 보내기 전에 거절한다.** 계약서 사본은 올릴 때 10MB까지 받으므로 이 사이(약 7.5 ~ 10MB)의 사본은 AI로 보내지 못한다. 근거: Claude 공식 Vision 문서(https://platform.claude.com/docs/en/build-with-claude/vision, 2026-12-09 대장 확인) 한 장 10MB(base64)·요청 전체 32MB, 긴 변 2,576px·4,784토큰을 넘으면 줄여서 읽음.
 
 ## 이유
 
@@ -55,7 +55,7 @@
 부정·주의:
 
 - **국외 이전 받는 곳이 바뀐다.** 계약서 사본이 Anthropic, PBC(미국)로 간다. 처리방침 8항을 같은 PR에서 고친다. Anthropic은 API 입력·출력을 학습에 쓰지 않고 받은 날부터 30일 안에 지운다. 다만 이용 정책 위반으로 표시되면 최대 2년 보관할 수 있다(근거 주소는 설계서 14.12절).
-- **예약 한 번이 최대 3행을 순서대로 부르면 12분 요청 3개가 15분 벽시계를 넘을 수 있다.** 실제 시간 측정 전이다(**추가 확인 필요**, 날개-2 코드에서 3행을 동시에 부르는지 확인).
+- **출력 상한 64,000(effort `xhigh`, 사용자 결정)이면 긴 요청이 12분 시간 제한에 걸릴 수 있다.** 그 행은 `AI_STATE_UNKNOWN`이고 예약 비용을 돌려주지 않는다. 3행은 함께 부르므로 15분 벽시계는 넘지 않게 했지만 실제 시간은 측정 전이다(**추가 확인 필요**).
 - **임대 중에 Worker가 끊기면 비용이 붙었는지 알 수 없다.** 그 행은 `AI_STATE_UNKNOWN`이고 예약 비용을 되돌리지 않는다(많이 세는 쪽).
 - **값 단가가 바뀐다.** Opus 5.5는 100만 토큰당 입력 4달러·출력 20달러다(Anthropic 가격표, 2026-12-09 확인). `ANTHROPIC_PRICES_JSON`에 넣는다.
 - 카드 배경 그림은 OpenAI에 남으므로 OpenAI 키·예산 상한도 그 기능 몫으로 남는다. 그 요청은 운영자가 쓴 장면 설명(200자, 개인정보 꼴 막음)만 보낸다.
