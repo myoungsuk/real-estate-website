@@ -182,16 +182,17 @@ test("CSP는 Cloudflare Web Analytics와 Google 태그 공식 도메인만 추�
   assert.doesNotMatch(privacy, /분석 쿠키도 사용하지 않습니다/);
 });
 
-test("처리방침에 계약서 사본 AI 일정 뽑기의 OpenAI 국외 이전·AI 결과 30일 보관이 있다(사용자 승인 2026-11-24 09:23 '이대로 올림')", async () => {
+test("처리방침에 계약서 사본 AI 일정 뽑기의 Anthropic 국외 이전·AI 결과 30일 보관이 있다(사용자 승인 2026-11-24 09:23 '이대로 올림', 받는 곳은 2026-12-09 Claude API로 바꿈)", async () => {
   const privacy = await readSource("src/pages/privacy.astro");
   assert.match(privacy, /중개 업무\(상담 기록, 계약 일정·안내·상담 약속과 할 일 관리, 계약서 사본에서 일정 뽑기, 매출장부 정리, 현장·서류 사진 보관\)/u);
   assert.match(privacy, /<p>AI가 뽑은 일정 결과\(뽑은 값과 근거 글\): 거래에 넣거나 취소한 뒤, 또는 손대지 않은 채 30일이 지나면 지웁니다\./u);
-  assert.match(privacy, /<p>이전받는 자: OpenAI OpCo, LLC\(미국\), 연락처: dpo@openai\.com<\/p>/u);
-  assert.match(privacy, /AI 학습에 쓰지 않고, 처리하는 동안 약 10분 임시 보관한 뒤 지웁니다\. 다만 남용 감시를 위해 최대 30일 보관할 수 있고/u);
+  assert.match(privacy, /<p>이전받는 자: Anthropic, PBC\(미국\), 연락처: dpo@anthropic\.com<\/p>/u);
+  assert.match(privacy, /AI 학습에 쓰지 않고, 받은 날부터 30일 안에 지웁니다\. 다만 이용 정책 위반으로 표시된 자료는 최대 2년 보관할 수 있고/u);
   assert.match(privacy, /사무소가 주민등록번호를 가렸다고 확인한 사본만 보냅니다\./u);
   // 8항 안(9항 앞)에 있어야 국외 이전 항목으로 읽힌다.
   const eighth = privacy.slice(privacy.indexOf("<h2>8. 처리 위탁과 국외 이전</h2>"), privacy.indexOf("<h2>9. "));
-  assert.match(eighth, /OpenAI OpCo, LLC/u);
+  assert.match(eighth, /Anthropic, PBC/u);
+  assert.doesNotMatch(eighth, /OpenAI/u);
 });
 
 test("처리방침에 직접 넣은 일정(거래 없는 일정)의 처리 정보·1년 자동 삭제·캘린더 이전 항목이 있다(6·7·8항 사용자 승인 2026-11-26 09:18·09:30)", async () => {
@@ -236,7 +237,8 @@ test("처리방침에 집 내놓기 접수에서 받는 항목·보관 기준·�
   has(section(6), "<p>집 내놓기 접수: 1항의 접수 내용. 사무소가 연락한 뒤 손님 기록으로 옮기면 위 손님 기록과 같이 처리합니다.</p>", "6항 접수");
   has(section(7), "그렇지 않아도 접수한 날부터 90일이 지나면 하루 안에 휴지통으로 옮기고, 휴지통에서 7일 뒤 영구 삭제합니다.", "7항 90일");
   has(section(8), "이전 항목: 1항의 집 내놓기 접수 내용과 6항의 정보", "8항 이전 항목");
-  has(privacy, "최근 개정일: 2026년 12월 1일 (집 내놓기 접수 화면에서 받는 항목·처리 근거·보관 기준과 Turnstile 확인 추가)", "개정일");
+  // 개정일 줄은 그 뒤 개정(2026-12-09 계약서 AI 받는 곳을 Anthropic으로)이 덮어쓴다.
+  has(privacy, "최근 개정일: 2026년 12월 9일 (계약서 사본 AI 일정 뽑기의 국외 이전 받는 곳을 OpenAI에서 Anthropic으로 바꿈)", "개정일");
 });
 
 test("Google 태그는 공개 레이아웃의 Production 빌드와 운영 도메인에서만 실행된다", async () => {
