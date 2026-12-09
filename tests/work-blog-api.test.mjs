@@ -498,6 +498,8 @@ test("TK-63 Claude 부르기 실패 세 갈래(2026-12-09 대장 확정판): 스
     [streamBreak(), "unknown", "AI_STATE_UNKNOWN", undefined],
     [stallAfterStart(), "unknown", "AI_STATE_UNKNOWN", 50],
     [hangBeforeHeaders(), "unknown", "AI_STATE_UNKNOWN", 50], // 첫 이벤트 전이라도 시간 초과는 돌려주지 않음
+    [completed(sampleResult(), { stop: false }), "unknown", "AI_STATE_UNKNOWN", undefined], // 끝 신호(message_stop) 없이 끝남
+    [completed(sampleResult(), { stopReason: null }), "unknown", "AI_STATE_UNKNOWN", undefined], // 끝 이유(stop_reason) 없이 끝남
   ];
   for (const [respond, status, code, claudeTimeoutMs] of after) {
     const result = await runOneDraft(respond, { claudeTimeoutMs });
@@ -510,6 +512,33 @@ test("TK-63 Claude 부르기 실패 세 갈래(2026-12-09 대장 확정판): 스
     assert.equal((await cron(result.env, next, { now: NOW + 120_000 })).blog.outcome, "idle");
     assert.equal(next.calls.length, 0);
   }
+});
+
+test("만들 때의 출력 상한·모델·생각 깊이로 보낸다: 만든 뒤 설정을 바꿔도 1분 예약은 만들 때 값(보낼 내용에 실은 출력 상한)을 쓰고, 출력 상한이 없는 보낼 내용은 보내지 않고 예약을 되돌린다", async (t) => {
+  installNetworkTrap(t);
+  const { database, env } = blogDb();
+  await setLimits(env);
+  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "live" } });
+  assert.equal(made.status, 201, JSON.stringify(made.json));
+  // 만든 뒤 설정을 바꿈(출력 상한 2,000·다른 모델·다른 깊이).
+  const changed = { ...env, ANTHROPIC_MAX_OUTPUT_TOKENS: "2000", ANTHROPIC_MODEL: FAKE_FALLBACK_MODEL, ANTHROPIC_EFFORT: "low" };
+  const claude = scriptedClaude([completed(sampleResult())]);
+  await cron(changed, claude);
+  const [call] = claude.calls;
+  assert.deepEqual([call.body.max_tokens, call.body.model, call.body.output_config.effort], [FAKE_MAX_OUTPUT, FAKE_MODEL, "xhigh"], "만들 때 값");
+  assert.equal(draftRows(database)[0].status, "completed");
+
+  // 출력 상한이 빠진 보낼 내용(이 판 전에 만든 queued 행의 꼴)은 Claude를 부르지 않고 failed·예약 되돌림.
+  const old = blogDb();
+  await setLimits(old.env);
+  assert.equal((await work(old.env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "live" } })).status, 201);
+  old.database.prepare("UPDATE blog_drafts SET result_json = json_remove(result_json, '$.pending.maxOutputTokens')").run();
+  const none = scriptedClaude();
+  await cron(old.env, none);
+  assert.equal(none.calls.length, 0, "Claude 0번");
+  const [row] = draftRows(old.database);
+  assert.deepEqual([row.status, row.error_code, row.actual_cost_micro_usd], ["failed", "AI_REQUEST_INVALID", 0]);
+  assert.deepEqual(usageRows(old.database).map((usage) => [usage.create_requests, usage.estimated_cost_micro_usd]), [[0, 0]], "예약 되돌림");
 });
 
 test("TK-51 결과 받기: 끝까지 받은 응답은 실제 비용으로 바로잡고, 결과 모양이 틀리거나 거절(refusal)·잘림(max_tokens)이면 failed(원문 저장 안 함), 상한을 넘은 글은 잘라 completed", async (t) => {
