@@ -182,7 +182,7 @@ test("CSP는 Cloudflare Web Analytics와 Google 태그 공식 도메인만 추�
   assert.doesNotMatch(privacy, /분석 쿠키도 사용하지 않습니다/);
 });
 
-test("처리방침에 계약서 사본 AI 일정 뽑기의 Anthropic 국외 이전·AI 결과 30일 보관이 있다(사용자 승인 2026-11-24 09:23 '이대로 올림', 받는 곳은 2026-12-09 Claude API로 바꿈)", async () => {
+test("처리방침에 계약서 사본 AI 일정 뽑기의 Anthropic 국외 이전·AI 결과 30일 보관이 있다(사용자 승인 2026-11-24 09:23 '이대로 올림', 받는 곳은 2026-12-09 Claude API로 바꿈, 카드 배경 그림 OpenAI 문단은 같은 날 사용자 결정 '배경 그림 문단은 남겨')", async () => {
   const privacy = await readSource("src/pages/privacy.astro");
   assert.match(privacy, /중개 업무\(상담 기록, 계약 일정·안내·상담 약속과 할 일 관리, 계약서 사본에서 일정 뽑기, 매출장부 정리, 현장·서류 사진 보관\)/u);
   assert.match(privacy, /<p>AI가 뽑은 일정 결과\(뽑은 값과 근거 글\): 거래에 넣거나 취소한 뒤, 또는 손대지 않은 채 30일이 지나면 지웁니다\./u);
@@ -192,7 +192,16 @@ test("처리방침에 계약서 사본 AI 일정 뽑기의 Anthropic 국외 이�
   // 8항 안(9항 앞)에 있어야 국외 이전 항목으로 읽힌다.
   const eighth = privacy.slice(privacy.indexOf("<h2>8. 처리 위탁과 국외 이전</h2>"), privacy.indexOf("<h2>9. "));
   assert.match(eighth, /Anthropic, PBC/u);
-  assert.doesNotMatch(eighth, /OpenAI/u);
+  // 계약서 문단(Anthropic)과 그 뒤 카드 배경 그림 문단(OpenAI)을 나눠 본다.
+  const imageStart = eighth.indexOf("<p>글 초안 카드의 배경 그림을 만들기 위해");
+  assert.ok(imageStart > eighth.indexOf("Anthropic, PBC"), "배경 그림 문단은 계약서 Anthropic 문단 뒤");
+  assert.doesNotMatch(eighth.slice(0, imageStart), /OpenAI/u);
+  const image = eighth.slice(imageStart);
+  assert.match(image, /사무소가 'AI 그림 3장 만들기'를 누르면 사무소가 쓴 장면 설명\(200자까지\)과 그림체를 OpenAI에 보냅니다\./u);
+  assert.match(image, /설명에 사람 이름을 적으면 함께 전송될 수 있습니다\./u);
+  assert.match(image, /<p>이전받는 자: OpenAI OpCo, LLC\(미국\), 연락처: dpo@openai\.com<\/p>/u);
+  assert.match(image, /AI 학습에 쓰지 않고 처리 뒤 따로 저장하지 않습니다\. 다만 남용 감시를 위해 최대 30일/u);
+  assert.doesNotMatch(image, /Anthropic/u);
 });
 
 test("처리방침에 직접 넣은 일정(거래 없는 일정)의 처리 정보·1년 자동 삭제·캘린더 이전 항목이 있다(6·7·8항 사용자 승인 2026-11-26 09:18·09:30)", async () => {
@@ -237,8 +246,8 @@ test("처리방침에 집 내놓기 접수에서 받는 항목·보관 기준·�
   has(section(6), "<p>집 내놓기 접수: 1항의 접수 내용. 사무소가 연락한 뒤 손님 기록으로 옮기면 위 손님 기록과 같이 처리합니다.</p>", "6항 접수");
   has(section(7), "그렇지 않아도 접수한 날부터 90일이 지나면 하루 안에 휴지통으로 옮기고, 휴지통에서 7일 뒤 영구 삭제합니다.", "7항 90일");
   has(section(8), "이전 항목: 1항의 집 내놓기 접수 내용과 6항의 정보", "8항 이전 항목");
-  // 개정일 줄은 그 뒤 개정(2026-12-09 계약서 AI 받는 곳을 Anthropic으로)이 덮어쓴다.
-  has(privacy, "최근 개정일: 2026년 12월 9일 (계약서 사본 AI 일정 뽑기의 국외 이전 받는 곳을 OpenAI에서 Anthropic으로 바꿈)", "개정일");
+  // 개정일 줄은 그 뒤 개정(2026-12-09 계약서 AI 받는 곳을 Anthropic으로, 카드 배경 그림 OpenAI 문단)이 덮어쓴다.
+  has(privacy, "최근 개정일: 2026년 12월 9일 (계약서 사본 AI 일정 뽑기의 국외 이전 받는 곳을 OpenAI에서 Anthropic으로 바꾸고, 카드 배경 그림의 OpenAI 전송을 적음)", "개정일");
 });
 
 test("Google 태그는 공개 레이아웃의 Production 빌드와 운영 도메인에서만 실행된다", async () => {
