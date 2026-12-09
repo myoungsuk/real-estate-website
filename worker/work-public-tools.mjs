@@ -14,7 +14,7 @@ import { readDealCount, searchDealNewsComplexes } from "./realprice-deal-count.m
 import { readRealpriceStatus, refreshStatements } from "./realprice-store.mjs";
 import { WorkApiError, createWorkCsrfToken, hasD1, validateWorkJsonWrite } from "./work-security.mjs";
 import { writeBatchWithAudit } from "./work-audit.mjs";
-import { hasOpenAiConfig } from "./work-ai-config.mjs";
+import { hasClaudeConfig } from "./work-ai-config.mjs";
 import { routeBlog } from "./work-blog.mjs";
 import { WORK_SCHEMA_VERSION, readSchemaVersion, readWorkJsonBody, recordDenied, workError, workSuccess } from "./work-api.mjs";
 
@@ -41,7 +41,7 @@ export function getRealpriceConfigState(env, db = env?.WORK_DB) {
   return "enabled";
 }
 
-// 글 초안 켜기 값과 설정(22.2절 의사 코드). OpenAI 키·모델·추론 수준·출력 상한·단가표(14.2절)가 하나라도 빠지면 config_missing.
+// 글 초안 켜기 값과 설정(22.2절 의사 코드). Claude 키·모델·생각 깊이·출력 상한·단가표(14.2절, 2026-12-09 OpenAI에서 옮김. 카드 배경 그림의 OpenAI 키는 보지 않음)가 하나라도 빠지면 config_missing.
 export function getBlogConfigState(env, db = env?.WORK_DB) {
   if (env?.WORK_BLOG_ENABLED !== "true") return "disabled";
   if (!hasD1(db) || typeof env?.ADMIN_CSRF_SECRET !== "string" || env.ADMIN_CSRF_SECRET.length < 32) return "config_missing";
@@ -50,7 +50,7 @@ export function getBlogConfigState(env, db = env?.WORK_DB) {
   } catch {
     return "config_missing";
   }
-  return hasOpenAiConfig(env, "blog") ? "enabled" : "config_missing";
+  return hasClaudeConfig(env, "blog") ? "enabled" : "config_missing";
 }
 
 const disabledError = () => new WorkApiError("REALPRICE_DISABLED", "실거래가 도구가 아직 켜지지 않았습니다.", 503);
@@ -256,7 +256,7 @@ async function handleBlog(context) {
   }
 }
 
-// context: { db, actor, requestId, now, auditLog, method, route, randomUUID, openaiFetch }
+// context: { db, actor, requestId, now, auditLog, method, route, randomUUID, openaiFetch(카드 배경 그림만) }
 export async function handlePublicToolsApi(request, env, context) {
   const full = { ...context, request, env };
   const { route, requestId } = full;

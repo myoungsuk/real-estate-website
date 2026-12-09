@@ -172,7 +172,7 @@ export async function handleWorkApi(request, env, options = {}) {
 
   // 단계 P(공개 자료 도구)는 단계 2 켜기 값과 따로 켠다. Access 재검증은 admin-api.mjs에서 이미 끝났다(설계서 22.2절).
   if (isPublicToolsRoute(route)) {
-    // openaiFetch: OpenAI 요청에 쓸 fetch(시험은 가짜를 넣어 실제 OpenAI를 부르지 않음).
+    // openaiFetch: 글 초안 카드 배경 그림(OpenAI)에 쓸 fetch(시험은 가짜를 넣어 실제 OpenAI를 부르지 않음). 글 초안 본문(Claude)은 1분 예약이 부른다.
     return handlePublicToolsApi(request, env, {
       db, actor, requestId, now, auditLog, method, route,
       randomUUID: options.randomUUID ?? (() => crypto.randomUUID()),
@@ -311,8 +311,8 @@ export async function handleWorkApi(request, env, options = {}) {
       request, files, filesEnabled, notePhotosEnabled, log: auditLog,
       // 캘린더 구독 주소(단계 3): 토큰 해시 키와 무작위 바이트(시험만 고정값을 넣음)
       feedPepper: env?.WORK_FEED_TOKEN_PEPPER, randomBytes: options.randomBytes,
-      // AI 작업(단계 4): OpenAI 설정을 읽을 env와 OpenAI 요청에 쓸 fetch(시험은 가짜를 넣어 실제 OpenAI를 부르지 않음)
-      env, openaiFetch: options.openaiFetch ?? ((...args) => fetch(...args)),
+      // AI 작업(단계 4): Claude 설정을 읽을 env(Claude는 1분 예약이 부르고 이 요청은 부르지 않음)
+      env,
       // 휴대폰 푸시 알림(새 접수): 푸시 서비스 요청에 쓸 fetch(시험은 가짜를 넣음)
       pushFetch: options.pushFetch ?? ((...args) => fetch(...args)), pushPublicKey: options.pushPublicKey,
     };

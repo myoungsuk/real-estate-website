@@ -1,6 +1,7 @@
 // 업무 도구 단계 P3 AI 블로그 글 초안 API 시험(설계서 22.9·22.11·22.15절, 지시서 D-1 ~ D-7, 날개-2 결과 56.4 ~ 56.9절).
-// 진짜 SQLite(node:sqlite)에 migrations/work 0001 ~ 0004를 적용하고, OpenAI는 tests/openai-fixtures.mjs의 가짜 fetch로만 부른다(실제 호출 0번).
-// 가짜 표식: OpenAI 키 ZZOPENAI-7F3A-…, 소재지 ZZTEST-7F3A(실제 고객·주소가 아님).
+// 진짜 SQLite(node:sqlite)에 migrations/work를 적용하고, Claude는 tests/claude-fixtures.mjs의 가짜 fetch로만 부른다(실제 호출 0번).
+// 2026-12-09 Claude로 옮김: 만들기(POST)는 queued 행만 넣고 Claude를 부르지 않으며, 1분 예약(runClaudeCron)이 가져가 부른다.
+// 가짜 표식: Claude 키 ZZCLAUDE-7F3A-…, 소재지 ZZTEST-7F3A(실제 고객·주소가 아님).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -14,27 +15,30 @@ import listings from "../src/data/listings.json" with { type: "json" };
 import bundledNaverListings from "../src/data/naver-listings.json" with { type: "json" };
 import rules from "../src/data/work/ad-disclosure-rules.json" with { type: "json" };
 import { listBlogSources } from "../src/lib/work/blog-sources.mjs";
-import { BLOG_INSTRUCTIONS, BLOG_SET_LINES, blogSources, blogSourcesFor, buildOpenAiRequest, emphasisNumbersOf, estimateInputTokens } from "../worker/work-blog.mjs";
+import { BLOG_INSTRUCTIONS, BLOG_SET_LINES, blogSources, blogSourcesFor, buildClaudeRequest, emphasisNumbersOf, estimateInputTokens } from "../worker/work-blog.mjs";
+import { runClaudeCron } from "../worker/work-ai-cron.mjs";
 import { handleAdminApi } from "../worker/admin-api.mjs";
 import { runRealpriceCron } from "../worker/work-scheduled.mjs";
 import { createWorkCsrfToken } from "../worker/work-security.mjs";
 import {
+  FAKE_FALLBACK_MODEL,
   FAKE_MAX_OUTPUT,
   FAKE_MODEL,
+  FALLBACK_BETA,
   blogEnv,
   completed,
-  created,
-  failedResponse,
+  hangBeforeHeaders,
   httpError,
-  incomplete,
   installNetworkTrap,
+  maxTokens,
   networkError,
-  pending,
   refusal,
   sampleResult,
-  scriptedOpenAi,
-  timeoutError,
-} from "./openai-fixtures.mjs";
+  scriptedClaude,
+  stallAfterStart,
+  streamBreak,
+  streamErrorEvent,
+} from "./claude-fixtures.mjs";
 import { NOW, ORIGIN, OWNER, SECRET, allMigrationSql, authenticate, createD1, freshDb, migrationFiles, rows, signToken, work as kitWork } from "./work-test-kit.mjs";
 
 const LOCATION = "대전 동구 ZZTEST-7F3A동 999-9";
@@ -54,7 +58,7 @@ const work = (env, path, options = {}) => kitWork(env, path, { naverListings: NA
 const FIXTURE_SOURCES = blogSourcesFor(NAVER_FIXTURE);
 const LISTING_SOURCE = findBlogSource(FIXTURE_SOURCES, "naver_listing", "9900000201"); // 가상단지 202동, 아파트 매매 2억 6,000, 전용 84.77㎡, 2/22층, 남향
 const LISTING = { type: "naver_listing", id: LISTING_SOURCE.id };
-const LISTING_NAME = "가상단지"; // OpenAI에 보내는 단지 이름(동 번호 뺌)
+const LISTING_NAME = "가상단지"; // Claude에 보내는 단지 이름(동 번호 뺌)
 const LISTING_PRICE = formatKoreanWon(LISTING_SOURCE.facts.priceWon); // "2억 6,000만 원"
 const { exclusiveM2: LISTING_M2, floor: LISTING_FLOOR, totalFloors: LISTING_TOTAL, direction: LISTING_DIRECTION } = LISTING_SOURCE.facts;
 const COMPLEX = { type: "complex", id: "leaders-city-5" };
@@ -81,8 +85,16 @@ const listingResult = (overrides = {}) => sampleResult({
   ...overrides,
 });
 // 지금 설정의 최대 예상 비용(입력 추정 + 출력 상한 × 단가). 화면·문서의 "1편 약 0.21달러"와 같은 크기.
-const reservedFor = (call) => Math.ceil((estimateInputTokens(call.body) * 2_000_000 + FAKE_MAX_OUTPUT * 10_000_000) / 1_000_000);
-const ACTUAL_4000_5000 = Math.ceil((4000 * 2_000_000 + 5000 * 10_000_000) / 1_000_000); // 58,000 마이크로달러
+// 단가는 가짜 단가표(입력 100만 토큰당 4달러·출력 20달러, 출력 상한 64,000).
+const reservedFor = (call) => Math.ceil((estimateInputTokens(call.body) * 4_000_000 + FAKE_MAX_OUTPUT * 20_000_000) / 1_000_000);
+const ACTUAL_4000_5000 = Math.ceil((4000 * 4_000_000 + 5000 * 20_000_000) / 1_000_000); // 116,000 마이크로달러
+// 보낸 요청의 입력 JSON(payload)·지시문·결과 스키마.
+const payloadOf = (call) => JSON.parse(call.body.messages[0].content[0].text);
+const textOf = (call) => call.body.messages[0].content[0].text;
+const schemaOf = (call) => call.body.output_config.format.schema;
+// 1분 예약 1번(가짜 Claude만). 만든 뒤 1분이 지난 시각이 기본값이다.
+const cron = (env, claude, { now = NOW + 60_000, log = () => {}, claudeTimeoutMs } = {}) =>
+  runClaudeCron(env, { claudeFetch: claude.fetcher, now: () => now, log, naverListings: NAVER_FIXTURE, claudeTimeoutMs });
 
 const usageRows = (database) => rows(database, "SELECT day, create_requests, estimated_cost_micro_usd, input_tokens, output_tokens FROM ai_usage_daily ORDER BY day");
 const draftRows = (database) => rows(database, "SELECT * FROM blog_drafts ORDER BY created_at, id");
@@ -139,24 +151,26 @@ test("TK-59 0004는 0001 ~ 0003 위에 blog_drafts를 더하고 구조 번호 4�
   assert.throws(() => database.exec(allMigrationSql[3]), /already exists/u, "두 번 적용하면 멈춤");
 });
 
-test("TK-44 글 초안 켜기 값·OpenAI 설정: 정확히 true가 아니면 503 BLOG_DISABLED(D1 0), 설정이 빠지면 503 BLOG_CONFIG_MISSING(D1 0), 실거래가·단계 2와 따로 켬", async () => {
+test("TK-44 글 초안 켜기 값·Claude 설정: 정확히 true가 아니면 503 BLOG_DISABLED(D1 0), 설정이 빠지면 503 BLOG_CONFIG_MISSING(D1 0), 실거래가·단계 2와 따로 켬", async () => {
   for (const value of [undefined, "TRUE", "1", " true"]) {
     const { db } = freshDb();
     const result = await work(blogEnv(db, { WORK_BLOG_ENABLED: value }), "/blog/sources");
     assert.deepEqual([result.status, result.json.error.code, db.stats.statements], [503, "BLOG_DISABLED", 0], String(value));
   }
   const missing = [
-    { OPENAI_API_KEY: undefined },
-    { OPENAI_API_KEY: "short" },
-    { OPENAI_MODEL: undefined },
-    { OPENAI_MODEL: "bad model" },
-    { OPENAI_REASONING_EFFORT: undefined },
-    { OPENAI_MAX_OUTPUT_TOKENS: "999" },
-    { OPENAI_MAX_OUTPUT_TOKENS: "abc" },
-    { OPENAI_PRICES_JSON: undefined },
-    { OPENAI_PRICES_JSON: "{" },
-    { OPENAI_PRICES_JSON: JSON.stringify({ other: { input: 1, output: 1 } }) },
-    { OPENAI_PRICES_JSON: JSON.stringify({ [FAKE_MODEL]: { input: 1.5, output: 1 } }) },
+    { ANTHROPIC_API_KEY: undefined },
+    { ANTHROPIC_API_KEY: "short" },
+    { ANTHROPIC_MODEL: undefined },
+    { ANTHROPIC_MODEL: "bad model" },
+    { ANTHROPIC_EFFORT: undefined },
+    { ANTHROPIC_EFFORT: "minimal" },
+    { ANTHROPIC_MAX_OUTPUT_TOKENS: "999" },
+    { ANTHROPIC_MAX_OUTPUT_TOKENS: "128001" },
+    { ANTHROPIC_MAX_OUTPUT_TOKENS: "abc" },
+    { ANTHROPIC_PRICES_JSON: undefined },
+    { ANTHROPIC_PRICES_JSON: "{" },
+    { ANTHROPIC_PRICES_JSON: JSON.stringify({ other: { input: 1, output: 1 } }) },
+    { ANTHROPIC_PRICES_JSON: JSON.stringify({ [FAKE_MODEL]: { input: 1.5, output: 1 } }) },
     { ADMIN_CSRF_SECRET: "short" },
     { ADMIN_ALLOWED_ORIGINS: "not a url" },
   ];
@@ -165,14 +179,19 @@ test("TK-44 글 초안 켜기 값·OpenAI 설정: 정확히 true가 아니면 50
     for (const path of ["/blog/sources", "/public-tools/session"]) {
       const result = await work(blogEnv(db, extra), path);
       assert.deepEqual([result.status, result.json.error.code], [503, "BLOG_CONFIG_MISSING"], `${JSON.stringify(extra)} ${path}`);
-      assert.doesNotMatch(JSON.stringify(result.json), /OPENAI|ZZOPENAI/u, "응답에 Secret 이름·값 없음");
+      assert.doesNotMatch(JSON.stringify(result.json), /ANTHROPIC|ZZCLAUDE/u, "응답에 Secret 이름·값 없음");
     }
     assert.equal(db.stats.statements, 0);
   }
-  // 작업별 모델이 있으면 그것을, 비면 OPENAI_MODEL을 쓴다.
+  // OPENAI_*는 글 초안 판정에 쓰지 않는다(카드 배경 그림만 OpenAI).
+  {
+    const { db } = freshDb();
+    assert.equal((await work(blogEnv(db, { OPENAI_API_KEY: undefined, OPENAI_MODEL: undefined, OPENAI_PRICES_JSON: undefined }), "/blog/sources")).status, 200);
+  }
+  // 작업별 모델이 있으면 그것을, 비면 ANTHROPIC_MODEL을 쓴다.
   const { db } = freshDb();
-  const prices = JSON.stringify({ "gpt-blog-only": { input: 2_000_000, output: 10_000_000 } });
-  assert.equal((await work(blogEnv(db, { OPENAI_MODEL_BLOG: "gpt-blog-only", OPENAI_PRICES_JSON: prices }), "/blog/sources")).status, 200);
+  const prices = JSON.stringify({ "claude-blog-only": { input: 4_000_000, output: 20_000_000 } });
+  assert.equal((await work(blogEnv(db, { ANTHROPIC_MODEL_BLOG: "claude-blog-only", ANTHROPIC_PRICES_JSON: prices }), "/blog/sources")).status, 200);
 
   // 글 초안만 켬: 세션 blogEnabled true·realpriceEnabled false·업무 CSRF 토큰, 실거래가·단계 2 경로는 꺼진 그대로.
   const session = await work(blogEnv(db), "/public-tools/session");
@@ -241,97 +260,105 @@ test("TK-57 한도: 처음엔 행 없음(null)·기본값 하루 10편·월 10�
   assert.equal(auditRows(database).length, 1);
 });
 
-test("TK-57 한도 행이 없으면 만들기는 409 AI_LIMITS_MISSING이고 OpenAI·초안·사용량·감사 0", async (t) => {
+test("TK-57 한도 행이 없으면 만들기는 409 AI_LIMITS_MISSING이고 Claude·초안·사용량·감사 0", async (t) => {
   installNetworkTrap(t);
   const { database, env } = blogDb();
-  const openai = scriptedOpenAi();
-  const result = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: openai.fetcher });
+  const claude = scriptedClaude();
+  const result = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" } });
   assert.deepEqual([result.status, result.json.error.code], [409, "AI_LIMITS_MISSING"]);
-  assert.deepEqual([openai.calls.length, draftRows(database).length, usageRows(database).length, auditRows(database).length], [0, 0, 0, 0]);
+  assert.equal((await cron(env, claude)).blog.outcome, "idle", "가져갈 초안 없음");
+  assert.deepEqual([claude.calls.length, draftRows(database).length, usageRows(database).length, auditRows(database).length], [0, 0, 0, 0]);
 });
 
-test("TK-46·TK-50·TK-61 단지 소개 글: 최대 예상 비용을 미리 더하고 감사 blog.create 뒤 OpenAI background·store:false로 1번 보내며, 결과를 받으면 실제 비용으로 한 번만 바로잡음", async (t) => {
+test("TK-46·TK-50·TK-61 단지 소개 글: 만들기는 최대 예상 비용을 미리 더하고 감사 blog.create와 queued 행만 넣으며(Claude 0번), 1분 예약이 가져가 1번 보내고 실제 비용으로 한 번만 바로잡음", async (t) => {
   installNetworkTrap(t);
   const { database, env } = blogDb();
   await setLimits(env);
-  const openai = scriptedOpenAi([
-    { kind: "create", respond: created("resp_fake_1") },
-    { kind: "retrieve", respond: pending("resp_fake_1") },
-    { kind: "retrieve", respond: completed("resp_fake_1", sampleResult()) },
-  ]);
+  const claude = scriptedClaude([completed(sampleResult())]);
   const logs = [];
-  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "live", emphasis: "단지 앞 산책길" }, openaiFetch: openai.fetcher, auditLog: (entry) => logs.push(entry) });
+  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "live", emphasis: "단지 앞 산책길" }, auditLog: (entry) => logs.push(entry) });
   assert.equal(made.status, 201, JSON.stringify(made.json));
   const draft = made.json.data.draft;
-  assert.deepEqual([draft.status, draft.source.id, draft.needsLocation, draft.closed], ["queued", "leaders-city-5", false, null]);
+  assert.deepEqual([draft.status, draft.source.id, draft.needsLocation, draft.closed, draft.result], ["queued", "leaders-city-5", false, null, null]);
+  assert.equal(claude.calls.length, 0, "만들기는 Claude를 부르지 않음");
+  const [queued] = draftRows(database);
+  assert.equal(queued.openai_response_id, null, "아직 가져가지 않음");
+  assert.match(queued.result_json, /산책길/u, "보낼 내용(pending)은 가져갈 때까지만 둠");
+  assert.doesNotMatch(JSON.stringify(made.json), /pending|산책길/u, "queued 행의 보낼 내용은 응답에 싣지 않음");
+  assert.doesNotMatch(JSON.stringify((await work(env, "/blog/drafts")).json), /pending|산책길/u, "목록에도 싣지 않음");
 
-  const [call] = openai.calls;
-  assert.equal(call.authIsFakeKey, true);
-  assert.equal(call.hasSignal, true, "시간 제한 신호를 붙임");
-  assert.deepEqual([call.body.model, call.body.reasoning, call.body.max_output_tokens, call.body.background, call.body.store], [FAKE_MODEL, { effort: "xhigh" }, FAKE_MAX_OUTPUT, true, false]);
-  assert.deepEqual([call.body.text.format.type, call.body.text.format.strict, call.body.text.format.schema.required], ["json_schema", true, ["title", "sections", "checklist", "hashtags", "instagram", "threads", "factsUsed"]]);
-  const payload = JSON.parse(call.body.input[0].content[0].text);
+  const ran = await cron(env, claude, { log: (entry) => logs.push(entry) });
+  assert.deepEqual([ran.outcome, ran.blog.outcome, ran.blog.ran, ran.blog.completed], ["disabled", "ok", 1, 1], "계약서 쪽은 꺼진 그대로, 글 초안 1편 받음");
+  const [call] = claude.calls;
+  assert.equal(call.apiKeyIsFake, true);
+  assert.ok(call.signal, "시간 제한 신호를 붙임");
+  assert.equal(call.beta, FALLBACK_BETA, "대신 모델 베타 머리줄");
+  assert.deepEqual([call.body.model, call.body.max_tokens, call.body.output_config.effort, call.body.fallbacks], [FAKE_MODEL, FAKE_MAX_OUTPUT, "xhigh", "default"]);
+  assert.deepEqual([call.body.output_config.format.type, schemaOf(call).required], ["json_schema", ["title", "sections", "checklist", "hashtags", "instagram", "threads", "factsUsed"]]);
+  assert.deepEqual(["thinking" in call.body, "temperature" in call.body, "stream" in call.body ? call.body.stream : true], [false, false, true], "생각·temperature 칸 없음, 스트림으로 받음");
+  assert.equal(call.body.system, BLOG_INSTRUCTIONS);
+  const payload = payloadOf(call);
   assert.equal(payload.kind, "complex");
   assert.equal(payload.style.instruction, BLOG_STYLES.find((style) => style.id === "live").instruction);
-  assert.equal(BLOG_STYLES.filter((style) => call.body.input[0].content[0].text.includes(style.instruction)).length, 1, "성격 지시는 정확히 1개");
+  assert.equal(BLOG_STYLES.filter((style) => textOf(call).includes(style.instruction)).length, 1, "성격 지시는 정확히 1개");
   assert.equal(payload.emphasis, "단지 앞 산책길");
   assert.doesNotMatch(JSON.stringify(call.body), new RegExp(`${OFFICE_PHONE}|30110-2023-00028`, "u"), "사무소 연락처·등록번호는 보내지 않음(코드가 붙임)");
 
+  // 예약은 출력 상한 64,000 토큰 기준(만들 때 본문으로 잰 값과 보낸 본문으로 잰 값이 같음).
   const reserved = reservedFor(call);
-  assert.ok(reserved > 200_000 && reserved < 220_000, `1편 최대 예상 약 0.2달러(단지 자료 7개 항목을 함께 보내 입력이 늘어남): ${reserved}`);
-  assert.deepEqual(usageRows(database), [{ day: "2026-11-17", create_requests: 1, estimated_cost_micro_usd: reserved, input_tokens: 0, output_tokens: 0 }]);
+  assert.equal(reserved, draftRows(database)[0].reserved_cost_micro_usd);
+  assert.ok(reserved > 1_280_000 && reserved < 1_400_000, `1편 최대 예상 약 1.3달러(출력 64,000 × 20달러 = 1.28달러 + 입력): ${reserved}`);
   assert.deepEqual(auditRows(database).map((row) => row.action), ["settings.update", "blog.create"]);
   const [row] = draftRows(database);
-  assert.deepEqual([row.openai_response_id, row.reserved_cost_micro_usd, row.usage_day, row.model, row.reasoning_effort], ["resp_fake_1", reserved, "2026-11-17", FAKE_MODEL, "xhigh"]);
+  assert.deepEqual([row.status, row.reserved_cost_micro_usd, row.usage_day, row.model, row.reasoning_effort, row.actual_cost_micro_usd], ["completed", reserved, "2026-11-17", FAKE_MODEL, "xhigh", ACTUAL_4000_5000]);
+  assert.match(row.openai_response_id, /^msg_fake/u, "메시지 ID를 남김");
   assert.doesNotMatch(row.disclosure_json, /산책길/u, "강조점 글은 저장하지 않음");
+  assert.doesNotMatch(row.result_json, /산책길|pending/u, "가져갈 때 보낼 내용을 지움");
+  assert.deepEqual(usageRows(database), [{ day: "2026-11-17", create_requests: 1, estimated_cost_micro_usd: ACTUAL_4000_5000, input_tokens: 4000, output_tokens: 5000 }]);
 
-  const stillRunning = await work(env, `/blog/drafts/${draft.id}`, { openaiFetch: openai.fetcher, now: NOW + 5_000 });
-  assert.equal(stillRunning.json.data.draft.status, "in_progress");
-  const done = await work(env, `/blog/drafts/${draft.id}`, { openaiFetch: openai.fetcher, now: NOW + 10_000 });
+  const done = await work(env, `/blog/drafts/${draft.id}`, { now: NOW + 70_000 });
   assert.equal(done.status, 200);
   const finished = done.json.data.draft;
   assert.equal(finished.status, "completed");
   assert.deepEqual(finished.result.hashtags, ["#대전동구", "#리더스시티"]);
   assert.deepEqual(finished.checks, { blocks: [], warnings: [] });
   assert.equal(finished.actualCostMicroUsd, ACTUAL_4000_5000);
-  assert.deepEqual(usageRows(database), [{ day: "2026-11-17", create_requests: 1, estimated_cost_micro_usd: ACTUAL_4000_5000, input_tokens: 4000, output_tokens: 5000 }]);
 
-  // 다 받은 뒤 다시 열면 OpenAI를 부르지 않고 같은 값.
-  const again = await work(env, `/blog/drafts/${draft.id}`, { openaiFetch: openai.fetcher, now: NOW + 20_000 });
-  assert.deepEqual(again.json.data.draft.result, finished.result);
-  assert.deepEqual([openai.calls.length, openai.remaining(), openai.violations], [3, 0, []]);
+  // 다음 분 예약은 끝난 초안을 다시 가져가지 않는다.
+  assert.equal((await cron(env, claude, { now: NOW + 120_000 })).blog.outcome, "idle");
+  assert.deepEqual([claude.calls.length, claude.remaining(), claude.violations], [1, 0, []]);
   assert.equal(usageRows(database)[0].estimated_cost_micro_usd, ACTUAL_4000_5000);
 
-  // 로그: 요청 ID·모델·추론·상태·토큰·걸린 시간만(글·키·본문 없음).
-  const blogLogs = logs.filter((entry) => entry.event === "blog_openai");
-  assert.ok(blogLogs.length >= 1);
-  for (const entry of blogLogs) assert.deepEqual(Object.keys(entry).filter((key) => !["event", "requestId", "upstreamRequestId", "model", "effort", "status", "code", "inputTokens", "outputTokens", "ms"].includes(key)), []);
-  assert.doesNotMatch(JSON.stringify(logs), /ZZOPENAI|리더스시티 5블록 단지를 소개|산책길/u);
+  // 로그: 요청 ID·모델·생각 깊이·끝난 까닭·토큰·걸린 시간만(글·키·본문 없음).
+  const blogLogs = logs.filter((entry) => entry.event === "blog_claude");
+  assert.equal(blogLogs.length, 1);
+  for (const entry of blogLogs) assert.deepEqual(Object.keys(entry).filter((key) => !["event", "requestId", "upstreamRequestId", "model", "effort", "status", "code", "stopReason", "inputTokens", "outputTokens", "ms"].includes(key)), []);
+  assert.deepEqual([blogLogs[0].upstreamRequestId, blogLogs[0].stopReason], ["req_fake_0001", "end_turn"]);
+  assert.doesNotMatch(JSON.stringify(logs), /ZZCLAUDE|리더스시티 5블록 단지를 소개|산책길/u);
 });
 
-test("TK-49·TK-67 운영자 결정 ②: 소재지는 명시사항이 다 찼는지만 보고 D1·OpenAI·로그에 넣지 않으며, 지번·동 번호·관리비 비목도 OpenAI로 보내지 않음", async (t) => {
+test("TK-49·TK-67 운영자 결정 ②: 소재지는 명시사항이 다 찼는지만 보고 D1·Claude·로그에 넣지 않으며, 지번·동 번호·관리비 비목도 Claude로 보내지 않음", async (t) => {
   installNetworkTrap(t);
   const { database, env } = blogDb();
   await setLimits(env);
-  const openai = scriptedOpenAi([
-    { kind: "create", respond: created("resp_fake_2") },
-    { kind: "retrieve", respond: completed("resp_fake_2", listingResult()) },
-  ]);
+  const claude = scriptedClaude([completed(listingResult())]);
   const logs = [];
-  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: LISTING, style: "urgent", inputs: listingInputs(), emphasis: `급매 ${LISTING_PRICE}` }, openaiFetch: openai.fetcher, auditLog: (entry) => logs.push(entry) });
+  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: LISTING, style: "urgent", inputs: listingInputs(), emphasis: `급매 ${LISTING_PRICE}` }, auditLog: (entry) => logs.push(entry) });
   assert.equal(made.status, 201, JSON.stringify(made.json));
-  const body = JSON.stringify(openai.calls[0].body);
+  assert.doesNotMatch(dumpAll(database).replace(/"request_id":"[^"]*"/gu, ""), /ZZTEST|999-9/u, "queued 행의 보낼 내용(pending)에도 소재지 0");
+  await cron(env, claude, { log: (entry) => logs.push(entry) });
+  const body = JSON.stringify(claude.calls[0].body);
   assert.doesNotMatch(body, /ZZTEST|999-9/u, "소재지 0");
   assert.doesNotMatch(body, /202동/u, "동 번호 0");
   // 넣은 가상 매물이 만들기 응답의 지금 자료(currentSource)로도 쓰인다(번들 자료로 찾으면 sourcePublic false).
   const viewOf = (result) => [result.status, result.json.data.draft.sourcePublic, result.json.data.draft.currentSource?.id];
   assert.deepEqual(viewOf(made), [201, true, LISTING.id]);
   assert.doesNotMatch(body, /electricity|heating|"general"|(?<!\d)50000(?!\d)/u, "관리비 비목 0");
-  const payload = JSON.parse(openai.calls[0].body.input[0].content[0].text);
+  const payload = payloadOf(claude.calls[0]);
   assert.deepEqual([payload.listing.title, payload.listing.priceWon, payload.listing.exclusiveM2, payload.listing.floor, payload.listing.totalFloors, payload.listing.managementFee],
     [LISTING_NAME, LISTING_SOURCE.facts.priceWon, LISTING_M2, LISTING_FLOOR, LISTING_TOTAL, { type: "fixed", monthlyWon: 150000 }]);
 
-  const done = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { openaiFetch: openai.fetcher, now: NOW + 5_000 });
+  const done = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { now: NOW + 70_000 });
   const draft = done.json.data.draft;
   assert.equal(draft.status, "completed");
   assert.equal(draft.needsLocation, true, "다시 열면 소재지를 다시 넣어야 함");
@@ -345,17 +372,16 @@ test("TK-49·TK-67 운영자 결정 ②: 소재지는 명시사항이 다 찼는
   assert.doesNotMatch(JSON.stringify(done.json), /ZZTEST/u);
   // 조회(결과 받기)·다시 조회(끝난 초안)·다 씀 응답도 같은 가상 자료로 지금 자료를 붙인다.
   assert.deepEqual(viewOf(done), [200, true, LISTING.id]);
-  assert.deepEqual(viewOf(await work(env, `/blog/drafts/${draft.id}`, { openaiFetch: openai.fetcher })), [200, true, LISTING.id]);
-  assert.deepEqual(viewOf(await work(env, `/blog/drafts/${draft.id}/confirm`, { method: "POST", body: {}, openaiFetch: openai.fetcher })), [200, true, LISTING.id]);
+  assert.deepEqual(viewOf(await work(env, `/blog/drafts/${draft.id}`, {})), [200, true, LISTING.id]);
+  assert.deepEqual(viewOf(await work(env, `/blog/drafts/${draft.id}/confirm`, { method: "POST", body: {} })), [200, true, LISTING.id]);
 });
 
-test("TK-48·TK-49 만들기 전에 막기: 명시사항 빈 칸은 400 DISCLOSURE_INCOMPLETE(빈 칸 이름), 개인정보 형식은 400 PERSONAL_DATA_PATTERN, 형식 밖은 400 — 모두 D1·감사·사용량·OpenAI 0", async (t) => {
+test("TK-48·TK-49 만들기 전에 막기: 명시사항 빈 칸은 400 DISCLOSURE_INCOMPLETE(빈 칸 이름), 개인정보 형식은 400 PERSONAL_DATA_PATTERN, 형식 밖은 400 — 모두 D1·감사·사용량·Claude 0", async (t) => {
   installNetworkTrap(t);
   const { database, env } = blogDb();
   await setLimits(env);
   const before = dumpAll(database);
-  const openai = scriptedOpenAi();
-  const post = (body) => work(env, "/blog/drafts", { method: "POST", body, openaiFetch: openai.fetcher });
+  const post = (body) => work(env, "/blog/drafts", { method: "POST", body });
   const noLocation = await post({ source: LISTING, style: "plain", inputs: listingInputs({ location: undefined }) });
   assert.deepEqual([noLocation.status, noLocation.json.error.code, noLocation.json.error.details], [400, "DISCLOSURE_INCOMPLETE", ["location"]]);
   const many = await post({ source: LISTING, style: "plain", inputs: { location: LOCATION } });
@@ -393,27 +419,27 @@ test("TK-48·TK-49 만들기 전에 막기: 명시사항 빈 칸은 400 DISCLOSU
   const gone = await post({ source: { type: "naver_listing", id: "9999999999" }, style: "plain" });
   assert.deepEqual([gone.status, gone.json.error.code], [409, "SOURCE_NOT_PUBLIC"]);
   assert.equal(dumpAll(database), before, "D1 변화 0");
-  assert.equal(openai.calls.length, 0);
+  const claude = scriptedClaude();
+  assert.equal((await cron(env, claude)).blog.outcome, "idle", "가져갈 초안 없음");
+  assert.equal(claude.calls.length, 0);
 
   // 사무소 확정 번호는 개인정보로 막지 않는다(보내면 그대로 201).
-  const officeOpenAi = scriptedOpenAi([{ kind: "create", respond: created("resp_fake_office") }]);
-  const office = await work(env, "/blog/drafts", { method: "POST", body: { source: LISTING, style: "plain", inputs: listingInputs(), emphasis: `사무소 ${OFFICE_PHONE}` }, openaiFetch: officeOpenAi.fetcher });
+  const office = await work(env, "/blog/drafts", { method: "POST", body: { source: LISTING, style: "plain", inputs: listingInputs(), emphasis: `사무소 ${OFFICE_PHONE}` } });
   assert.equal(office.status, 201, JSON.stringify(office.json));
 });
 
-test("TK-62 예산: 하루 횟수를 다 쓰거나 월 상한을 넘으면 429 AI_BUDGET_EXCEEDED(daily·monthly), OpenAI·초안 0, 한국 날짜가 바뀌면 다시 셈, 남은 1회에 여러 번 보내도 1번만", async (t) => {
+test("TK-62 예산: 하루 횟수를 다 쓰거나 월 상한을 넘으면 429 AI_BUDGET_EXCEEDED(daily·monthly), 초안 0, 한국 날짜가 바뀌면 다시 셈, 남은 1회에 여러 번 보내도 1번만", async (t) => {
   installNetworkTrap(t);
   const { database, env } = blogDb();
   await setLimits(env, { daily: 1 });
-  const openai = scriptedOpenAi([{ kind: "create", respond: created("resp_fake_3") }, { kind: "create", respond: created("resp_fake_4") }]);
-  const post = (now) => work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: openai.fetcher, now });
+  const post = (now) => work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, now });
   const lastMinute = Date.parse("2026-11-17T14:59:59.000Z"); // 한국 11-17 23:59:59
   assert.equal((await post(lastMinute)).status, 201);
   for (let index = 0; index < 4; index += 1) {
     const over = await post(lastMinute);
     assert.deepEqual([over.status, over.json.error.code, over.json.error.details], [429, "AI_BUDGET_EXCEEDED", ["daily"]]);
   }
-  assert.equal(openai.calls.length, 1, "남은 1회에 5번 보내도 생성 1번");
+  assert.equal(draftRows(database).length, 1, "남은 1회에 5번 보내도 초안 1행");
   assert.equal((await post(Date.parse("2026-11-17T15:00:00.000Z"))).status, 201, "한국 11-18 00:00부터 다시 1회");
   assert.deepEqual(usageRows(database).map((row) => [row.day, row.create_requests]), [["2026-11-17", 1], ["2026-11-18", 1]]);
 
@@ -421,58 +447,102 @@ test("TK-62 예산: 하루 횟수를 다 쓰거나 월 상한을 넘으면 429 A
   const month = blogDb();
   await setLimits(month.env, { daily: 10, monthly: 300_000 });
   month.database.exec("INSERT INTO ai_usage_daily (day, create_requests, estimated_cost_micro_usd) VALUES ('2026-11-01', 3, 150000)");
-  const monthOpenAi = scriptedOpenAi();
-  const over = await work(month.env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: monthOpenAi.fetcher });
+  const over = await work(month.env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" } });
   assert.deepEqual([over.status, over.json.error.code, over.json.error.details], [429, "AI_BUDGET_EXCEEDED", ["monthly"]]);
-  assert.deepEqual([monthOpenAi.calls.length, draftRows(month.database).length], [0, 0]);
+  assert.equal(draftRows(month.database).length, 0);
   assert.deepEqual(usageRows(month.database).map((row) => [row.day, row.create_requests, row.estimated_cost_micro_usd]), [["2026-11-01", 3, 150000]], "늘리지 않음");
   // 지난달 사용량은 이번 달 합계에 들어가지 않는다.
   const nextMonth = await work(month.env, "/blog/limits", { now: Date.parse("2026-12-01T00:00:00.000Z") });
   assert.deepEqual(nextMonth.json.data.usage, { day: "2026-12-01", todayCreates: 0, monthCostMicroUsd: 0 });
 });
 
-test("TK-63 생성 요청 실패: 4xx(429·401·400)는 만들어지지 않은 것이라 예약을 되돌리고 failed, 5xx·끊김·시간 초과는 만들어졌는지 몰라 예약을 두고 unknown — 모두 생성 1번만", async (t) => {
+// 초안 1편을 만들고(Claude 0번) 1분 예약 1번으로 respond를 받게 한다. 돌려주는 값: 초안 행·사용량·조회 응답 등.
+async function runOneDraft(respond, { claudeTimeoutMs, body = { source: COMPLEX, style: "plain" } } = {}) {
+  const { database, db, env } = blogDb();
+  await setLimits(env);
+  const claude = scriptedClaude([respond]);
+  const made = await work(env, "/blog/drafts", { method: "POST", body });
+  assert.equal(made.status, 201, JSON.stringify(made.json));
+  const id = made.json.data.draft.id;
+  const reserved = draftRows(database)[0].reserved_cost_micro_usd;
+  const logs = [];
+  const ran = await cron(env, claude, { claudeTimeoutMs, log: (entry) => logs.push(entry) });
+  const polled = await work(env, `/blog/drafts/${id}`, { now: NOW + 70_000 });
+  return { database, db, env, claude, id, reserved, ran, logs, polled, draft: polled.json.data.draft, row: draftRows(database)[0] };
+}
+
+test("TK-63 Claude 부르기 실패 세 갈래(2026-12-09 대장 확정판): 스트림 시작 전 HTTP 오류·연결 실패는 예약을 전부 돌려주고 failed(4xx는 그 코드, 그 밖은 AI_UPSTREAM_DOWN), 시작 뒤 끊김·시간 초과는 돌려주지 않음 — 모두 1번만 부름", async (t) => {
   installNetworkTrap(t);
-  const cases = [
-    [httpError(429, { "retry-after": "20" }), 429, "AI_RATE_LIMITED", "failed", true],
-    [httpError(401), 503, "AI_CONFIG_INVALID", "failed", true],
-    [httpError(400), 502, "AI_REQUEST_INVALID", "failed", true],
-    [httpError(500), 502, "AI_STATE_UNKNOWN", "unknown", false],
-    [httpError(503), 502, "AI_STATE_UNKNOWN", "unknown", false],
-    [networkError(), 502, "AI_STATE_UNKNOWN", "unknown", false],
-    [timeoutError(), 502, "AI_STATE_UNKNOWN", "unknown", false],
+  const before = [
+    [httpError(429, "rate_limit_error"), "AI_RATE_LIMITED"],
+    [httpError(401, "authentication_error"), "AI_CONFIG_INVALID"],
+    [httpError(403, "permission_error"), "AI_CONFIG_INVALID"],
+    [httpError(404, "not_found_error"), "AI_NOT_FOUND"],
+    [httpError(400, "invalid_request_error"), "AI_REQUEST_INVALID"],
+    [httpError(500), "AI_UPSTREAM_DOWN"],
+    [httpError(503), "AI_UPSTREAM_DOWN"],
+    [httpError(529, "overloaded_error"), "AI_UPSTREAM_DOWN"],
+    [networkError(), "AI_UPSTREAM_DOWN"],
   ];
-  for (const [respond, status, code, draftStatus, refunded] of cases) {
-    const { database, env } = blogDb();
-    await setLimits(env);
-    const openai = scriptedOpenAi([{ kind: "create", respond }]);
-    const logs = [];
-    const result = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: openai.fetcher, auditLog: (entry) => logs.push(entry) });
-    assert.deepEqual([result.status, result.json.error.code], [status, code], code);
-    assert.equal(openai.calls.length, 1, `${code}: 생성 재시도 0회`);
-    const [draft] = draftRows(database);
-    assert.deepEqual([draft.status, draft.error_code], [draftStatus, code]);
-    const [usage] = usageRows(database);
-    assert.deepEqual([usage.create_requests, usage.estimated_cost_micro_usd === 0], refunded ? [0, true] : [1, false], `${code}: 되돌림 ${refunded}`);
-    assert.doesNotMatch(JSON.stringify([result.json, logs]), /fake upstream error|ZZOPENAI/u, "error.message·키 없음");
+  for (const [respond, code] of before) {
+    const result = await runOneDraft(respond);
+    assert.equal(result.claude.calls.length, 1, `${code}: 재시도 0회`);
+    assert.deepEqual([result.row.status, result.row.error_code, result.row.actual_cost_micro_usd, result.row.result_json], ["failed", code, 0, null], code);
+    assert.deepEqual(usageRows(result.database).map((row) => [row.create_requests, row.estimated_cost_micro_usd]), [[0, 0]], `${code}: 예약 전부 되돌림`);
+    assert.deepEqual([result.ran.blog.ran, result.ran.blog.completed], [1, 0]);
+    assert.deepEqual([result.draft.status, result.draft.errorCode, result.draft.result], ["failed", code, null]);
+    assert.doesNotMatch(JSON.stringify([result.polled.json, result.logs, dumpAll(result.database)]), /fake upstream error|ZZCLAUDE/u, "error.message·키 없음");
+  }
+  const after = [
+    [streamErrorEvent(), "failed", "AI_UPSTREAM_FAILED", undefined],
+    [streamBreak(), "unknown", "AI_STATE_UNKNOWN", undefined],
+    [stallAfterStart(), "unknown", "AI_STATE_UNKNOWN", 50],
+    [hangBeforeHeaders(), "unknown", "AI_STATE_UNKNOWN", 50], // 첫 이벤트 전이라도 시간 초과는 돌려주지 않음
+    [completed(sampleResult(), { stop: false }), "unknown", "AI_STATE_UNKNOWN", undefined], // 끝 신호(message_stop) 없이 끝남
+    [completed(sampleResult(), { stopReason: null }), "unknown", "AI_STATE_UNKNOWN", undefined], // 끝 이유(stop_reason) 없이 끝남
+  ];
+  for (const [respond, status, code, claudeTimeoutMs] of after) {
+    const result = await runOneDraft(respond, { claudeTimeoutMs });
+    assert.equal(result.claude.calls.length, 1, `${code}: 재시도 0회`);
+    assert.deepEqual([result.row.status, result.row.error_code, result.row.actual_cost_micro_usd, result.row.result_json], [status, code, result.reserved, null], `${status} ${code}`);
+    assert.deepEqual(usageRows(result.database).map((row) => [row.create_requests, row.estimated_cost_micro_usd]), [[1, result.reserved]], `${code}: 되돌리지 않음`);
+    assert.doesNotMatch(JSON.stringify([result.polled.json, result.logs, dumpAll(result.database)]), /fake overloaded|ZZCLAUDE/u);
+    // 다음 분 예약은 닫힌 행을 다시 가져가지 않는다(재시도 없음).
+    const next = scriptedClaude();
+    assert.equal((await cron(result.env, next, { now: NOW + 120_000 })).blog.outcome, "idle");
+    assert.equal(next.calls.length, 0);
   }
 });
 
-test("TK-51 결과 받기: 조회 5xx는 1번 다시, 두 번 연속이면 그대로 진행 중, 결과 모양이 틀리거나 거절·잘림·실패면 failed(원문 저장 안 함, 실제 비용으로 바로잡음), 상한을 넘은 글은 잘라 completed", async (t) => {
+test("만들 때의 출력 상한·모델·생각 깊이로 보낸다: 만든 뒤 설정을 바꿔도 1분 예약은 만들 때 값(보낼 내용에 실은 출력 상한)을 쓰고, 출력 상한이 없는 보낼 내용은 보내지 않고 예약을 되돌린다", async (t) => {
   installNetworkTrap(t);
-  const runCase = async (steps) => {
-    const { database, env } = blogDb();
-    await setLimits(env);
-    const openai = scriptedOpenAi([{ kind: "create", respond: created("resp_fake_5") }, ...steps]);
-    const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: openai.fetcher });
-    const polled = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { openaiFetch: openai.fetcher, now: NOW + 5_000 });
-    return { database, openai, polled, draft: polled.json.data.draft };
-  };
-  const retried = await runCase([{ kind: "retrieve", respond: httpError(503) }, { kind: "retrieve", respond: completed("resp_fake_5", sampleResult()) }]);
-  assert.deepEqual([retried.polled.status, retried.draft.status, retried.openai.calls.length], [200, "completed", 3]);
-  const twice = await runCase([{ kind: "retrieve", respond: httpError(503) }, { kind: "retrieve", respond: networkError() }]);
-  assert.deepEqual([twice.polled.status, twice.draft.status, twice.draft.errorCode], [200, "queued", null], "다음 조회에서 다시 봄");
+  const { database, env } = blogDb();
+  await setLimits(env);
+  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "live" } });
+  assert.equal(made.status, 201, JSON.stringify(made.json));
+  // 만든 뒤 설정을 바꿈(출력 상한 2,000·다른 모델·다른 깊이).
+  const changed = { ...env, ANTHROPIC_MAX_OUTPUT_TOKENS: "2000", ANTHROPIC_MODEL: FAKE_FALLBACK_MODEL, ANTHROPIC_EFFORT: "low" };
+  const claude = scriptedClaude([completed(sampleResult())]);
+  await cron(changed, claude);
+  const [call] = claude.calls;
+  assert.deepEqual([call.body.max_tokens, call.body.model, call.body.output_config.effort], [FAKE_MAX_OUTPUT, FAKE_MODEL, "xhigh"], "만들 때 값");
+  assert.equal(draftRows(database)[0].status, "completed");
 
+  // 출력 상한이 빠진 보낼 내용(이 판 전에 만든 queued 행의 꼴)은 Claude를 부르지 않고 failed·예약 되돌림.
+  const old = blogDb();
+  await setLimits(old.env);
+  assert.equal((await work(old.env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "live" } })).status, 201);
+  old.database.prepare("UPDATE blog_drafts SET result_json = json_remove(result_json, '$.pending.maxOutputTokens')").run();
+  const none = scriptedClaude();
+  await cron(old.env, none);
+  assert.equal(none.calls.length, 0, "Claude 0번");
+  const [row] = draftRows(old.database);
+  assert.deepEqual([row.status, row.error_code, row.actual_cost_micro_usd], ["failed", "AI_REQUEST_INVALID", 0]);
+  assert.deepEqual(usageRows(old.database).map((usage) => [usage.create_requests, usage.estimated_cost_micro_usd]), [[0, 0]], "예약 되돌림");
+});
+
+test("TK-51 결과 받기: 끝까지 받은 응답은 실제 비용으로 바로잡고, 결과 모양이 틀리거나 거절(refusal)·잘림(max_tokens)이면 failed(원문 저장 안 함), 상한을 넘은 글은 잘라 completed", async (t) => {
+  installNetworkTrap(t);
   // 2026-11-24부터 상한을 넘은 글자 수·개수는 잘라 받으므로 실패가 아니다(아래 over). 실패는 모양이 다르거나 제목·문단이 비었을 때뿐.
   const invalidResults = [
     sampleResult({ title: " " }),
@@ -489,99 +559,122 @@ test("TK-51 결과 받기: 조회 5xx는 1번 다시, 두 번 연속이면 그�
     "```json\n{}\n```",
   ];
   for (const result of invalidResults) {
-    const bad = await runCase([{ kind: "retrieve", respond: completed("resp_fake_5", result) }]);
+    const bad = await runOneDraft(completed(result));
     assert.deepEqual([bad.draft.status, bad.draft.errorCode, bad.draft.result], ["failed", "AI_RESULT_INVALID", null], JSON.stringify(result).slice(0, 60));
+    assert.equal(bad.row.result_json, null, "원문 저장 안 함");
     assert.equal(usageRows(bad.database)[0].estimated_cost_micro_usd, ACTUAL_4000_5000, "실제 비용으로 바로잡음");
   }
-  const edge = await runCase([{ kind: "retrieve", respond: completed("resp_fake_5", sampleResult({ title: "가".repeat(60), snsShort: "나".repeat(200), paragraphs: Array.from({ length: 12 }, () => "다".repeat(600)), hashtags: Array.from({ length: 10 }, (_, index) => `태그${index}`) })) }]);
+  const edge = await runOneDraft(completed(sampleResult({ title: "가".repeat(60), snsShort: "나".repeat(200), paragraphs: Array.from({ length: 12 }, () => "다".repeat(600)), hashtags: Array.from({ length: 10 }, (_, index) => `태그${index}`) })));
   assert.equal(edge.draft.status, "completed", "경계값(60·200·12×600·10)은 통과");
   assert.equal("trimmed" in edge.draft.result, false, "경계값은 자르지 않음");
-  const over = await runCase([{ kind: "retrieve", respond: completed("resp_fake_5", sampleResult({ title: "가".repeat(61), snsShort: "나".repeat(201), paragraphs: Array.from({ length: 13 }, () => "다".repeat(601)), hashtags: Array.from({ length: 11 }, (_, index) => `태그${index}`) })) }]);
+  const over = await runOneDraft(completed(sampleResult({ title: "가".repeat(61), snsShort: "나".repeat(201), paragraphs: Array.from({ length: 13 }, () => "다".repeat(601)), hashtags: Array.from({ length: 11 }, (_, index) => `태그${index}`) })));
   const trimmed = over.draft.result;
   assert.deepEqual([over.draft.status, over.draft.errorCode, trimmed.trimmed, trimmed.title.length, trimmed.snsShort.length, trimmed.paragraphs.length, Math.max(...trimmed.paragraphs.map((text) => text.length)), trimmed.hashtags.length],
     ["completed", null, true, 60, 200, 12, 600, 10], "넘친 결과는 상한으로 잘라 completed(trimmed)로 저장");
   assert.equal(usageRows(over.database)[0].estimated_cost_micro_usd, ACTUAL_4000_5000, "잘라 받아도 실제 비용으로 바로잡음");
-  for (const [respond, code] of [[refusal("resp_fake_5"), "AI_RESULT_INVALID"], [incomplete("resp_fake_5"), "AI_RESULT_INCOMPLETE"], [failedResponse("resp_fake_5"), "AI_UPSTREAM_FAILED"]]) {
-    const result = await runCase([{ kind: "retrieve", respond }]);
-    assert.deepEqual([result.draft.status, result.draft.errorCode, result.draft.result], ["failed", code, null], code);
-    assert.doesNotMatch(dumpAll(result.database), /fake refusal/u);
-  }
+  const refused = await runOneDraft(refusal());
+  assert.deepEqual([refused.draft.status, refused.draft.errorCode, refused.draft.result], ["failed", "AI_RESULT_INVALID", null], "refusal");
+  assert.equal(usageRows(refused.database)[0].estimated_cost_micro_usd, Math.ceil((4000 * 4_000_000 + 10 * 20_000_000) / 1_000_000), "거절도 실제 사용량으로 정산");
+  const cut = await runOneDraft(maxTokens());
+  assert.deepEqual([cut.draft.status, cut.draft.errorCode, cut.draft.result], ["failed", "AI_RESULT_INCOMPLETE", null], "max_tokens");
+  assert.equal(usageRows(cut.database)[0].estimated_cost_micro_usd, Math.ceil((4000 * 4_000_000 + FAKE_MAX_OUTPUT * 20_000_000) / 1_000_000));
+  assert.doesNotMatch(dumpAll(cut.database), /끊긴/u, "잘린 원문 저장 안 함");
+
+  // 대신 모델(fallback)이 답했으면 그 모델 단가로 바로잡는다.
+  const fallback = await runOneDraft(completed(sampleResult(), { model: FAKE_FALLBACK_MODEL }));
+  assert.equal(fallback.draft.status, "completed");
+  const fallbackActual = Math.ceil((4000 * 5_000_000 + 5000 * 25_000_000) / 1_000_000);
+  assert.deepEqual([fallback.row.actual_cost_micro_usd, usageRows(fallback.database)[0].estimated_cost_micro_usd], [fallbackActual, fallbackActual]);
+  // 단가표에 없는 모델이 답했거나 사용량을 모르면 예약한 값을 그대로 둔다(적게 세지 않음).
+  const unpriced = await runOneDraft(completed(sampleResult(), { model: "claude-unpriced" }));
+  assert.deepEqual([unpriced.draft.status, unpriced.row.actual_cost_micro_usd, usageRows(unpriced.database)[0].estimated_cost_micro_usd], ["completed", unpriced.reserved, unpriced.reserved]);
 });
 
-test("TK-51 시간: 응답 ID 없이 남은 초안과 조회 404는 10분이 지나면 expired·unknown으로 두고 예약은 그대로(D-3), 10분 전 404는 unknown", async (t) => {
+test("TK-51 시간(Claude): 30분 동안 가져가지 못한 초안은 보내지 않고 failed AI_QUEUE_TIMEOUT·비용 0·예약 되돌림, 가져간 뒤 14분 넘게 닫히지 않은 초안은 unknown·예약 그대로, 옛 OpenAI 행(resp_)은 failed·되돌림 — 모두 Claude 0번", async (t) => {
   installNetworkTrap(t);
   const setup = async () => {
     const { database, env } = blogDb();
     await setLimits(env);
-    const openai = scriptedOpenAi([{ kind: "create", respond: created("resp_fake_6") }]);
-    const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: openai.fetcher });
+    const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" } });
     return { database, env, id: made.json.data.draft.id, reserved: usageRows(database)[0].estimated_cost_micro_usd };
   };
-  const late = await setup();
-  const lateResult = await work(late.env, `/blog/drafts/${late.id}`, { openaiFetch: scriptedOpenAi([{ kind: "retrieve", respond: httpError(404) }]).fetcher, now: NOW + 10 * 60_000 + 1_000 });
-  assert.deepEqual([lateResult.json.data.draft.status, lateResult.json.data.draft.errorCode], ["expired", "AI_RESULT_EXPIRED"]);
-  assert.equal(usageRows(late.database)[0].estimated_cost_micro_usd, late.reserved, "expired는 미리 더한 값을 그대로 둠");
-  const early = await setup();
-  const earlyResult = await work(early.env, `/blog/drafts/${early.id}`, { openaiFetch: scriptedOpenAi([{ kind: "retrieve", respond: httpError(404) }]).fetcher, now: NOW + 9 * 60_000 + 59_000 });
-  assert.deepEqual([earlyResult.json.data.draft.status, earlyResult.json.data.draft.errorCode], ["unknown", "AI_STATE_UNKNOWN"]);
+  const noCall = scriptedClaude();
 
-  const orphan = await setup();
-  orphan.database.exec(`UPDATE blog_drafts SET openai_response_id = NULL, status = 'queued' WHERE id = '${orphan.id}'`);
-  const noCall = scriptedOpenAi();
-  assert.equal((await work(orphan.env, `/blog/drafts/${orphan.id}`, { openaiFetch: noCall.fetcher, now: NOW + 60_000 })).json.data.draft.status, "queued");
-  assert.equal((await work(orphan.env, `/blog/drafts/${orphan.id}`, { openaiFetch: noCall.fetcher, now: NOW + 11 * 60_000 })).json.data.draft.status, "unknown");
-  assert.equal(noCall.calls.length, 0, "응답 ID가 없으면 OpenAI를 부르지 않음");
+  // 기다리는 끝 30분: 30분 정각까지는 그대로, 넘으면 조회만으로 닫힘.
+  const queued = await setup();
+  assert.equal((await work(queued.env, `/blog/drafts/${queued.id}`, { now: NOW + 30 * 60_000 })).json.data.draft.status, "queued");
+  const timedOut = (await work(queued.env, `/blog/drafts/${queued.id}`, { now: NOW + 30 * 60_000 + 1_000 })).json.data.draft;
+  assert.deepEqual([timedOut.status, timedOut.errorCode, timedOut.actualCostMicroUsd], ["failed", "AI_QUEUE_TIMEOUT", 0]);
+  assert.deepEqual(usageRows(queued.database).map((row) => [row.create_requests, row.estimated_cost_micro_usd]), [[0, 0]], "예약 되돌림");
+  assert.equal(draftRows(queued.database)[0].result_json, null, "보낼 내용 지움");
+  // 같은 일을 1분 예약이 먼저 해도 같고, 늦은 행은 가져가지 않는다.
+  const queuedByCron = await setup();
+  const swept = await cron(queuedByCron.env, noCall, { now: NOW + 31 * 60_000 });
+  assert.deepEqual([swept.blog.changed, swept.blog.ran], [1, 0]);
+  assert.deepEqual([draftRows(queuedByCron.database)[0].error_code, draftRows(queuedByCron.database)[0].result_json, usageRows(queuedByCron.database)[0].create_requests], ["AI_QUEUE_TIMEOUT", null, 0]);
+
+  // 가져간 뒤 14분(예약 실행이 끊긴 경우를 흉내 내 claim 행을 직접 만든다).
+  const leased = await setup();
+  leased.database.exec(`UPDATE blog_drafts SET status = 'in_progress', openai_response_id = 'claim:00000000-0000-4000-8000-000000000001', result_json = NULL, updated_at = '${new Date(NOW).toISOString()}' WHERE id = '${leased.id}'`);
+  assert.equal((await work(leased.env, `/blog/drafts/${leased.id}`, { now: NOW + 14 * 60_000 })).json.data.draft.status, "in_progress");
+  const lost = (await work(leased.env, `/blog/drafts/${leased.id}`, { now: NOW + 14 * 60_000 + 1_000 })).json.data.draft;
+  assert.deepEqual([lost.status, lost.errorCode, lost.actualCostMicroUsd], ["unknown", "AI_STATE_UNKNOWN", leased.reserved]);
+  assert.deepEqual(usageRows(leased.database).map((row) => [row.create_requests, row.estimated_cost_micro_usd]), [[1, leased.reserved]], "되돌리지 않음");
+
+  // OpenAI 때 열린 채 남은 옛 행(resp_…): 결과를 받을 길이 없어 실패로 닫고 되돌린다.
+  const old = await setup();
+  old.database.exec(`UPDATE blog_drafts SET status = 'in_progress', openai_response_id = 'resp_old_1', result_json = NULL WHERE id = '${old.id}'`);
+  const oldSwept = await cron(old.env, noCall);
+  assert.deepEqual([oldSwept.blog.changed, oldSwept.blog.ran], [1, 0]);
+  const [oldRow] = draftRows(old.database);
+  assert.deepEqual([oldRow.status, oldRow.error_code, oldRow.actual_cost_micro_usd], ["failed", "AI_UPSTREAM_FAILED", 0]);
+  assert.deepEqual(usageRows(old.database).map((row) => [row.create_requests, row.estimated_cost_micro_usd]), [[0, 0]]);
+  assert.equal(noCall.calls.length, 0, "정리는 Claude를 부르지 않음");
 });
 
-test("TK-64 두 창이 같은 초안을 동시에 받아도 결과 저장·비용 바로잡기는 1번만", async (t) => {
+test("TK-64 두 예약이 같은 초안을 동시에 보도 가져가기는 1번만이라 Claude 1번·비용 바로잡기 1번", async (t) => {
   installNetworkTrap(t);
   const { database, db, env } = blogDb();
   await setLimits(env);
-  const openai = scriptedOpenAi([
-    { kind: "create", respond: created("resp_fake_7") },
-    { kind: "retrieve", respond: completed("resp_fake_7", sampleResult()) },
-    { kind: "retrieve", respond: completed("resp_fake_7", sampleResult(), { input_tokens: 9000, output_tokens: 9000 }) },
-  ]);
-  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: openai.fetcher });
-  const id = made.json.data.draft.id;
+  const claude = scriptedClaude([completed(sampleResult())]);
+  await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" } });
   let inner;
-  // 첫 창이 결과를 받아 저장하기 직전에 둘째 창이 먼저 받아 저장한다.
+  // 첫 예약이 가져가기(조건부 UPDATE)를 하기 직전에 둘째 예약이 먼저 가져가 끝까지 받는다.
   db.beforeNextBatch = async () => {
-    inner = await work(env, `/blog/drafts/${id}`, { openaiFetch: openai.fetcher, now: NOW + 5_000 });
+    inner = await cron(env, claude);
   };
-  const outer = await work(env, `/blog/drafts/${id}`, { openaiFetch: openai.fetcher, now: NOW + 5_000 });
-  assert.deepEqual([inner.json.data.draft.status, outer.json.data.draft.status], ["completed", "completed"]);
-  const actual = Math.ceil((9000 * 2_000_000 + 9000 * 10_000_000) / 1_000_000);
-  assert.deepEqual(usageRows(database).map((row) => [row.create_requests, row.estimated_cost_micro_usd, row.input_tokens, row.output_tokens]), [[1, actual, 9000, 9000]], "먼저 저장한 쪽 1번만");
-  assert.equal(draftRows(database)[0].actual_cost_micro_usd, actual);
+  const outer = await cron(env, claude);
+  assert.deepEqual([inner.blog.completed, outer.blog.completed, outer.blog.skipped], [1, 0, 1]);
+  assert.deepEqual([claude.calls.length, claude.violations], [1, []]);
+  assert.deepEqual(usageRows(database).map((row) => [row.create_requests, row.estimated_cost_micro_usd, row.input_tokens, row.output_tokens]), [[1, ACTUAL_4000_5000, 4000, 5000]], "1번만");
+  assert.equal(draftRows(database)[0].actual_cost_micro_usd, ACTUAL_4000_5000);
 });
 
-test("TK-65 확정·취소: 완료 전 확정은 409, 확정은 감사 blog.confirm, 두 번 닫으면 409, 진행 중 취소는 OpenAI 취소 1번(이미 끝난 작업 404도 성공), 닫힌 초안은 다시 조회하지 않음", async (t) => {
+test("TK-65 확정·취소: 완료 전 확정은 409, 확정은 감사 blog.confirm, 두 번 닫으면 409, 가져가기 전 취소는 Claude 0번·예약 되돌림, 가져간 뒤 취소는 결과를 버리되 실제 비용은 정산", async (t) => {
   installNetworkTrap(t);
   const { database, env } = blogDb();
-  await setLimits(env);
-  const openai = scriptedOpenAi([
-    { kind: "create", respond: created("resp_fake_8") },
-    { kind: "retrieve", respond: completed("resp_fake_8", sampleResult()) },
-    { kind: "create", respond: created("resp_fake_9") },
-    { kind: "cancel", respond: httpError(404) },
-  ]);
-  const first = (await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: openai.fetcher })).json.data.draft;
-  const early = await work(env, `/blog/drafts/${first.id}/confirm`, { method: "POST", body: {}, openaiFetch: openai.fetcher });
+  await setLimits(env, { monthly: 20_000_000 });
+  const claude = scriptedClaude([completed(sampleResult())]);
+  const first = (await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" } })).json.data.draft;
+  const early = await work(env, `/blog/drafts/${first.id}/confirm`, { method: "POST", body: {} });
   assert.deepEqual([early.status, early.json.error.code], [409, "DRAFT_STATE_CONFLICT"]);
-  await work(env, `/blog/drafts/${first.id}`, { openaiFetch: openai.fetcher, now: NOW + 5_000 });
-  const confirmed = await work(env, `/blog/drafts/${first.id}/confirm`, { method: "POST", body: {}, openaiFetch: openai.fetcher, now: NOW + 6_000 });
-  assert.deepEqual([confirmed.status, confirmed.json.data.draft.closed, confirmed.json.data.draft.closedAt], [200, "confirmed", new Date(NOW + 6_000).toISOString()]);
-  assert.equal((await work(env, `/blog/drafts/${first.id}/confirm`, { method: "POST", body: {}, openaiFetch: openai.fetcher })).status, 409);
-  assert.equal((await work(env, `/blog/drafts/${first.id}/cancel`, { method: "POST", body: {}, openaiFetch: openai.fetcher })).status, 409);
-  assert.equal((await work(env, `/blog/drafts/${first.id}/confirm`, { method: "POST", body: { force: true }, openaiFetch: openai.fetcher })).status, 400);
+  await cron(env, claude);
+  const confirmed = await work(env, `/blog/drafts/${first.id}/confirm`, { method: "POST", body: {}, now: NOW + 66_000 });
+  assert.deepEqual([confirmed.status, confirmed.json.data.draft.closed, confirmed.json.data.draft.closedAt], [200, "confirmed", new Date(NOW + 66_000).toISOString()]);
+  assert.equal((await work(env, `/blog/drafts/${first.id}/confirm`, { method: "POST", body: {} })).status, 409);
+  assert.equal((await work(env, `/blog/drafts/${first.id}/cancel`, { method: "POST", body: {} })).status, 409);
+  assert.equal((await work(env, `/blog/drafts/${first.id}/confirm`, { method: "POST", body: { force: true } })).status, 400);
 
-  const second = (await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: openai.fetcher })).json.data.draft;
-  const cancelled = await work(env, `/blog/drafts/${second.id}/cancel`, { method: "POST", body: {}, openaiFetch: openai.fetcher });
+  // 가져가기 전 취소: Claude 0번, 예약 되돌림, 보낼 내용 지움, 다음 예약도 가져가지 않음.
+  const usageBefore = usageRows(database)[0];
+  const second = (await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" } })).json.data.draft;
+  const cancelled = await work(env, `/blog/drafts/${second.id}/cancel`, { method: "POST", body: {} });
   assert.deepEqual([cancelled.status, cancelled.json.data.draft.closed], [200, "cancelled"]);
-  const reopened = await work(env, `/blog/drafts/${second.id}`, { openaiFetch: openai.fetcher });
-  assert.equal(reopened.json.data.draft.status, "queued", "닫힌 초안은 OpenAI를 다시 부르지 않음");
-  assert.deepEqual([openai.calls.map((call) => call.kind), openai.violations], [["create", "retrieve", "create", "cancel"], []]);
+  const secondRow = draftRows(database).find((row) => row.id === second.id);
+  assert.deepEqual([secondRow.result_json, secondRow.actual_cost_micro_usd], [null, 0]);
+  assert.deepEqual(usageRows(database)[0], usageBefore, "예약 되돌림");
+  assert.equal((await cron(env, claude, { now: NOW + 120_000 })).blog.outcome, "idle");
+  assert.deepEqual([claude.calls.length, claude.violations], [1, []], "취소한 초안은 부르지 않음");
   assert.deepEqual(auditRows(database).map((row) => row.action), ["settings.update", "blog.create", "blog.confirm", "blog.create", "blog.cancel"]);
 
   const list = await work(env, "/blog/drafts");
@@ -589,18 +682,34 @@ test("TK-65 확정·취소: 완료 전 확정은 409, 확정은 감사 blog.conf
   assert.equal(list.json.data.items[1].title, "리더스시티 5블록 단지 소개");
   assert.equal((await work(env, "/blog/drafts/not-a-uuid")).status, 404);
   assert.equal((await work(env, "/blog/drafts/00000000-0000-4000-8000-999999999999")).status, 404);
+
+  // 가져간 뒤(부르는 중) 취소: 받은 결과는 버리고 실제 비용·토큰은 적는다.
+  const third = (await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" } })).json.data.draft;
+  const midway = scriptedClaude([async () => {
+    const result = await work(env, `/blog/drafts/${third.id}/cancel`, { method: "POST", body: {} });
+    assert.equal(result.status, 200);
+    return completed(sampleResult())();
+  }]);
+  const ran = await cron(env, midway);
+  assert.equal(midway.calls.length, 1);
+  assert.equal(ran.blog.ran, 1);
+  const thirdRow = draftRows(database).find((row) => row.id === third.id);
+  assert.deepEqual([thirdRow.closed, thirdRow.status, thirdRow.result_json, thirdRow.check_json, thirdRow.actual_cost_micro_usd, thirdRow.input_tokens, thirdRow.output_tokens],
+    ["cancelled", "in_progress", null, null, ACTUAL_4000_5000, 4000, 5000], "결과는 버리고 비용은 정산");
+  const view = (await work(env, `/blog/drafts/${third.id}`)).json.data.draft;
+  assert.deepEqual([view.closed, view.result], ["cancelled", null]);
+  assert.equal(usageRows(database)[0].estimated_cost_micro_usd, ACTUAL_4000_5000 * 2, "취소해도 받은 몫은 정산(되돌리지 않음)");
 });
 
-test("TK-66 글 초안 쓰기의 Origin·CSRF 틀림은 403이고 신원 있는 거부로 남으며 초안·사용량·OpenAI 0", async (t) => {
+test("TK-66 글 초안 쓰기의 Origin·CSRF 틀림은 403이고 신원 있는 거부로 남으며 초안·사용량 0", async (t) => {
   installNetworkTrap(t);
   const { database, env } = blogDb();
   await setLimits(env);
-  const openai = scriptedOpenAi();
   const raw = async (headers) => {
     const request = new Request(`${ORIGIN}/api/admin/v1/work/blog/drafts`, { method: "POST", headers: { "Cf-Access-Jwt-Assertion": await signToken(), "Content-Type": "application/json", ...headers }, body: JSON.stringify({ source: COMPLEX, style: "plain" }) });
     const { handleAdminApi } = await import("../worker/admin-api.mjs");
     const { authenticate } = await import("./work-test-kit.mjs");
-    const response = await handleAdminApi(request, env, { authenticate, work: { now: () => NOW, openaiFetch: openai.fetcher } });
+    const response = await handleAdminApi(request, env, { authenticate, work: { now: () => NOW } });
     return { status: response.status, json: await response.json() };
   };
   const { createWorkCsrfToken } = await import("../worker/work-security.mjs");
@@ -608,7 +717,7 @@ test("TK-66 글 초안 쓰기의 Origin·CSRF 틀림은 403이고 신원 있는 
   assert.deepEqual([(await raw({ Origin: "https://evil.example", "X-Admin-CSRF": token })).json.error.code], ["ORIGIN_DENIED"]);
   assert.deepEqual([(await raw({ Origin: ORIGIN })).json.error.code], ["CSRF_INVALID"]);
   assert.deepEqual(auditRows(database).slice(1).map((row) => [row.action, row.outcome, row.reason]), [["request.denied", "denied", "ORIGIN_DENIED"], ["request.denied", "denied", "CSRF_INVALID"]]);
-  assert.deepEqual([openai.calls.length, draftRows(database).length, usageRows(database).length], [0, 0, 0]);
+  assert.deepEqual([draftRows(database).length, usageRows(database).length], [0, 0]);
 });
 
 test("TK-50·D-5 03:00 보관 정리: 실거래가 꺼져 있어도 다 씀·취소 30일 지난 초안은 지우고, 닫지 않은 30일 초안은 auto로 닫고, auto 30일 뒤 지움 — 다른 시각·구조 3이면 하지 않음", async () => {
@@ -630,7 +739,7 @@ test("TK-50·D-5 03:00 보관 정리: 실거래가 꺼져 있어도 다 씀·취
   const result = await runRealpriceCron({ WORK_DB: db }, { db, now: () => at, log: (entry) => log.push(entry), fetcher: async () => assert.fail("외부 요청 0") });
   assert.equal(result.outcome, "disabled", "실거래가는 꺼진 그대로");
   assert.deepEqual(rows(database, "SELECT id, closed FROM blog_drafts ORDER BY id").map((row) => [row.id, row.closed]), [["cancelled-new", "cancelled"], ["open-new", null], ["open-old", "auto"]]);
-  assert.deepEqual(log, [{ event: "blog_cleanup", deleted: 2, autoClosed: 1 }]);
+  assert.deepEqual(log, [{ event: "blog_cleanup", deleted: 2, autoClosed: 1, pendingCleared: 0 }]);
 
   const other = freshDb();
   seed(other.database);
@@ -644,46 +753,52 @@ test("TK-50·D-5 03:00 보관 정리: 실거래가 꺼져 있어도 다 씀·취
   assert.deepEqual(await runRealpriceCron({ WORK_DB: oldDb }, { db: oldDb, now: () => at, log: () => {} }), { outcome: "disabled" }, "구조 3(0004 전)이면 건너뜀");
 });
 
-test("TK-68 가짜 키 표식은 OpenAI 요청 머리줄에만 쓰이고 응답·로그·D1에 0, 시험 파일은 실제 OpenAI 환경값을 읽지 않으며 CSP에 OpenAI 주소 없음", async (t) => {
+test("TK-68 가짜 키 표식은 Claude 요청 머리줄에만 쓰이고 응답·로그·D1에 0, 시험 파일은 실제 환경값을 읽지 않으며 CSP에 Claude·OpenAI 주소 없음", async (t) => {
   installNetworkTrap(t);
   const { database, env } = blogDb();
   await setLimits(env);
-  const openai = scriptedOpenAi([{ kind: "create", respond: created("resp_fake_10") }, { kind: "retrieve", respond: completed("resp_fake_10", sampleResult()) }]);
+  const claude = scriptedClaude([completed(sampleResult())]);
   const logs = [];
   const responses = [];
-  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: openai.fetcher, auditLog: (entry) => logs.push(entry) });
+  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, auditLog: (entry) => logs.push(entry) });
   responses.push(made.json);
-  responses.push((await work(env, `/blog/drafts/${made.json.data.draft.id}`, { openaiFetch: openai.fetcher, auditLog: (entry) => logs.push(entry), now: NOW + 5_000 })).json);
+  await cron(env, claude, { log: (entry) => logs.push(entry) });
+  responses.push((await work(env, `/blog/drafts/${made.json.data.draft.id}`, { auditLog: (entry) => logs.push(entry), now: NOW + 70_000 })).json);
   responses.push((await work(env, "/public-tools/session")).json);
   responses.push((await work(env, "/blog/limits")).json);
-  assert.ok(openai.calls.every((call) => call.authIsFakeKey));
-  assert.doesNotMatch(JSON.stringify([responses, logs, dumpAll(database)]), /ZZOPENAI/u);
-  for (const name of (await readdir(new URL("./", import.meta.url))).filter((file) => /blog|openai/u.test(file) && file.endsWith(".mjs"))) {
+  assert.equal(claude.calls.length, 1);
+  assert.ok(claude.calls.every((call) => call.apiKeyIsFake));
+  assert.doesNotMatch(JSON.stringify([responses, logs, dumpAll(database)]), /ZZCLAUDE/u);
+  for (const name of (await readdir(new URL("./", import.meta.url))).filter((file) => /blog|openai|claude/u.test(file) && file.endsWith(".mjs"))) {
     const source = await readFile(new URL(`./${name}`, import.meta.url), "utf8");
-    assert.doesNotMatch(source, new RegExp(["process", "env", "OPENAI"].join("\\.\\s*"), "u"), `${name}: 실제 환경값을 읽지 않음`);
+    assert.doesNotMatch(source, new RegExp(["process", "env", "(OPENAI|ANTHROPIC)"].join("\\.\\s*"), "u"), `${name}: 실제 환경값을 읽지 않음`);
   }
   const headers = await readFile(new URL("../public/_headers", import.meta.url), "utf8");
-  assert.doesNotMatch(headers, /api\.openai\.com/u);
+  assert.doesNotMatch(headers, /api\.openai\.com|api\.anthropic\.com/u);
 });
 
-test("buildOpenAiRequest는 설정의 모델·추론 수준·출력 상한만 쓰고 모델 이름을 코드에 박지 않음", () => {
-  const body = buildOpenAiRequest({ model: "any-model-name", effort: "high", maxOutputTokens: 1234 }, { kind: "complex" });
-  assert.deepEqual([body.model, body.reasoning.effort, body.max_output_tokens, body.store, body.background], ["any-model-name", "high", 1234, false, true]);
+test("buildClaudeRequest는 설정의 모델·생각 깊이·출력 상한만 쓰고 모델 이름을 코드에 박지 않으며, 생각·temperature 칸 없이 구조화 출력으로 받음", () => {
+  const body = buildClaudeRequest({ model: "any-model-name", effort: "high", maxOutputTokens: 1234 }, { kind: "complex" });
+  assert.deepEqual([body.model, body.max_tokens, body.output_config.effort, body.output_config.format.type], ["any-model-name", 1234, "high", "json_schema"]);
+  assert.deepEqual(Object.keys(body).sort(), ["max_tokens", "messages", "model", "output_config", "system"]);
+  assert.deepEqual(JSON.parse(body.messages[0].content[0].text), { kind: "complex" });
+  assert.equal(body.system, BLOG_INSTRUCTIONS);
+  assert.equal(buildClaudeRequest({ model: "m", effort: "high", maxOutputTokens: 1234 }, {}, 2).system, `${BLOG_INSTRUCTIONS}\n${BLOG_SET_LINES[1]}`);
 });
 
-test("OpenAI 응답 읽기 보강(TR-11 #87): 사용량이 없으면 usageKnown false(예약 최대 비용을 그대로 남김), Secret 끝 줄바꿈은 지우고 보냄", async () => {
-  const { openaiRequest, readResponseOutput } = await import("../worker/openai-client.mjs");
-  assert.equal(readResponseOutput({ status: "completed", output: [], usage: { input_tokens: 10, output_tokens: 5 } }).usageKnown, true);
+test("Claude 응답 읽기: 사용량이 없거나 이상하면 usageKnown false(예약 최대 비용을 그대로 남김), 캐시 토큰도 입력으로 셈, 글은 text 블록만, Secret 끝 줄바꿈은 지우고 보냄", async () => {
+  const { createClaudeClient, readClaudeOutput, runClaudeMessage } = await import("../worker/claude-client.mjs");
+  const base = { id: "msg_x", model: FAKE_MODEL, stop_reason: "end_turn", content: [{ type: "thinking", thinking: "속" }, { type: "text", text: "가" }, { type: "text", text: "나" }] };
+  const read = readClaudeOutput({ ...base, usage: { input_tokens: 10, output_tokens: 5, cache_creation_input_tokens: 2, cache_read_input_tokens: 3 } });
+  assert.deepEqual([read.usageKnown, read.inputTokens, read.outputTokens, read.text, read.model, read.messageId, read.stopReason], [true, 15, 5, "가나", FAKE_MODEL, "msg_x", "end_turn"]);
   for (const usage of [undefined, {}, { input_tokens: 10 }, { input_tokens: -1, output_tokens: 5 }, { input_tokens: "10", output_tokens: 5 }]) {
-    assert.equal(readResponseOutput({ status: "completed", output: [], usage }).usageKnown, false, JSON.stringify(usage));
+    assert.equal(readClaudeOutput({ ...base, usage }).usageKnown, false, JSON.stringify(usage));
   }
-  let sent = null;
-  const fetcher = async (url, init) => {
-    sent = init.headers.Authorization;
-    return new Response(JSON.stringify({ id: "resp_x", status: "queued" }), { status: 200, headers: { "Content-Type": "application/json" } });
-  };
-  await openaiRequest("/responses/resp_x", {}, { OPENAI_API_KEY: "sk-test-fake-key\n" }, fetcher);
-  assert.equal(sent, "Bearer sk-test-fake-key");
+  assert.deepEqual([readClaudeOutput({ ...base, model: "bad model", id: "x" }).model, readClaudeOutput({ ...base, id: "x" }).messageId], [null, null]);
+  const claude = scriptedClaude([completed(sampleResult())]);
+  const client = createClaudeClient({ ANTHROPIC_API_KEY: "ZZCLAUDE-7F3A-0000000000000000\n" }, claude.fetcher);
+  await runClaudeMessage(client, buildClaudeRequest({ model: FAKE_MODEL, effort: "high", maxOutputTokens: 1000 }, { kind: "complex" }));
+  assert.equal(claude.calls[0].apiKeyIsFake, true, "끝 줄바꿈을 지운 키로 보냄");
 });
 
 test("2026-11-23 글 초안 개선: 단지 글은 단지 자료 7개 항목을 함께 보내고 길이·구성 지시를 붙이며, 새 꼴 결과는 소제목·확인할 점과 함께 저장하고 그 칸도 검사함", async (t) => {
@@ -703,27 +818,25 @@ test("2026-11-23 글 초안 개선: 단지 글은 단지 자료 7개 항목을 �
     snsShort: "리더스시티 5블록 단지 소개 글입니다.",
     factsUsed: ["16개동 · 2,135세대"],
   };
-  const openai = scriptedOpenAi([
-    { kind: "create", respond: created("resp_fake_long") },
-    { kind: "retrieve", respond: completed("resp_fake_long", sectioned) },
-  ]);
-  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: openai.fetcher });
+  const claude = scriptedClaude([completed(sectioned)]);
+  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" } });
   assert.equal(made.status, 201, JSON.stringify(made.json));
-  const [call] = openai.calls;
-  const payload = JSON.parse(call.body.input[0].content[0].text);
+  await cron(env, claude);
+  const [call] = claude.calls;
+  const payload = payloadOf(call);
   const expected = findBlogSource(blogSources(), "complex", "leaders-city-5").facts.details;
   assert.deepEqual(payload.complex.details, expected, "보내는 단지 자료 = 숫자 검사가 보는 자료");
   assert.deepEqual(Object.keys(payload.complex.details), ["highlights", "unitGroups", "supplySummary", "livingSections", "amenityGroups", "checkpoints", "faqs"]);
-  assert.doesNotMatch(call.body.input[0].content[0].text, /"seo"|"sources"|"image"|"aliases"|relatedContentIds|\.webp/u, "출처·검색 설정·사진·별칭·관련 콘텐츠는 보내지 않음");
+  assert.doesNotMatch(textOf(call), /"seo"|"sources"|"image"|"aliases"|relatedContentIds|\.webp/u, "출처·검색 설정·사진·별칭·관련 콘텐츠는 보내지 않음");
   // 2026-11-24 지시문 줄임: 할 일·입력 사실만·사무소 정보 빼기·글 성격과 현장 메모·구성 한 줄(5줄)만 두고, 글자 수·개수 숫자와 금지 목록은 코드가 잡는다.
   // 2026-11-25 올릴 곳 글: instagram·threads 칸에 무엇을 쓰는지 한 줄을 더해 6줄. 글자 수·금지 목록은 여전히 넣지 않는다(스레드 500자는 화면이 막음).
-  assert.ok(call.body.instructions.split("\n").length <= 6, "지시문은 6줄 이하");
-  for (const phrase of ["kind가 complex", "입력 JSON에 있는 사실만", "명시사항", "style.instruction", "현장에서 확인할 점", "현장 메모", "instagram", "threads", "hashtags에만"]) assert.ok(call.body.instructions.includes(phrase), phrase);
-  for (const phrase of ["1,200 ~ 2,000자", "60자", "4 ~ 6개", "'평'", "직선거리", "보장", "500자", "2,200자", "snsShort", "카카오톡"]) assert.ok(!call.body.instructions.includes(phrase), `지시문에 '${phrase}' 없음`);
-  assert.deepEqual([call.body.text.format.schema.properties.instagram, call.body.text.format.schema.properties.threads, "snsShort" in call.body.text.format.schema.properties], [{ type: "string" }, { type: "string" }, false]);
-  assert.deepEqual(call.body.text.format.schema.properties.sections.items.required, ["heading", "paragraphs"]);
+  assert.ok(call.body.system.split("\n").length <= 6, "지시문은 6줄 이하");
+  for (const phrase of ["kind가 complex", "입력 JSON에 있는 사실만", "명시사항", "style.instruction", "현장에서 확인할 점", "현장 메모", "instagram", "threads", "hashtags에만"]) assert.ok(call.body.system.includes(phrase), phrase);
+  for (const phrase of ["1,200 ~ 2,000자", "60자", "4 ~ 6개", "'평'", "직선거리", "보장", "500자", "2,200자", "snsShort", "카카오톡"]) assert.ok(!call.body.system.includes(phrase), `지시문에 '${phrase}' 없음`);
+  assert.deepEqual([schemaOf(call).properties.instagram, schemaOf(call).properties.threads, "snsShort" in schemaOf(call).properties], [{ type: "string" }, { type: "string" }, false]);
+  assert.deepEqual(schemaOf(call).properties.sections.items.required, ["heading", "paragraphs"]);
 
-  const done = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { openaiFetch: openai.fetcher, now: NOW + 10_000 });
+  const done = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { now: NOW + 70_000 });
   const finished = done.json.data.draft;
   assert.equal(finished.status, "completed");
   assert.deepEqual(finished.result.headings, ["단지 개요", "", "면적 구성", "교육", "3억 원대 시세"]);
@@ -741,18 +854,17 @@ test("2026-11-23 옛 꼴 초안(소제목 없음)은 D1에 있던 그대로 열�
   installNetworkTrap(t);
   const { database, env } = blogDb();
   await setLimits(env);
-  const openai = scriptedOpenAi([
-    { kind: "create", respond: created("resp_fake_old") },
-    { kind: "retrieve", respond: completed("resp_fake_old", sampleResult()) },
-  ]);
-  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: openai.fetcher });
-  const done = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { openaiFetch: openai.fetcher, now: NOW + 10_000 });
+  const claude = scriptedClaude([completed(sampleResult())]);
+  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" } });
+  await cron(env, claude);
+  const done = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { now: NOW + 70_000 });
   const result = done.json.data.draft.result;
   assert.deepEqual(Object.keys(result), ["title", "paragraphs", "hashtags", "snsShort", "factsUsed"]);
   assert.equal(result.headings, undefined);
-  const reopened = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { openaiFetch: openai.fetcher, now: NOW + 20_000 });
+  await cron(env, claude, { now: NOW + 120_000 });
+  const reopened = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { now: NOW + 130_000 });
   assert.deepEqual(reopened.json.data.draft.result, result);
-  assert.equal(openai.calls.length, 2, "완료된 초안을 다시 열어도 OpenAI를 다시 부르지 않음");
+  assert.equal(claude.calls.length, 1, "완료된 초안은 다시 부르지 않음");
   assert.equal(draftRows(database).length, 1);
 });
 
@@ -769,13 +881,11 @@ test("2026-11-25 올릴 곳 꼴: instagram·threads를 받은 초안은 두 칸�
     threads: "리더스시티 5블록 3억 원대 매물 문의 주세요.",
     factsUsed: ["16개동 · 2,135세대"],
   };
-  const openai = scriptedOpenAi([
-    { kind: "create", respond: created("resp_fake_placed") },
-    { kind: "retrieve", respond: completed("resp_fake_placed", placed) },
-  ]);
-  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: openai.fetcher });
+  const claude = scriptedClaude([completed(placed)]);
+  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" } });
   assert.equal(made.status, 201, JSON.stringify(made.json));
-  const done = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { openaiFetch: openai.fetcher, now: NOW + 10_000 });
+  await cron(env, claude);
+  const done = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { now: NOW + 70_000 });
   const finished = done.json.data.draft;
   assert.equal(finished.status, "completed");
   assert.deepEqual(Object.keys(finished.result), ["title", "paragraphs", "headings", "checklist", "hashtags", "instagram", "threads", "factsUsed"]);
@@ -784,17 +894,19 @@ test("2026-11-25 올릴 곳 꼴: instagram·threads를 받은 초안은 두 칸�
   assert.deepEqual(checkBlogDraft(finished.result, { source: finished.currentSource, inputs: finished.inputs, emphasis: finished.emphasisNumbers }), finished.checks);
   const [row] = draftRows(database);
   assert.deepEqual(Object.keys(JSON.parse(row.result_json)), Object.keys(finished.result), "D1에는 받은 꼴 그대로");
-  const reopened = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { openaiFetch: openai.fetcher, now: NOW + 20_000 });
+  await cron(env, claude, { now: NOW + 120_000 });
+  const reopened = await work(env, `/blog/drafts/${made.json.data.draft.id}`, { now: NOW + 130_000 });
   assert.deepEqual(reopened.json.data.draft.result, finished.result);
-  assert.equal(openai.calls.length, 2, "다시 열어도 OpenAI를 다시 부르지 않음");
+  assert.equal(claude.calls.length, 1, "다시 열어도 다시 부르지 않음");
 
-  // 한 칸이 빠지거나 옛 칸과 섞인 응답은 받지 않는다(스키마 strict가 막지만 서버도 다시 본다).
+  // 한 칸이 빠지거나 옛 칸과 섞인 응답은 받지 않는다(구조화 출력이 막지만 서버도 다시 본다).
   for (const bad of [{ ...placed, snsShort: "섞임" }, (({ threads: _threads, ...rest }) => rest)(placed)]) {
     const { env: badEnv } = blogDb();
     await setLimits(badEnv);
-    const fake = scriptedOpenAi([{ kind: "create", respond: created("resp_fake_bad") }, { kind: "retrieve", respond: completed("resp_fake_bad", bad) }]);
-    const draft = await work(badEnv, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" }, openaiFetch: fake.fetcher });
-    const read = await work(badEnv, `/blog/drafts/${draft.json.data.draft.id}`, { openaiFetch: fake.fetcher, now: NOW + 10_000 });
+    const fake = scriptedClaude([completed(bad)]);
+    const draft = await work(badEnv, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain" } });
+    await cron(badEnv, fake);
+    const read = await work(badEnv, `/blog/drafts/${draft.json.data.draft.id}`, { now: NOW + 70_000 });
     assert.deepEqual([read.json.data.draft.status, read.json.data.draft.errorCode], ["failed", "AI_RESULT_INVALID"], Object.keys(bad).join(","));
   }
 });
@@ -803,12 +915,13 @@ test("2026-11-23 대표 현장 메모: 500자까지 받고 숫자 표기만 남�
   installNetworkTrap(t);
   const { database, env } = blogDb();
   await setLimits(env);
-  const openai = scriptedOpenAi([{ kind: "create", respond: created("resp_fake_memo") }]);
+  const claude = scriptedClaude([completed(listingResult())]);
   const memo = `2024년 욕실 수리, 남향 거실, 앞 동 없이 트인 전망 ${"가".repeat(500 - 31)}`.slice(0, 500);
   assert.equal(memo.length, 500);
-  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: LISTING, style: "plain", inputs: listingInputs(), emphasis: memo }, openaiFetch: openai.fetcher });
+  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: LISTING, style: "plain", inputs: listingInputs(), emphasis: memo } });
   assert.equal(made.status, 201, JSON.stringify(made.json));
-  assert.equal(JSON.parse(openai.calls[0].body.input[0].content[0].text).emphasis, memo);
+  await cron(env, claude);
+  assert.equal(payloadOf(claude.calls[0]).emphasis, memo);
   const [row] = draftRows(database);
   assert.doesNotMatch(row.disclosure_json, /욕실|트인 전망/u, "메모 글은 저장하지 않음");
   assert.equal(JSON.parse(row.disclosure_json).emphasisNumbers, "", "날짜·금액·면적·층 표기가 없으면 빈 글자('2024년'만은 날짜 표기가 아님)");
@@ -820,11 +933,11 @@ test("TK-189 빈 머리말은 서버도 뺀다: 머리말 단추만 누른 메�
   const sent = async (emphasis) => {
     const { database, env } = blogDb();
     await setLimits(env);
-    const openai = scriptedOpenAi([{ kind: "create", respond: created("resp_fake_heads") }]);
-    const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "story", ...(emphasis === undefined ? {} : { emphasis }) }, openaiFetch: openai.fetcher });
+    const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "story", ...(emphasis === undefined ? {} : { emphasis }) } });
     assert.equal(made.status, 201, JSON.stringify(made.json));
     const [row] = draftRows(database);
-    return { payload: JSON.parse(openai.calls[0].body.input[0].content[0].text), stored: JSON.parse(row.disclosure_json) };
+    // 1분 예약이 보낼 내용(pending.payload)이 곧 AI에 가는 자료다(buildClaudeRequest가 그대로 싣는 것은 TK-46 시험이 봄).
+    return { payload: JSON.parse(row.result_json).pending.payload, stored: JSON.parse(row.disclosure_json) };
   };
   const none = await sent(undefined);
   assert.equal(none.payload.emphasis, null);
@@ -900,120 +1013,95 @@ test("운영 꼴 호출: 본문에 옵션 이름을 섞은 만들기는 400, 섞
   assert.equal(rows(database, "SELECT count(*) AS n FROM blog_drafts")[0].n, 0);
 });
 
-test("OpenAI 400 오류 이름표(2026-11-24 계약서 AI 400 진단): type·code·param만 꺼내고 error.message·꼴이 틀린 값·400이 아닌 오류는 담지 않음", async () => {
-  const { openaiRequest, WorkAiError } = await import("../worker/openai-client.mjs");
-  const respond = (status, body) => async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-  const env = { OPENAI_API_KEY: "sk-test-fake-key" };
-  const caught = async (fetcher) => {
-    try {
-      await openaiRequest("/responses", { method: "POST", body: {} }, env, fetcher);
-    } catch (error) {
-      return error;
-    }
-    throw new Error("던지지 않음");
-  };
-  const full = await caught(respond(400, { error: { message: "ZZOPENAI secret detail", type: "invalid_request_error", code: "invalid_value", param: "text.format.schema" } }));
-  assert.ok(full instanceof WorkAiError);
-  assert.deepEqual([full.code, full.status, full.upstreamError], ["AI_REQUEST_INVALID", 400, { type: "invalid_request_error", code: "invalid_value", param: "text.format.schema" }]);
-  assert.doesNotMatch(JSON.stringify(full), /ZZOPENAI/u, "error.message 없음");
-  const indexed = await caught(respond(400, { error: { type: "invalid_request_error", param: "input[0].content[1].detail", code: null } }));
-  assert.deepEqual(indexed.upstreamError, { type: "invalid_request_error", param: "input[0].content[1].detail" });
-  const messy = await caught(respond(400, { error: { type: "has space", code: "x".repeat(101), param: "a\nb" } }));
-  assert.equal(messy.upstreamError, null, "꼴이 틀린 값은 버림");
-  assert.equal((await caught(respond(400, "not json"))).upstreamError, null);
-  assert.equal((await caught(respond(400, JSON.stringify({ error: { type: "x" }, pad: "y".repeat(9000) })))).upstreamError, null, "8KB 넘는 본문은 읽지 않음");
-  assert.equal((await caught(respond(401, { error: { type: "invalid_request_error", code: "invalid_api_key" } }))).upstreamError, null, "400만");
-});
-
 // 2026-11-25 사용자 결정(판 1 물음 4·5·6 "전부 추천대로"): 1편/3편을 고르고 처음 값은 3편, 3편은 첫 문장·짜임만 다르게, 고르지 않은 편은 '내 초안'에 남김.
 // 한도는 판 1 시안 추천 4 "3편은 한도 3편 몫과 예상 비용을 단추 위에 보임"대로 하루 편수 3편 몫 + 3편 예상 비용 합계.
-test("TK-206 글 초안 3편: count 3은 초안 3행·감사 3줄·OpenAI 3번(지시문 끝 한 줄만 다름)이고 하루 3편 몫과 3편 예상 비용 합계를 한 번에 예약하며, 묶음 표시(set)는 새 표 없이 초안 행에 둔다", async (t) => {
+test("TK-206 글 초안 3편: count 3은 초안 3행·감사 3줄이고 하루 3편 몫과 3편 예상 비용 합계를 한 번에 예약하며, 1분 예약이 3편을 함께 가져가 Claude 3번(지시문 끝 한 줄만 다름), 묶음 표시(set)는 새 표 없이 초안 행에 둔다", async (t) => {
   installNetworkTrap(t);
   const { database, env } = blogDb();
   await setLimits(env);
-  const openai = scriptedOpenAi([
-    { kind: "create", respond: created("resp_set_1") },
-    { kind: "create", respond: created("resp_set_2") },
-    { kind: "create", respond: created("resp_set_3") },
-    { kind: "retrieve", respond: completed("resp_set_2", sampleResult()) },
-  ]);
-  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain", count: 3 }, openaiFetch: openai.fetcher });
+  const claude = scriptedClaude([0, 1, 2].map(() => completed(sampleResult())));
+  const made = await work(env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain", count: 3 } });
   assert.equal(made.status, 201, JSON.stringify(made.json));
   const { draft, drafts } = made.json.data;
   assert.equal(drafts.length, 3);
   const ids = drafts.map((item) => item.id);
   assert.deepEqual(drafts.map((item) => item.set), [1, 2, 3].map((n) => ({ n, of: 3, ids })));
+  assert.deepEqual(drafts.map((item) => item.status), ["queued", "queued", "queued"]);
   assert.equal(draft.id, ids[0], "처음 만들어진 편을 draft로 줌");
-
-  assert.deepEqual(openai.calls.map((call) => call.kind), ["create", "create", "create"]);
-  const [one, two, three] = openai.calls;
-  assert.deepEqual([one, two, three].map((call) => call.body.instructions), BLOG_SET_LINES.map((line) => `${BLOG_INSTRUCTIONS}\n${line}`), "편마다 지시문 끝 한 줄만 다름");
-  assert.equal(new Set([one, two, three].map((call) => JSON.stringify(call.body.input))).size, 1, "보내는 자료는 3편이 같음");
-  for (const line of BLOG_SET_LINES) assert.ok(line.length <= 80, `더한 지시는 짧은 한 줄: ${line.length}자`);
-
-  const reservedTotal = [one, two, three].reduce((sum, call) => sum + reservedFor(call), 0);
+  assert.equal(claude.calls.length, 0, "만들기는 Claude를 부르지 않음");
+  const reservedRows = draftRows(database).map((row) => row.reserved_cost_micro_usd);
+  const reservedTotal = reservedRows.reduce((sum, cost) => sum + cost, 0);
   assert.deepEqual(usageRows(database), [{ day: "2026-11-17", create_requests: 3, estimated_cost_micro_usd: reservedTotal, input_tokens: 0, output_tokens: 0 }]);
   assert.deepEqual(auditRows(database).filter((row) => row.action === "blog.create").map((row) => row.reason), ["source_type=complex;set=1/3", "source_type=complex;set=2/3", "source_type=complex;set=3/3"]);
-  const stored = draftRows(database);
-  assert.deepEqual(stored.map((row) => row.openai_response_id).sort(), ["resp_set_1", "resp_set_2", "resp_set_3"]);
-  for (const row of stored) assert.deepEqual(Object.keys(JSON.parse(row.disclosure_json)), ["inputs", "emphasisNumbers", "set"]);
+  for (const row of draftRows(database)) assert.deepEqual(Object.keys(JSON.parse(row.disclosure_json)), ["inputs", "emphasisNumbers", "set"]);
+
+  const ran = await cron(env, claude);
+  assert.deepEqual([ran.blog.ran, ran.blog.completed], [3, 3], "한 번 깰 때 3편 모두");
+  assert.equal(claude.calls.length, 3);
+  const systems = claude.calls.map((call) => call.body.system).sort();
+  assert.deepEqual(systems, BLOG_SET_LINES.map((line) => `${BLOG_INSTRUCTIONS}\n${line}`).sort(), "편마다 지시문 끝 한 줄만 다름");
+  assert.equal(new Set(claude.calls.map((call) => JSON.stringify(call.body.messages))).size, 1, "보내는 자료는 3편이 같음");
+  for (const line of BLOG_SET_LINES) assert.ok(line.length <= 80, `더한 지시는 짧은 한 줄: ${line.length}자`);
+  assert.deepEqual(claude.calls.map(reservedFor).sort(), [...reservedRows].sort(), "편마다 예약은 보낸 본문 기준");
+  assert.deepEqual(usageRows(database).map((row) => [row.create_requests, row.estimated_cost_micro_usd]), [[3, ACTUAL_4000_5000 * 3]]);
 
   // 편마다 따로 받고, 목록에도 묶음 표시가 붙는다(고르지 않은 편도 남음).
-  const second = await work(env, `/blog/drafts/${ids[1]}`, { openaiFetch: openai.fetcher, now: NOW + 5_000 });
+  const second = await work(env, `/blog/drafts/${ids[1]}`, { now: NOW + 70_000 });
   assert.deepEqual([second.json.data.draft.status, second.json.data.draft.set.n], ["completed", 2]);
   const list = await work(env, "/blog/drafts");
   assert.deepEqual(list.json.data.items.map((item) => item.set?.n).sort(), [1, 2, 3]);
-  assert.deepEqual([openai.remaining(), openai.violations], [0, []]);
+  assert.deepEqual([claude.remaining(), claude.violations], [0, []]);
 
   // 1편(count 1 또는 없음)은 그 전과 같다: 지시문 그대로, set null, 하루 1편 몫.
   const single = blogDb();
   await setLimits(single.env);
-  const singleAi = scriptedOpenAi([{ kind: "create", respond: created("resp_one_1") }, { kind: "create", respond: created("resp_one_2") }]);
+  const singleAi = scriptedClaude([completed(sampleResult()), completed(sampleResult())]);
   for (const body of [{ source: COMPLEX, style: "plain", count: 1 }, { source: COMPLEX, style: "plain" }]) {
-    const result = await work(single.env, "/blog/drafts", { method: "POST", body, openaiFetch: singleAi.fetcher });
+    const result = await work(single.env, "/blog/drafts", { method: "POST", body });
     assert.equal(result.status, 201);
     assert.deepEqual([result.json.data.draft.set, "drafts" in result.json.data], [null, false]);
   }
-  assert.deepEqual(singleAi.calls.map((call) => call.body.instructions), [BLOG_INSTRUCTIONS, BLOG_INSTRUCTIONS]);
+  await cron(single.env, singleAi);
+  assert.deepEqual(singleAi.calls.map((call) => call.body.system), [BLOG_INSTRUCTIONS, BLOG_INSTRUCTIONS]);
   assert.equal(usageRows(single.database)[0].create_requests, 2);
 });
 
-test("TK-207 글 초안 3편 막기: 남은 편수가 3보다 적으면 429 daily(아무것도 늘리지 않음), count는 1·3만(그 밖은 400), 셋 다 확실히 안 되면 첫 오류이고 그 편 몫을 모두 되돌림, 하나만 안 되면 그 편 몫만 되돌리고 201", async (t) => {
+test("TK-207 글 초안 3편 막기: 남은 편수가 3보다 적으면 429 daily(아무것도 늘리지 않음), count는 1·3만(그 밖은 400), 셋 다 스트림 전 오류면 3편 몫을 모두 되돌리고, 하나만 오류면 그 편 몫만 되돌림", async (t) => {
   installNetworkTrap(t);
   const short = blogDb();
   await setLimits(short.env, { daily: 4 });
   short.database.exec("INSERT INTO ai_usage_daily (day, create_requests, estimated_cost_micro_usd) VALUES ('2026-11-17', 2, 100000)");
-  const none = scriptedOpenAi();
-  const over = await work(short.env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain", count: 3 }, openaiFetch: none.fetcher });
+  const over = await work(short.env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain", count: 3 } });
   assert.deepEqual([over.status, over.json.error.code, over.json.error.details], [429, "AI_BUDGET_EXCEEDED", ["daily"]]);
-  assert.deepEqual([none.calls.length, draftRows(short.database).length], [0, 0]);
+  assert.equal(draftRows(short.database).length, 0);
   assert.deepEqual(usageRows(short.database).map((row) => [row.create_requests, row.estimated_cost_micro_usd]), [[2, 100000]], "늘리지 않음");
 
   for (const count of [0, 2, 4, "3", null, 3.5]) {
-    const bad = await work(short.env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain", count }, openaiFetch: none.fetcher });
+    const bad = await work(short.env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain", count } });
     assert.deepEqual([bad.status, bad.json.error.code, bad.json.error.details], [400, "VALIDATION_FAILED", ["count"]], `count ${JSON.stringify(count)}`);
   }
-  assert.equal(none.calls.length, 0);
+  assert.equal(draftRows(short.database).length, 0);
 
   const allFail = blogDb();
   await setLimits(allFail.env);
-  const failing = scriptedOpenAi([0, 1, 2].map(() => ({ kind: "create", respond: httpError(429, { "retry-after": "20" }) })));
-  const failed = await work(allFail.env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain", count: 3 }, openaiFetch: failing.fetcher });
-  assert.deepEqual([failed.status, failed.json.error.code], [429, "AI_RATE_LIMITED"]);
-  assert.deepEqual(draftRows(allFail.database).map((row) => [row.status, row.error_code]), [0, 1, 2].map(() => ["failed", "AI_RATE_LIMITED"]));
+  const failing = scriptedClaude([0, 1, 2].map(() => httpError(429, "rate_limit_error")));
+  assert.equal((await work(allFail.env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain", count: 3 } })).status, 201);
+  await cron(allFail.env, failing);
+  assert.equal(failing.calls.length, 3);
+  assert.deepEqual(draftRows(allFail.database).map((row) => [row.status, row.error_code, row.actual_cost_micro_usd]), [0, 1, 2].map(() => ["failed", "AI_RATE_LIMITED", 0]));
   assert.deepEqual(usageRows(allFail.database).map((row) => [row.create_requests, row.estimated_cost_micro_usd]), [[0, 0]], "3편 몫 모두 되돌림");
 
   const partly = blogDb();
   await setLimits(partly.env);
-  const mixed = scriptedOpenAi([
-    { kind: "create", respond: created("resp_mix_1") },
-    { kind: "create", respond: httpError(400) },
-    { kind: "create", respond: created("resp_mix_3") },
-  ]);
-  const made = await work(partly.env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain", count: 3 }, openaiFetch: mixed.fetcher });
+  // 2편째(지시문 끝 줄이 BLOG_SET_LINES[1])만 400. 함께 부르므로 순서가 아니라 지시문으로 고른다.
+  const pick = (call) => (call.body.system.endsWith(BLOG_SET_LINES[1]) ? httpError(400, "invalid_request_error") : completed(sampleResult()))(call);
+  const mixed = scriptedClaude([pick, pick, pick]);
+  const made = await work(partly.env, "/blog/drafts", { method: "POST", body: { source: COMPLEX, style: "plain", count: 3 } });
   assert.equal(made.status, 201);
-  assert.deepEqual(made.json.data.drafts.map((item) => [item.set.n, item.status, item.errorCode]), [[1, "queued", null], [2, "failed", "AI_REQUEST_INVALID"], [3, "queued", null]]);
+  await cron(partly.env, mixed);
+  const views = await Promise.all(made.json.data.drafts.map((item) => work(partly.env, `/blog/drafts/${item.id}`, { now: NOW + 70_000 })));
+  assert.deepEqual(views.map((view) => [view.json.data.draft.set.n, view.json.data.draft.status, view.json.data.draft.errorCode]), [[1, "completed", null], [2, "failed", "AI_REQUEST_INVALID"], [3, "completed", null]]);
   const [usage] = usageRows(partly.database);
   assert.equal(usage.create_requests, 2, "실패한 편 몫만 되돌림");
-  assert.equal(usage.estimated_cost_micro_usd, reservedFor(mixed.calls[0]) + reservedFor(mixed.calls[2]));
+  assert.equal(usage.estimated_cost_micro_usd, ACTUAL_4000_5000 * 2);
 });

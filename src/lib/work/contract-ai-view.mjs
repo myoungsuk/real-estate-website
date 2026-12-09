@@ -55,6 +55,7 @@ export function aiCreateErrorText(code, fallback = () => "요청을 처리하지
   const texts = {
     AI_DISABLED: AI_DISABLED_TEXT,
     AI_CONFIG_INVALID: "AI 설정(키·모델)을 확인해야 합니다. 개발 담당에게 알려 주세요.",
+    AI_IMAGE_TOO_LARGE: "사진이 커서 AI가 읽지 못함, 다시 찍어 올려 주세요.",
     AI_INPUT_TOO_LARGE: `한 번에 사진 ${AI_PICK_MAX}장, 합계 12MB까지 읽을 수 있습니다. 고른 사본을 줄여 주세요.`,
     AI_LIMITS_MISSING: "AI 사용 한도(하루 횟수·월 비용)를 아직 정하지 않아 보낼 수 없습니다. 글 초안 화면에서 정한 뒤 다시 해 주세요.",
     AI_BUDGET_EXCEEDED: "AI 사용 한도에 닿아 보내지 않았습니다. 내일 다시 하거나 글 초안 화면에서 한도를 바꿔 주세요.",
@@ -62,7 +63,7 @@ export function aiCreateErrorText(code, fallback = () => "요청을 처리하지
     AI_UPSTREAM_FAILED: "AI 서비스가 응답하지 않았습니다. 잠시 뒤 다시 해 주세요.",
     AI_REQUEST_INVALID: "AI 요청이 받아들여지지 않았습니다. 개발 담당에게 알려 주세요.",
     AI_NOT_FOUND: "AI 요청이 받아들여지지 않았습니다. 개발 담당에게 알려 주세요.",
-    AI_STATE_UNKNOWN: "요청이 만들어졌는지 확인하지 못했습니다. 비용이 들었을 수 있으니 OpenAI 사용량 화면에서 확인한 뒤 다시 뽑으세요.",
+    AI_STATE_UNKNOWN: "요청이 만들어졌는지 확인하지 못했습니다. 비용이 들었을 수 있으니 Claude(Anthropic) 사용량 화면에서 확인한 뒤 다시 뽑으세요.",
     AI_JOB_STATE_CONFLICT: "작업 상태가 바뀌었습니다. 다시 불러와 주세요.",
     FILE_STORAGE_FAILED: "계약서 사본을 읽지 못했습니다. 잠시 뒤 다시 해 주세요.",
     NOT_FOUND: "고른 계약서 사본을 찾지 못했습니다(지웠거나 휴지통에 있음). 손님 카드를 다시 불러와 주세요.",
@@ -76,8 +77,19 @@ export function aiJobErrorText(code) {
     AI_RESULT_INVALID: "읽은 결과가 정해진 꼴이 아니라 쓰지 않았습니다.",
     AI_RESULT_INCOMPLETE: "출력 상한에 걸려 결과를 다 받지 못했습니다. 다시 실행하면 새 비용이 듭니다.",
     AI_RESULT_EXPIRED: "결과를 받을 수 있는 시간이 지나 받지 못했습니다. 다시 실행하면 새 비용이 듭니다.",
-    AI_STATE_UNKNOWN: "요청이 만들어졌는지 확인하지 못했습니다. 비용이 들었을 수 있으니 OpenAI 사용량 화면에서 확인한 뒤 다시 뽑으세요.",
+    AI_STATE_UNKNOWN: "요청이 만들어졌는지 확인하지 못했습니다. 비용이 들었을 수 있으니 Claude(Anthropic) 사용량 화면에서 확인한 뒤 다시 뽑으세요.",
     AI_LEASE_EXPIRED: "1시간 안에 끝나지 않아 기다리기를 멈췄습니다. 다시 뽑으면 새 비용이 들 수 있습니다.",
+    AI_QUEUE_TIMEOUT: "30분 동안 차례가 오지 않아 AI에 보내지 않았습니다. 비용은 들지 않았습니다. 다시 뽑아 주세요.",
+    AI_UPSTREAM_DOWN: "AI 서비스가 요청을 받지 않았습니다. 비용은 들지 않았습니다. 잠시 뒤 다시 뽑아 주세요.",
+    AI_UPSTREAM_FAILED: "AI 서비스가 읽는 도중 멈췄습니다. 다시 뽑으면 새 비용이 들 수 있습니다.",
+    AI_IMAGE_TOO_LARGE: "사진이 커서 AI가 읽지 못함, 다시 찍어 올려 주세요. 비용은 들지 않았습니다.",
+    AI_INPUT_TOO_LARGE: "사진이 합계 12MB를 넘어 AI가 읽지 못했습니다. 비용은 들지 않았습니다. 사본을 줄여 다시 뽑아 주세요.",
+    AI_INPUT_MISSING: "고른 계약서 사본이 그 사이 지워져 AI에 보내지 않았습니다. 비용은 들지 않았습니다. 사본을 다시 골라 주세요.",
+    FILE_STORAGE_FAILED: "계약서 사본을 읽지 못해 AI에 보내지 않았습니다. 비용은 들지 않았습니다. 잠시 뒤 다시 뽑아 주세요.",
+    AI_RATE_LIMITED: "AI 요청이 잠시 많아 받지 않았습니다. 비용은 들지 않았습니다. 잠시 뒤 다시 뽑아 주세요.",
+    AI_CONFIG_INVALID: "AI 설정(키·모델)을 확인해야 합니다. 비용은 들지 않았습니다. 개발 담당에게 알려 주세요.",
+    AI_REQUEST_INVALID: "AI 요청이 받아들여지지 않았습니다. 비용은 들지 않았습니다. 개발 담당에게 알려 주세요.",
+    AI_NOT_FOUND: "AI 요청이 받아들여지지 않았습니다. 비용은 들지 않았습니다. 개발 담당에게 알려 주세요.",
   };
   return texts[code] ?? "결과를 받지 못했습니다. 다시 뽑으면 새 비용이 들 수 있습니다.";
 }

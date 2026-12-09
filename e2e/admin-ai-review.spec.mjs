@@ -79,7 +79,7 @@ test("S-01 시작: 사본 6장이면 최근 5장만 골라 두고 6장째는 막
   await expect(ax).toContainText("이번 달 10.00달러 · 오늘 10회(이번에 1회 씀)");
   await expect(ax).toContainText("한 번 읽고 사람이 확인");
   await expect(ax).not.toContainText("두 번 읽");
-  await expect(ax).toContainText("OpenAI(미국)");
+  await expect(ax).toContainText("Claude(Anthropic, 미국)");
   await picks.nth(4).uncheck();
   await expect(ax.locator("[data-ax-go]")).toHaveText("사본 4장으로 일정 뽑기");
   await expect(ax.locator("[data-ax-go]")).toBeEnabled();

@@ -371,10 +371,10 @@ export function mountAiSection(options: AiSectionOptions) {
       fact("비용", cost, "끝나면 실제 사용량으로 바로잡습니다(추정 값). 그만두거나 결과를 못 받으면 돌아오지 않을 수 있습니다.");
       fact("남은 한도", lines.limit);
     }
-    fact("걸리는 시간", "몇 분 걸릴 수 있음", "화면을 닫아도 서버가 1분마다 결과를 받아 둡니다.");
+    fact("걸리는 시간", "몇 분 걸릴 수 있음", "서버가 1분 안에 가져가 읽고, 화면을 닫아도 결과를 받아 둡니다.");
     nodes.push(facts);
     const send = element("p", "ax-send");
-    send.append("고른 사진은 ", element("b", "", "OpenAI(미국)"), "로 갑니다. 주민등록번호를 가렸다고 확인한 사본만 보냅니다. 덜 가린 사본은 위 목록의 '보기'로 한 번 더 보세요.");
+    send.append("고른 사진은 ", element("b", "", "Claude(Anthropic, 미국)"), "로 갑니다. 주민등록번호를 가렸다고 확인한 사본만 보냅니다. 덜 가린 사본은 위 목록의 '보기'로 한 번 더 보세요.");
     nodes.push(send);
     if (blocked) {
       const box = element("div", "ax-fail ax-fail--limit");

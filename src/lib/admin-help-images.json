@@ -337,31 +337,31 @@
     },
     "contract-ai-box": {
       "route": "/admin/work/customers/detail/",
-      "sources": "36b01d86d24c025c2dff3147baed41a44e40cc3b93a1438563e882fb3d86a6e4",
+      "sources": "4ad4ca65f248ecabfdd3ae2ae644d225789f0f1106965ba1033f4f863ed022e6",
       "shots": {
         "aibox-phone-1-start": {
           "width": 712,
-          "height": 1840,
-          "bytes": 53132,
-          "sha256": "ae3aee5d7da6056099f97be4cbd54d12e820e2f17890dc35399dae618daf74c4",
+          "height": 1886,
+          "bytes": 54770,
+          "sha256": "3de02b490b9986e4c8ba09398e5f437a5213bc07fa55d38687ea9ba34bd96c87",
           "marks": [
             [
               0.0758,
-              0.1666,
+              0.1625,
               0.9242,
-              0.302
+              0.2946
             ],
             [
               0.0758,
-              0.4128,
+              0.4027,
               0.9242,
-              0.5876
+              0.5732
             ],
             [
               0.0758,
-              0.9141,
+              0.9162,
               0.9242,
-              0.9707
+              0.9714
             ]
           ]
         },
@@ -382,8 +382,8 @@
         "aibox-wide-1-start": {
           "width": 1444,
           "height": 1274,
-          "bytes": 63368,
-          "sha256": "1aec54aecd1faff842cf40794ab8fb28231783cee5b30584c565c67f227c20ff",
+          "bytes": 65426,
+          "sha256": "0cbe69d0adad72c0126ee9da04e1030edccbfca6b3191467430f3a19872b5030",
           "marks": [
             [
               0.0374,
@@ -421,14 +421,14 @@
         }
       },
       "files": {
-        "src/lib/work-ai-section.ts": "61f2f691aba1d09ca2672f069d503f46f0e170ae8d11d1c8ec3ba1ee9165f06c",
-        "src/lib/work/contract-ai-view.mjs": "3c78fa23c782c42f3b124b79699b05123cd6340fff75a1c3e6b6d6f4dd6650f1",
+        "src/lib/work-ai-section.ts": "2239468ba512413879e604ff107e7a2fee3607a97251c8fe8261d1b41cb6e809",
+        "src/lib/work/contract-ai-view.mjs": "03cb6a2308d4bfe20dbca5f757ad27f59a38c1dd142d2242077236040f3738a6",
         "src/pages/admin/work/customers/detail.astro": "a36bfc27ebcba95cf586b72b6edaf0c55f804016c572467db53bffd5d54c23d8"
       }
     },
     "contract-ai-review": {
       "route": "/admin/work/ai/review/",
-      "sources": "debd35e49ba6178437c0f66048cef5ce9a3dcfa4c672d15af98e6010f270ba53",
+      "sources": "059561355cc3d5921326b383e2c31a0c877b252a648d5b8db9069290da0f6ff8",
       "shots": {
         "aireview-phone-1-pick": {
           "width": 780,
@@ -525,14 +525,14 @@
       },
       "files": {
         "src/lib/work-ai-review.ts": "e612e9b1a9668855adb6fcddd95a6bdca93bfa8e53dca083c8e50b10495b56a8",
-        "src/lib/work/contract-ai-view.mjs": "3c78fa23c782c42f3b124b79699b05123cd6340fff75a1c3e6b6d6f4dd6650f1",
+        "src/lib/work/contract-ai-view.mjs": "03cb6a2308d4bfe20dbca5f757ad27f59a38c1dd142d2242077236040f3738a6",
         "src/lib/work/contract-compare.mjs": "310ec8d0bb88591e81d2fef2596a19108199afae6eac8588d6a2857c1494df88",
         "src/pages/admin/work/ai/review.astro": "d3bbc1c1ed94ee4da0c4aa84f2b8b22c124c5cdd4f64a4a488888a950168bbd2"
       }
     },
     "blog-draft": {
       "route": "/admin/work/blog/",
-      "sources": "dbc7a2c7bf82f88cd46dbc0223f56ed787bf03d01b604a97fd659185df6b5b6b",
+      "sources": "001d9dd5a9e858dfa04eca7c2f841c3e55c202a81678cfc998a743143e4b0ea6",
       "shots": {
         "blog-phone-1-source": {
           "width": 772,
@@ -557,8 +557,8 @@
         "blog-phone-2-style": {
           "width": 768,
           "height": 2566,
-          "bytes": 58252,
-          "sha256": "33b280c719e02b528b8700ef7e0fcf879c4298ffffbe78789430fd1e00d3e2b1",
+          "bytes": 59340,
+          "sha256": "9c9f3e626dbeb1a892e803f7dea631f4fabc718aa1f9a73b2490f76a4cdf101b",
           "marks": [
             [
               0.0677,
@@ -663,8 +663,8 @@
         "blog-wide-2-style": {
           "width": 1520,
           "height": 1691,
-          "bytes": 65652,
-          "sha256": "242988446e891f8df08d8c8657b8726d3043002808648efbe93335c5e7bf50c1",
+          "bytes": 66742,
+          "sha256": "189cf9461587e9d2f254fb14e8192a57c9642cfda68b3772eb4b0364799778fd",
           "marks": [
             [
               0.0332,

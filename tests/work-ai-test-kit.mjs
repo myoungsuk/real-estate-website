@@ -1,12 +1,13 @@
-// 단계 4 AI 작업 시험 공용 도구(시험 파일이 아니라 npm test가 직접 돌리지 않음). 가짜 자료·가짜 R2·가짜 OpenAI만 쓴다.
-import { FAKE_OPENAI_KEY } from "./openai-fixtures.mjs";
+// 단계 4 AI 작업 시험 공용 도구(시험 파일이 아니라 npm test가 직접 돌리지 않음). 가짜 자료·가짜 R2·가짜 Claude만 쓴다.
+import { FAKE_CLAUDE_KEY, FAKE_FALLBACK_MODEL } from "./claude-fixtures.mjs";
 import { NOW, createR2, freshDb, nextUuid, workEnv } from "./work-test-kit.mjs";
 
-export const MODEL_A = "gpt-test-contract-a";
-export const MODEL_B = "gpt-test-contract-b";
-export const AI_MAX_OUTPUT = 20_000;
-// 100만 토큰당 마이크로달러(시험용 이름, 설계서 14.2의 두 모델 단가와 같은 크기).
-export const AI_PRICES = { [MODEL_A]: { input: 2_000_000, output: 10_000_000 }, [MODEL_B]: { input: 10_000_000, output: 50_000_000 } };
+export const MODEL_A = "claude-test-contract";
+// 옛 두 번 읽기 묶음(2회째 모델)을 넣는 시험만 쓰는 이름.
+export const MODEL_B = "claude-test-contract-b";
+export const AI_MAX_OUTPUT = 64_000;
+// 100만 토큰당 마이크로달러(시험용 이름, 운영 Opus 5.5 단가와 같은 크기). 대신 모델(FAKE_FALLBACK_MODEL)도 단가표에 둔다.
+export const AI_PRICES = { [MODEL_A]: { input: 4_000_000, output: 20_000_000 }, [MODEL_B]: { input: 10_000_000, output: 50_000_000 }, [FAKE_FALLBACK_MODEL]: { input: 5_000_000, output: 25_000_000 } };
 // 감사·로그에 새지 않아야 할 표식 글자.
 export const MARK = { title: "ZZTITLE-가상거래", key: "ZZR2KEY", property: "ZZPROPERTY-가상번지", quote: "ZZQUOTE-가상문구" };
 
@@ -14,13 +15,11 @@ export const aiEnv = (db, r2, extra = {}) => workEnv(db, {
   WORK_FILES_ENABLED: "true",
   WORK_FILES: r2,
   WORK_AI_ENABLED: "true",
-  OPENAI_API_KEY: FAKE_OPENAI_KEY,
-  OPENAI_MODEL: MODEL_A,
-  OPENAI_MODEL_CONTRACT_B: MODEL_B,
-  OPENAI_REASONING_EFFORT: "max",
-  OPENAI_MAX_OUTPUT_TOKENS: String(AI_MAX_OUTPUT),
-  OPENAI_IMAGE_DETAIL: "high",
-  OPENAI_PRICES_JSON: JSON.stringify(AI_PRICES),
+  ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY,
+  ANTHROPIC_MODEL: MODEL_A,
+  ANTHROPIC_EFFORT: "max",
+  ANTHROPIC_MAX_OUTPUT_TOKENS: String(AI_MAX_OUTPUT),
+  ANTHROPIC_PRICES_JSON: JSON.stringify(AI_PRICES),
   ...extra,
 });
 

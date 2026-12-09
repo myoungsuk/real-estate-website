@@ -1,6 +1,6 @@
 // 단계 4 계약서 AI 확정(/confirm)·예상 비용 미리 보기(/ai/estimate) 시험(설계서 14.3절, 대장 결정 G18 ~ G21, 확정 서버 시험 기준 C-01 ~ C-24).
 // 2026-11-24부터 새 묶음은 한 번 읽기(작업 1개)다. 아래 시험 대부분은 옛 두 번 읽기 묶음(작업 2개)으로 확정이 그대로 되는지 보고, '한 번 읽기' 시험이 새 묶음을 본다.
-// 가짜 D1(node:sqlite)·가짜 R2·가짜 OpenAI만 쓴다. 전역 fetch는 덫으로 바꾸고, 확정·미리 보기는 OpenAI fetcher를 넘기지 않아(부르면 예외) 0번을 확인한다.
+// 가짜 D1(node:sqlite)·가짜 R2·가짜 Claude만 쓴다. 전역 fetch는 덫으로 바꾸고, 확정·미리 보기는 1분 예약을 돌리지 않아 Claude 0번이다(화면 요청은 Claude를 부르지 않음).
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -14,10 +14,11 @@ import {
 } from "../src/lib/work/contract-compare.mjs";
 import { validateContractResult } from "../src/lib/work/contract-extract.mjs";
 import { estimateCostMicroUsd } from "../worker/work-ai-config.mjs";
+import { runClaudeCron } from "../worker/work-ai-cron.mjs";
 import { estimateContractInputTokens } from "../worker/work-ai-jobs.mjs";
 import { AMOUNT_FIELDS_BY_TYPE } from "../worker/work-input.mjs";
 import { handleAdminApi } from "../worker/admin-api.mjs";
-import { completed, created, installNetworkTrap, scriptedOpenAi } from "./openai-fixtures.mjs";
+import { completed, installNetworkTrap, scriptedClaude } from "./claude-fixtures.mjs";
 import { AI_MAX_OUTPUT, AI_PRICES, MARK, MODEL_A, MODEL_B, aiEnv, sampleContract, seedCopy, setLimits } from "./work-ai-test-kit.mjs";
 import { NOW, ORIGIN, authenticate, createR2, freshDb, nextUuid, rows, signToken, work } from "./work-test-kit.mjs";
 
@@ -660,7 +661,7 @@ test("C-23·C-24 외부·응답: OpenAI 0번·R2 0번·사용량·result_json �
   for (const leaked of ["2026-11-02", "2026-12-30", "350000000", MARK.title]) assert.equal(logText.includes(leaked), false, leaked);
 });
 
-test("만들기 → 조회(ready) → 확정이 이어진다(가짜 OpenAI 한 번 읽기, 확정 자체는 OpenAI를 부르지 않음)", async (t) => {
+test("만들기 → 1분 예약(가짜 Claude 한 번 읽기) → 조회(ready) → 확정이 이어진다(확정 자체는 Claude를 부르지 않음)", async (t) => {
   installNetworkTrap(t);
   const { database, db } = freshDb();
   const r2 = createR2();
@@ -668,13 +669,12 @@ test("만들기 → 조회(ready) → 확정이 이어진다(가짜 OpenAI 한 �
   setLimits(database);
   const deal = await makeDeal(env);
   const fileIds = [await seedCopy(database, r2, { dealId: deal.id })];
-  const ai = scriptedOpenAi([
-    { kind: "create", respond: created("resp_a1", "in_progress") },
-    { kind: "retrieve", respond: completed("resp_a1", contract({ balance: "2026-12-30" })) },
-  ]);
-  const made = await work(env, "/ai/jobs", { method: "POST", body: { kind: "contract_schedule", fileIds, dealId: deal.id }, openaiFetch: ai.fetcher });
+  const ai = scriptedClaude([completed(contract({ balance: "2026-12-30" }), { model: MODEL_A, usage: { input_tokens: 9_000, output_tokens: 3_000 } })]);
+  const made = await work(env, "/ai/jobs", { method: "POST", body: { kind: "contract_schedule", fileIds, dealId: deal.id } });
   assert.equal(made.status, 201);
-  const ready = await work(env, `/ai/jobs/${made.json.data.groupId}`, { openaiFetch: ai.fetcher });
+  const cron = await runClaudeCron(env, { now: () => NOW + 60_000, claudeFetch: ai.fetcher, log: () => {}, randomUUID: nextUuid });
+  assert.equal(cron.completed, 1, JSON.stringify(cron));
+  const ready = await work(env, `/ai/jobs/${made.json.data.groupId}`, { now: NOW + 60_000 });
   assert.equal(ready.json.data.group.status, "ready");
   assert.equal(ready.json.data.group.pairMode, null);
   const compared = compareGroupResults(ready.json.data.jobs.map((job) => job.result), "sale");
@@ -694,7 +694,7 @@ test("미리 보기: 장수별 예상 비용이 만들기가 미리 더하는 �
   const env = aiEnv(db, r2);
   setLimits(database, { daily: 10, monthly: 50_000_000 });
   // 한 번 읽기: 모델 A로 1회째 지시문·스키마 1번 몫.
-  const expected = (pages) => estimateCostMicroUsd(AI_PRICES[MODEL_A], estimateContractInputTokens(1, pages, "high"), AI_MAX_OUTPUT);
+  const expected = (pages) => estimateCostMicroUsd(AI_PRICES[MODEL_A], estimateContractInputTokens(1, pages), AI_MAX_OUTPUT);
   for (const pages of [1, 2, 5]) {
     const result = await work(env, `/ai/estimate?pages=${pages}`);
     assert.equal(result.status, 200, JSON.stringify(result.json));
@@ -711,8 +711,7 @@ test("미리 보기: 장수별 예상 비용이 만들기가 미리 더하는 �
   const deal = await makeDeal(env);
   const fileIds = [await seedCopy(database, r2, { dealId: deal.id }), await seedCopy(database, r2, { dealId: deal.id })];
   const preview = (await work(env, "/ai/estimate?pages=2")).json.data;
-  const ai = scriptedOpenAi([{ kind: "create", respond: created("resp_a1", "in_progress") }]);
-  assert.equal((await work(env, "/ai/jobs", { method: "POST", body: { kind: "contract_schedule", fileIds, dealId: deal.id }, openaiFetch: ai.fetcher })).status, 201);
+  assert.equal((await work(env, "/ai/jobs", { method: "POST", body: { kind: "contract_schedule", fileIds, dealId: deal.id } })).status, 201);
   assert.equal(usageRows(database)[0].estimated_cost_micro_usd, preview.estimatedCostMicroUsd);
   const after = (await work(env, "/ai/estimate?pages=2")).json.data;
   assert.deepEqual([after.todayCreates, after.remainingCreates, after.monthCostMicroUsd], [1, 9, preview.estimatedCostMicroUsd]);

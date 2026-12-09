@@ -8,7 +8,7 @@ import { complexCardData } from "../../../lib/work/blog-cards.mjs";
 
 // 글 초안(P3): 공개 매물·단지 하나 → 명시사항 빈 칸 채우기 → 글 성격 → AI 초안 → 사람이 고치고 복사(운영자 결정 2026-11-20 15:51:54 B안 단계 접기).
 // - 명시사항은 AI가 아니라 코드(ad-disclosure.mjs)가 붙인다. 빈 칸이 있으면 만들기부터 막는다(같은 결정).
-// - 소재지는 매번 직접 넣고 어디에도 저장하지 않는다(브라우저·D1·OpenAI 모두). 다시 열면 다시 넣어야 복사가 풀린다.
+// - 소재지는 매번 직접 넣고 어디에도 저장하지 않는다(브라우저·D1·Claude 모두). 다시 열면 다시 넣어야 복사가 풀린다.
 // - 입력값·글 본문은 브라우저 저장소·주소에 넣지 않는다. 글을 고친 것은 서버에 저장하지 않으므로 떠날 때 경고한다.
 // - 만드는 중에 화면을 닫아도 서버(1분 예약)가 글을 받아 둔다. 이 브라우저가 기다리던 초안 번호(UUID)만 브라우저 저장소에 기억했다가
 //   다시 열면 맨 위에서 알린다(work-blog-wait.ts, 2026-11-25 사용자 결정 "추천대로"). 글·제목·단지 이름·소재지는 넣지 않는다.
@@ -129,7 +129,7 @@ const cardData = JSON.stringify(complexes.map(complexCardData).filter(Boolean)).
                   <div class="bl-quick__list" data-bl-quick></div>
                 </div>
                 <textarea id="bl-emphasis" rows="4" maxlength="500" placeholder="예: 2024년 욕실 수리, 남향 거실, 앞 동 없이 트인 전망" autocomplete="off" data-bl-emphasis></textarea>
-                <small data-bl-emphasis-count>0 / 500자 · 저장하지 않고 이번에만 씁니다(숫자 표기만 검사용으로 남김).</small>
+                <small data-bl-emphasis-count>0 / 500자 · AI에 보낼 때까지(보통 1분)만 저장하고 지웁니다(숫자 표기만 검사용으로 남김).</small>
                 <p class="bl-memo-note" role="status" data-bl-memo-note hidden></p>
               </div>
             </div>
@@ -397,7 +397,7 @@ const cardData = JSON.stringify(complexes.map(complexCardData).filter(Boolean)).
       if (main) {
         const pick = <T extends Element = HTMLElement>(selector: string, base: ParentNode = root) => base.querySelector<T>(selector) as T;
         const officePhone = office.mobile;
-        const EMPHASIS_NOTE = "저장하지 않고 이번에만 씁니다(숫자 표기만 검사용으로 남김).";
+        const EMPHASIS_NOTE = "AI에 보낼 때까지(보통 1분)만 저장하고 지웁니다(숫자 표기만 검사용으로 남김).";
 
         const usage = pick("[data-bl-usage]");
         const boot = pick("[data-bl-boot]");
@@ -570,7 +570,7 @@ const cardData = JSON.stringify(complexes.map(complexCardData).filter(Boolean)).
           badge.className = view.saved ? "" : "bl-need";
           if (limits) {
             pick("[data-bl-daily-hint]").textContent = `${limits.ranges.daily[0]} ~ ${limits.ranges.daily[1]}편. 한국 시각 0시에 다시 셉니다.`;
-            pick("[data-bl-monthly-hint]").textContent = `${usdText(limits.ranges.monthly[0])} ~ ${usdText(limits.ranges.monthly[1])}달러. 앱이 계산한 추정 비용이라 실제 청구와 다를 수 있습니다. OpenAI 쪽 상한보다 낮게 두면 이 앱이 먼저 멈춥니다.`;
+            pick("[data-bl-monthly-hint]").textContent = `${usdText(limits.ranges.monthly[0])} ~ ${usdText(limits.ranges.monthly[1])}달러. 앱이 계산한 추정 비용이라 실제 청구와 다를 수 있습니다. Claude(Anthropic) 쪽 상한보다 낮게 두면 이 앱이 먼저 멈춥니다.`;
             pick("[data-bl-limits-usage]").textContent = `오늘 ${limits.usage.todayCreates}편 · 이번 달 ${usdText(limits.usage.monthCostMicroUsd)}달러(추정) · 한국 시각 기준`;
           }
           renderMake();
@@ -1740,7 +1740,7 @@ const cardData = JSON.stringify(complexes.map(complexCardData).filter(Boolean)).
           } catch (error) {
             const { code } = errorOf(error);
             if (code === "BLOG_DISABLED") showState("글 초안 도구가 아직 켜지지 않았습니다", "켜기 값을 등록하면 쓸 수 있습니다. 켜기 값 등록은 개발 담당이 합니다.", { symbol: "–" });
-            else if (code === "BLOG_CONFIG_MISSING") showState("글 초안 설정이 빠져 있습니다", "OpenAI 키·모델 등 설정 가운데 빠진 것이 있어 글을 만들 수 없습니다. 개발 담당에게 '글 초안 설정 누락'이라고 알려 주세요.");
+            else if (code === "BLOG_CONFIG_MISSING") showState("글 초안 설정이 빠져 있습니다", "Claude(Anthropic) 키·모델 등 설정 가운데 빠진 것이 있어 글을 만들 수 없습니다. 개발 담당에게 '글 초안 설정 누락'이라고 알려 주세요.");
             else showState("글 초안 도구를 불러오지 못했습니다", apiErrorText(code), { retry: code !== "AUTH_REQUIRED" });
             return;
           }

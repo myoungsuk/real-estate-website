@@ -1,10 +1,10 @@
 // 계약서 사진 → 날짜·금액 읽기(단계 4, 설계서 14.3·14.4절)의 순수 부품. 서버(worker/work-ai-jobs.mjs)가 쓰고, 비교·확정(다음 PR)과 화면이 같이 쓴다.
-// - contractResultSchema(runIndex): OpenAI 구조화 출력(strict)에 보내는 스키마. 모양만 정한다($defs·$ref, 글·정수의 null 합집합, anyOf).
+// - contractResultSchema(runIndex): Claude 구조화 출력(output_config.format json_schema, 2026-12-09 OpenAI strict에서 옮김)에 보내는 스키마. 모양만 정한다($defs·$ref, 글·정수의 null 합집합, anyOf).
 //   2026-11-24 운영에서 OpenAI가 invalid_json_schema(text.format.schema)로 거절해, 값 조건(pattern·minimum·maximum·minItems·maxItems·maxLength)은
 //   보내지 않고 아래 재검사에서만 보며, null이 될 수 있는 배열(box)은 type 배열 대신 anyOf로 쓴다.
 // - 두 번 읽기의 2회째(runIndex 2)는 칸 순서를 바꾼 스키마·지시문을 쓴다(같은 식으로 같이 틀릴 가능성을 줄이려는 것, DEC-WT-17).
 //   2026-11-24부터 새 묶음은 한 번 읽기라 runIndex 1만 보낸다. 2회째 꼴은 옛 묶음 기록과 시험을 위해 순수 함수로만 남긴다.
-// - validateContractResult(value): OpenAI strict에만 기대지 않고 14.4절 전체(실제 날짜·금액 범위·쪽 번호·자리 값 포함)를 다시 검사한다. 중도금이 4회를 넘으면 거절하지 않고 4자리를 못 읽은 값으로 비운다.
+// - validateContractResult(value): 구조화 출력에만 기대지 않고 14.4절 전체(실제 날짜·금액 범위·쪽 번호·자리 값 포함)를 다시 검사한다. 중도금이 4회를 넘으면 거절하지 않고 4자리를 못 읽은 값으로 비운다.
 //   통과하지 못하면 { ok: false }(부르는 쪽이 AI_RESULT_INVALID로 적고 원문은 저장하지 않는다).
 //   2026-11-24부터 글자 칸(근거 문구·물건 표시·경고)의 글자 수와 경고 개수는 거절하지 않고 잘라 받는다(빈 경고는 버림).
 // - 계약금 + 중도금 + 잔금이 매매대금(전세·월세는 보증금)과 다르면 경고 맨 앞에 코드가 한 문장을 붙인다(contractSumWarning, 2026-11-24 사용자 결정 "합계 검사 넣어").
