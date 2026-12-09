@@ -435,6 +435,9 @@ test("1분 예약 되돌리기 세 갈래(대장 확정판 '스트림이 시작�
     ["시작 뒤 멈춤 → 시간 초과", stallAfterStart(), "unknown", "AI_STATE_UNKNOWN", reserved, 50],
     // 시간 초과는 첫 이벤트 전이어도 '시작 뒤'로 센다(서버가 처리 중이었을 수 있어 예산을 적게 세지 않는 쪽, 날개-2 판단)
     ["머리줄 전 시간 초과", hangBeforeHeaders(), "unknown", "AI_STATE_UNKNOWN", reserved, 50],
+    // 끝 신호 없이 끝난 스트림: 서버가 다 처리했는지 알 수 없어 unknown, 예약값 그대로
+    ["끝 신호(message_stop) 없이 끝남", done(undefined, { stop: false }), "unknown", "AI_STATE_UNKNOWN", reserved],
+    ["끝 이유(stop_reason) 없이 끝남", done(undefined, { stopReason: null }), "unknown", "AI_STATE_UNKNOWN", reserved],
     // 3) 끝까지 받음 → usage 실제값(거절·출력 상한도)
     ["정상", done(), "completed", null, ACTUAL],
     ["거절(refusal)", refusal({ model: MODEL_A }), "failed", "AI_RESULT_INVALID", estimateCostMicroUsd(AI_PRICES[MODEL_A], 4_000, 10)],
@@ -472,6 +475,39 @@ test("1분 예약: 대신 모델(server-side fallback)이 답하면 그 모델 �
   const unknownModel = await queuedGroup();
   await runCron(unknownModel, scriptedClaude([done(sampleContract(), { model: "claude-test-unpriced" })]));
   assert.deepEqual(usageOnly(unknownModel.database), [[1, reservedFor(2)]], "모르는 단가는 적게 세지 않음");
+});
+
+test("1분 예약: 도중에 거절하고 대신 모델이 이어 쓰거나 다시 쓰면 결과를 읽어 내고, 비용은 usage.iterations 시도마다 그 모델 단가로 더한다", async (t) => {
+  installNetworkTrap(t);
+  const whole = JSON.stringify(sampleContract());
+  const tried = [
+    { type: "message", model: MODEL_A, input_tokens: 9_000, output_tokens: 1_200 },
+    { type: "fallback_message", model: FAKE_FALLBACK_MODEL, input_tokens: 9_500, output_tokens: 3_000 },
+  ];
+  const summed = estimateCostMicroUsd(AI_PRICES[MODEL_A], 9_000, 1_200) + estimateCostMicroUsd(AI_PRICES[FAKE_FALLBACK_MODEL], 9_500, 3_000);
+  const fallbackDone = (text, before, iterations = tried) => completed(text, { model: FAKE_FALLBACK_MODEL, usage: { input_tokens: 9_500, output_tokens: 3_000 }, before, iterations });
+  const cases = [
+    // [이름, 응답, 기대 상태, 기대 코드, 기대 비용]
+    ["앞 글을 이어 씀(전체를 이으면 JSON)", fallbackDone(whole.slice(40), whole.slice(0, 40)), "completed", null, summed],
+    ["처음부터 다시 씀(fallback 뒤 글만 JSON)", fallbackDone(whole, whole.slice(0, 40)), "completed", null, summed],
+    ["둘 다 깨짐", fallbackDone("깨진 글", whole.slice(0, 40)), "failed", "AI_RESULT_INVALID", summed],
+    // 모델이 빈 시도는 답한 모델(message.model) 단가로 셈
+    ["모델이 빈 시도", fallbackDone(whole, null, [{ ...tried[0], model: null }, tried[1]]), "completed", null,
+      estimateCostMicroUsd(AI_PRICES[FAKE_FALLBACK_MODEL], 9_000, 1_200) + estimateCostMicroUsd(AI_PRICES[FAKE_FALLBACK_MODEL], 9_500, 3_000)],
+    // 단가표에 없는 모델이 끼면 max(예약, 아는 몫): 아는 몫이 예약보다 작아 예약값
+    ["단가표에 없는 모델 시도", fallbackDone(whole, null, [{ ...tried[0], model: "claude-test-unpriced" }, tried[1]]), "completed", null,
+      Math.max(reservedFor(2), estimateCostMicroUsd(AI_PRICES[FAKE_FALLBACK_MODEL], 9_500, 3_000))],
+  ];
+  for (const [label, respond, status, code, cost] of cases) {
+    const ctx = await queuedGroup();
+    await runCron(ctx, scriptedClaude([respond]));
+    const job = jobRows(ctx.database)[0];
+    assert.deepEqual([job.status, job.error_code], [status, code], label);
+    assert.deepEqual(usageOnly(ctx.database), [[1, cost]], `${label}: 비용`);
+    if (status === "completed") assert.equal(JSON.parse(job.result_json).result.price_won.value, 350_000_000, label);
+    else assert.equal(job.result_json, null, label);
+  }
+  assert.ok(reservedFor(2) > estimateCostMicroUsd(AI_PRICES[FAKE_FALLBACK_MODEL], 9_500, 3_000), "마지막 줄이 예약값을 고르는 경우인지");
 });
 
 test("1분 예약: 결과 검사(칸 누락·추가 칸·없는 날짜·음수 금액·JSON 아님)에 걸리면 AI_RESULT_INVALID로 failed이고 원문을 저장하지 않으며 실제 사용량으로 정산한다", async (t) => {

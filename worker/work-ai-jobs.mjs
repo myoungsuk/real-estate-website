@@ -31,9 +31,9 @@
 import { contractInstructions, contractResultSchema, maskContractResult, validateContractResult } from "../src/lib/work/contract-extract.mjs";
 import { CONFIRM_AMOUNT_FIELDS, CONFIRM_FIELDS, CONFIRM_MIDDLE_PAYMENTS_MAX, compareGroupResults, confirmFieldsFor, missingDecisions } from "../src/lib/work/contract-compare.mjs";
 import { MAX_AMOUNT_WON_EXCLUSIVE, cleanSingleLine } from "../src/lib/work/work-format.mjs";
-import { createClaudeClient, readClaudeOutput, runClaudeMessage } from "./claude-client.mjs";
+import { createClaudeClient, parseClaudeResult, readClaudeOutput, runClaudeMessage } from "./claude-client.mjs";
 import { WorkAiError } from "./work-ai-error.mjs";
-import { CLAUDE_IMAGE_RAW_MAX_BYTES, IMAGE_TOKENS_PER_PHOTO, estimateCostMicroUsd, readContractAiConfig, readModelPrices } from "./work-ai-config.mjs";
+import { CLAUDE_IMAGE_RAW_MAX_BYTES, IMAGE_TOKENS_PER_PHOTO, claudeUsageCost, estimateCostMicroUsd, readContractAiConfig, readModelPrices } from "./work-ai-config.mjs";
 import { kstDay, readAiLimits, readAiUsage, refundJobStatement, refundManyStatement, reserveAiBudgetMany, settleJobUsageStatement } from "./work-ai-budget.mjs";
 import { auditStatement, changesOf, runBatch } from "./work-audit.mjs";
 import { CLOSED_DEAL_STATUSES, assertDealConsistent, invalid, isCalendarDate, isUuid, maskResidentNumbers } from "./work-input.mjs";
@@ -423,28 +423,28 @@ export async function runContractJob(context, row) {
     const is4xx = Number.isInteger(aiError.status) && aiError.status >= 400 && aiError.status < 500;
     logAi(log, { requestId: "cron", run: row.run_index, upstreamRequestId: aiError.upstreamRequestId, model: row.model, effort: row.reasoning_effort, status: aiError.status, code: aiError.code, ms: Date.now() - started });
     // 스트림이 시작되기 전 오류(모든 HTTP 오류·연결 실패)는 되돌린다(2026-12-09 대장 확정판). 시작된 뒤 끊김·시간 초과는 되돌리지 않는다
-    // (끊김·시간 초과는 모름, 스트림 안 오류 이벤트는 실패).
+    // (끊김·시간 초과·끝 신호 없이 끝난 스트림은 모름, 스트림 안 오류 이벤트는 실패).
     if (aiError.beforeStream) {
       await runBatch(db, [refund(), close("failed", { errorCode: is4xx ? aiError.code : "AI_UPSTREAM_DOWN" })]);
       return "failed";
     }
-    const unknown = aiError.code === "AI_TIMEOUT" || aiError.code === "AI_NETWORK";
+    const unknown = aiError.code === "AI_TIMEOUT" || aiError.code === "AI_NETWORK" || aiError.code === "AI_STREAM_INCOMPLETE";
     await runBatch(db, [close(unknown ? "unknown" : "failed", { errorCode: unknown ? "AI_STATE_UNKNOWN" : "AI_UPSTREAM_FAILED" })]);
     return unknown ? "unknown" : "failed";
   }
   const output = readClaudeOutput(message);
   logAi(log, { requestId: "cron", run: row.run_index, upstreamRequestId, model: output.model ?? row.model, effort: row.reasoning_effort, stopReason: output.stopReason, inputTokens: output.inputTokens, outputTokens: output.outputTokens, ms: Date.now() - started });
-  // 실제로 답한 모델(대신 모델 포함)의 단가로 바로잡는다. 단가표에 없거나 사용량을 모르면 예약한 값을 그대로 둔다.
-  const prices = readModelPrices(env, output.model ?? row.model);
-  const actual = prices && output.usageKnown ? estimateCostMicroUsd(prices, output.inputTokens, output.outputTokens) : reserved;
-  const tokens = { inputTokens: output.usageKnown ? output.inputTokens : null, outputTokens: output.usageKnown ? output.outputTokens : null };
+  // 시도마다 실제로 답한 모델(대신 모델 포함)의 단가로 바로잡는다(claudeUsageCost). 단가표에 없거나 사용량을 모르면 예약한 값 이상을 남긴다.
+  const cost = claudeUsageCost(env, output, row.model, reserved);
+  const actual = cost.actualCostMicroUsd;
+  const tokens = { inputTokens: cost.inputTokens, outputTokens: cost.outputTokens };
   let status = "failed";
   let errorCode = null;
   let resultJson = null;
   if (output.stopReason === "refusal") errorCode = "AI_RESULT_INVALID";
   else if (output.stopReason === "max_tokens" || output.stopReason === "model_context_window_exceeded") errorCode = "AI_RESULT_INCOMPLETE";
   else {
-    const parsed = parseJson(output.text);
+    const parsed = parseClaudeResult(output, parseJson);
     const checked = parsed === null ? { ok: false } : validateContractResult(parsed);
     // 검사를 통과하지 못한 원문은 저장하지 않는다.
     if (!checked.ok) errorCode = "AI_RESULT_INVALID";
@@ -455,7 +455,7 @@ export async function runContractJob(context, row) {
     }
   }
   await runBatch(db, [
-    settleJobUsageStatement(db, { jobId: row.id, claimId, day, reservedCostMicroUsd: reserved, actualCostMicroUsd: actual, inputTokens: output.inputTokens, outputTokens: output.outputTokens }),
+    settleJobUsageStatement(db, { jobId: row.id, claimId, day, reservedCostMicroUsd: reserved, actualCostMicroUsd: actual, inputTokens: cost.inputTokens ?? 0, outputTokens: cost.outputTokens ?? 0 }),
     close(status, { resultJson, errorCode, ...tokens, messageId: output.messageId }),
   ]);
   return status;

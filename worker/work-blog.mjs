@@ -35,9 +35,9 @@ import {
   validateEmphasis,
 } from "../src/lib/work/blog-checks.mjs";
 import { BLOG_SOURCE_TYPES, findBlogSource, listBlogSources, matchesBlogSourceQuery } from "../src/lib/work/blog-sources.mjs";
-import { createClaudeClient, readClaudeOutput, runClaudeMessage } from "./claude-client.mjs";
+import { createClaudeClient, parseClaudeResult, readClaudeOutput, runClaudeMessage } from "./claude-client.mjs";
 import { WorkAiError } from "./work-ai-error.mjs";
-import { estimateCostMicroUsd, readClaudeTaskConfig, readModelPrices } from "./work-ai-config.mjs";
+import { CLAUDE_MAX_OUTPUT_RANGE, claudeUsageCost, estimateCostMicroUsd, readClaudeTaskConfig } from "./work-ai-config.mjs";
 import {
   AI_LIMIT_DEFAULTS,
   AI_LIMIT_RANGES,
@@ -370,7 +370,8 @@ export async function createBlogDraft(context, body) {
   const { location: _location, ...storedInputs } = parsed.inputs;
   const stored = { inputs: storedInputs, emphasisNumbers: emphasisNumbersOf(parsed.emphasis) };
   const disclosureJsonOf = (index) => JSON.stringify(count === 1 ? stored : { ...stored, set: { n: index + 1, of: count, ids } });
-  const pendingJsonOf = (index) => JSON.stringify({ pending: { payload, setNo: setNoOf(index) } });
+  // 출력 상한은 예약 비용을 셈한 그 값을 함께 둔다(가져가기 전에 설정이 바뀌어도 예약과 같은 값으로 부름). 모델·생각 깊이는 행(model·reasoning_effort)에 있다.
+  const pendingJsonOf = (index) => JSON.stringify({ pending: { payload, setNo: setNoOf(index), maxOutputTokens: config.maxOutputTokens } });
   try {
     await runBatch(db, ids.flatMap((id, index) => [
       db.prepare(DRAFT_INSERT_SQL).bind(id, source.type, source.id, source.title.slice(0, 120), config.model, config.effort, disclosureJsonOf(index), day, costs[index], at, pendingJsonOf(index)),
@@ -473,6 +474,8 @@ function readPending(row) {
   const pending = parseJson(row.result_json)?.pending;
   if (!isPlainObject(pending) || !isPlainObject(pending.payload)) return null;
   if (pending.setNo !== null && !(Number.isInteger(pending.setNo) && pending.setNo >= 1 && pending.setNo <= BLOG_SET_LINES.length)) return null;
+  const max = pending.maxOutputTokens;
+  if (!Number.isSafeInteger(max) || max < CLAUDE_MAX_OUTPUT_RANGE[0] || max > CLAUDE_MAX_OUTPUT_RANGE[1]) return null;
   return pending;
 }
 
@@ -497,7 +500,8 @@ export async function runBlogDraft(context, row) {
     await runBatch(db, [refund(), close("failed", { errorCode: "AI_REQUEST_INVALID", actual: 0 })]);
     return "failed";
   }
-  const request = buildClaudeRequest({ model: row.model, effort: row.reasoning_effort, maxOutputTokens: config.maxOutputTokens }, pending.payload, pending.setNo);
+  // 모델·생각 깊이·출력 상한은 만들 때 예약한 값(행·보낼 내용)을 그대로 쓴다(예약 비용과 어긋나지 않게, 계약서와 같음).
+  const request = buildClaudeRequest({ model: row.model, effort: row.reasoning_effort, maxOutputTokens: pending.maxOutputTokens }, pending.payload, pending.setNo);
   const started = Date.now();
   let message;
   let upstreamRequestId = null;
@@ -507,22 +511,22 @@ export async function runBlogDraft(context, row) {
   } catch (error) {
     const aiError = error instanceof WorkAiError ? error : new WorkAiError("AI_NETWORK");
     // 스트림이 시작되기 전 오류(모든 HTTP 오류·연결 실패)는 비용 0으로 닫고 한도를 되돌린다(2026-12-09 대장 확정판).
-    // 시작된 뒤 끊김·시간 초과(12분)는 비용이 들었을 수 있어 예약한 값을 실제 비용으로 남긴다(끊김·시간 초과는 모름, 스트림 안 오류 이벤트는 실패).
+    // 시작된 뒤 끊김·시간 초과(12분)·끝 신호 없이 끝난 스트림은 비용이 들었을 수 있어 예약한 값을 실제 비용으로 남긴다(이 셋은 모름, 스트림 안 오류 이벤트는 실패).
     const is4xx = Number.isInteger(aiError.status) && aiError.status >= 400 && aiError.status < 500;
     logClaude(auditLog, { requestId: "cron", upstreamRequestId: aiError.upstreamRequestId, model: row.model, effort: row.reasoning_effort, status: aiError.status, code: aiError.code, ms: Date.now() - started });
     if (aiError.beforeStream) {
       await runBatch(db, [refund(), close("failed", { errorCode: is4xx ? aiError.code : "AI_UPSTREAM_DOWN", actual: 0 })]);
       return "failed";
     }
-    const unknown = aiError.code === "AI_TIMEOUT" || aiError.code === "AI_NETWORK";
+    const unknown = aiError.code === "AI_TIMEOUT" || aiError.code === "AI_NETWORK" || aiError.code === "AI_STREAM_INCOMPLETE";
     await runBatch(db, [close(unknown ? "unknown" : "failed", { errorCode: unknown ? "AI_STATE_UNKNOWN" : "AI_UPSTREAM_FAILED", actual: reserved })]);
     return unknown ? "unknown" : "failed";
   }
   const output = readClaudeOutput(message);
   logClaude(auditLog, { requestId: "cron", upstreamRequestId, model: output.model ?? row.model, effort: row.reasoning_effort, stopReason: output.stopReason, inputTokens: output.inputTokens, outputTokens: output.outputTokens, ms: Date.now() - started });
-  // 실제로 답한 모델(대신 모델 포함)의 단가로 바로잡는다. 단가표에 없거나 사용량을 모르면 예약한 값을 그대로 둔다.
-  const prices = readModelPrices(env, output.model ?? row.model);
-  const actual = prices && output.usageKnown ? estimateCostMicroUsd(prices, output.inputTokens, output.outputTokens) : reserved;
+  // 시도마다 실제로 답한 모델(대신 모델 포함)의 단가로 바로잡는다(claudeUsageCost). 단가표에 없거나 사용량을 모르면 예약한 값 이상을 남긴다.
+  const cost = claudeUsageCost(env, output, row.model, reserved);
+  const actual = cost.actualCostMicroUsd;
   let status = "failed";
   let errorCode = null;
   let resultJson = null;
@@ -530,7 +534,7 @@ export async function runBlogDraft(context, row) {
   if (output.stopReason === "refusal") errorCode = "AI_RESULT_INVALID";
   else if (output.stopReason === "max_tokens" || output.stopReason === "model_context_window_exceeded") errorCode = "AI_RESULT_INCOMPLETE";
   else {
-    const parsed = parseResultText(output.text);
+    const parsed = parseClaudeResult(output, parseResultText);
     const checked = parsed ? validateBlogResult(parsed) : { ok: false };
     if (!checked.ok) errorCode = "AI_RESULT_INVALID";
     else {
@@ -544,8 +548,8 @@ export async function runBlogDraft(context, row) {
     }
   }
   await runBatch(db, [
-    settleUsageStatement(db, { draftId: row.id, claimId, day: row.usage_day, reservedCostMicroUsd: reserved, actualCostMicroUsd: actual, inputTokens: output.inputTokens, outputTokens: output.outputTokens }),
-    close(status, { resultJson, checkJson, errorCode, actual, inputTokens: output.inputTokens, outputTokens: output.outputTokens, messageId: output.messageId }),
+    settleUsageStatement(db, { draftId: row.id, claimId, day: row.usage_day, reservedCostMicroUsd: reserved, actualCostMicroUsd: actual, inputTokens: cost.inputTokens ?? 0, outputTokens: cost.outputTokens ?? 0 }),
+    close(status, { resultJson, checkJson, errorCode, actual, inputTokens: cost.inputTokens, outputTokens: cost.outputTokens, messageId: output.messageId }),
   ]);
   return status;
 }

@@ -38,18 +38,30 @@ function startEvent({ id, model, inputTokens }) {
   });
 }
 
-// 끝까지 받는 스트림 하나. text는 글(객체면 JSON으로 바꿈), stopReason은 end_turn·refusal·max_tokens 등.
-export function streamMessage(text, { id = nextMessageId(), model = FAKE_MODEL, usage = { input_tokens: 4000, output_tokens: 5000 }, stopReason = "end_turn", usageInDelta = true } = {}) {
+// 끝까지 받는 스트림 하나. text는 글(객체면 JSON으로 바꿈), stopReason은 end_turn·refusal·max_tokens 등(null이면 끝 이유 없음).
+// before를 주면 그 글 블록 뒤에 대신 모델 표시(fallback) 블록을 두고 text를 잇는다(도중 거절 뒤 대신 모델이 이어 쓴 꼴).
+// iterations는 message_delta의 usage.iterations(시도마다의 사용량), stop false면 message_stop을 보내지 않는다.
+export function streamMessage(text, { id = nextMessageId(), model = FAKE_MODEL, usage = { input_tokens: 4000, output_tokens: 5000 }, stopReason = "end_turn", usageInDelta = true, before = null, iterations, stop = true } = {}) {
   const body = typeof text === "string" ? text : JSON.stringify(text);
   const half = Math.ceil(body.length / 2);
+  const lead = before === null ? [] : [
+    sse("content_block_start", { index: 0, content_block: { type: "text", text: "" } }),
+    sse("content_block_delta", { index: 0, delta: { type: "text_delta", text: before } }),
+    sse("content_block_stop", { index: 0 }),
+    sse("content_block_start", { index: 1, content_block: { type: "fallback", from: { model: FAKE_MODEL }, to: { model: FAKE_FALLBACK_MODEL } } }),
+    sse("content_block_stop", { index: 1 }),
+  ];
+  const at = lead.length === 0 ? 0 : 2;
+  const deltaUsage = usageInDelta ? { output_tokens: usage.output_tokens } : { output_tokens: 0 };
   const parts = [
     startEvent({ id, model, inputTokens: usage.input_tokens }),
-    sse("content_block_start", { index: 0, content_block: { type: "text", text: "" } }),
-    sse("content_block_delta", { index: 0, delta: { type: "text_delta", text: body.slice(0, half) } }),
-    sse("content_block_delta", { index: 0, delta: { type: "text_delta", text: body.slice(half) } }),
-    sse("content_block_stop", { index: 0 }),
-    sse("message_delta", { delta: { stop_reason: stopReason, stop_sequence: null }, usage: usageInDelta ? { output_tokens: usage.output_tokens } : { output_tokens: 0 } }),
-    sse("message_stop", {}),
+    ...lead,
+    sse("content_block_start", { index: at, content_block: { type: "text", text: "" } }),
+    sse("content_block_delta", { index: at, delta: { type: "text_delta", text: body.slice(0, half) } }),
+    sse("content_block_delta", { index: at, delta: { type: "text_delta", text: body.slice(half) } }),
+    sse("content_block_stop", { index: at }),
+    sse("message_delta", { delta: { stop_reason: stopReason, stop_sequence: null }, usage: iterations === undefined ? deltaUsage : { ...deltaUsage, iterations } }),
+    ...(stop ? [sse("message_stop", {})] : []),
   ];
   return () => new Response(parts.join(""), { status: 200, headers: headersOf() });
 }

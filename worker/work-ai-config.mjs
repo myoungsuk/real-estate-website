@@ -13,6 +13,7 @@ const TASK_MODEL_KEYS = { blog: "ANTHROPIC_MODEL_BLOG", contract: "ANTHROPIC_MOD
 const MIN_KEY_LENGTH = 20;
 // 출력 상한 범위. Opus 5.5의 최대 출력이 128K라 그 위는 받지 않는다(넘게 넣으면 요청마다 400이 남).
 const MAX_OUTPUT_RANGE = [1_000, 128_000];
+export const CLAUDE_MAX_OUTPUT_RANGE = MAX_OUTPUT_RANGE; // 글 초안이 보낼 내용의 출력 상한을 다시 검사할 때 씀
 const PRICE_MAX = 1_000_000_000; // 100만 토큰당 1,000달러(마이크로달러)보다 크면 잘못 넣은 값으로 본다
 
 function readPriceTable(json, model) {
@@ -67,6 +68,32 @@ export function hasClaudeConfig(env, task) {
 // 토큰 수 × 단가(100만 토큰당 마이크로달러) → 마이크로달러(올림).
 export function estimateCostMicroUsd(prices, inputTokens, outputTokens) {
   return Math.ceil((inputTokens * prices.input + outputTokens * prices.output) / 1_000_000);
+}
+
+// 받은 Claude 응답의 실제 비용(글 초안·계약서가 같이 씀). output은 readClaudeOutput() 값이다.
+// 돌려주는 값: { actualCostMicroUsd, inputTokens, outputTokens } (토큰은 모르면 null).
+// - usage.iterations가 없거나 비면: 최상위 사용량 × 실제로 답한 모델(없으면 요청 모델) 단가. 단가표에 없거나 사용량을 모르면 예약액.
+// - 있으면: 시도마다(도중에 거절한 시도 포함) 그 시도 모델 단가로 더한다. 항목 모델이 비면 답한 모델(없으면 요청 모델)로 본다.
+//   단가표에 없는 모델이 있거나 토큰 수가 이상한 항목이 있으면 max(예약액, 아는 몫 합)으로 남긴다(예산을 적게 세지 않게, 2026-12-09 대장 검토).
+export function claudeUsageCost(env, output, requestedModel, reservedCostMicroUsd) {
+  const servedModel = output.model ?? requestedModel;
+  if (!output.iterations) {
+    const prices = readModelPrices(env, servedModel);
+    if (!prices || !output.usageKnown) return { actualCostMicroUsd: reservedCostMicroUsd, inputTokens: output.usageKnown ? output.inputTokens : null, outputTokens: output.usageKnown ? output.outputTokens : null };
+    return { actualCostMicroUsd: estimateCostMicroUsd(prices, output.inputTokens, output.outputTokens), inputTokens: output.inputTokens, outputTokens: output.outputTokens };
+  }
+  let known = 0;
+  let missing = !output.iterationsValid;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  for (const item of output.iterations) {
+    const prices = readModelPrices(env, item.model ?? servedModel);
+    if (prices) known += estimateCostMicroUsd(prices, item.inputTokens, item.outputTokens);
+    else missing = true;
+    inputTokens += item.inputTokens;
+    outputTokens += item.outputTokens;
+  }
+  return { actualCostMicroUsd: missing ? Math.max(reservedCostMicroUsd, known) : known, inputTokens, outputTokens };
 }
 
 // ── 단계 4: 계약서 읽기 설정(설계서 14.2절). 2026-11-24 운영자 결정으로 한 번 읽기다. ──
