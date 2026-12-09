@@ -8,9 +8,9 @@ import { kstShort } from "./realprice-view.mjs";
 export const BLOG_POLL_FAST_MS = 5_000;
 export const BLOG_POLL_SLOW_MS = 15_000;
 export const BLOG_POLL_FAST_FOR_MS = 60_000;
-// OpenAI가 결과를 잠시 맡아 두는 시간(worker/work-blog.mjs BLOG_RESULT_KEEP_MS와 같은 값).
+// OpenAI 때 결과를 잠시 맡아 두던 시간(worker/work-blog.mjs BLOG_RESULT_KEEP_MS와 같은 값). 옛 초안(expired) 문장에만 쓴다.
 export const BLOG_RESULT_KEEP_MINUTES = 10;
-// 서버(1분 예약·화면 조회)가 끝나지 않는 글을 기다리는 끝(worker/work-blog.mjs BLOG_WAIT_MAX_MS와 같은 값).
+// 1분 예약이 가져가지 않은 초안을 기다리는 끝(지나면 보내지 않고 비용 0으로 닫음)(worker/work-blog.mjs BLOG_WAIT_MAX_MS와 같은 값).
 export const BLOG_WAIT_MAX_MINUTES = 30;
 export const BLOG_RETENTION_DAYS = 30;
 export const BLOG_SOURCE_PAGE_SIZE = 10;
@@ -173,6 +173,9 @@ export function failView(draft) {
   const cost = "비용은 들었을 수 있습니다(추정). 다시 만들면 새 비용이 듭니다.";
   const table = {
     AI_RESULT_EXPIRED: ["결과를 받지 못했습니다(10분 지남)", `서버가 받기 전에 ${BLOG_RESULT_KEEP_MINUTES}분이 지나 AI 쪽에 잠시 맡겨 둔 결과가 사라졌습니다. ${cost}`],
+    AI_QUEUE_TIMEOUT: [`${BLOG_WAIT_MAX_MINUTES}분 동안 차례가 오지 않았습니다`, `AI에 보내지 않고 닫았습니다. 비용은 들지 않았습니다. 다시 만들어 주세요.`],
+    AI_UPSTREAM_DOWN: ["AI 서비스가 요청을 받지 않았습니다", "만들지 않았고 비용도 들지 않았습니다. 잠시 뒤 다시 만들어 주세요."],
+    AI_NOT_FOUND: ["AI 요청이 받아들여지지 않았습니다", "만들지 않았고 비용도 들지 않았습니다. 개발 담당에게 'AI 설정 확인'이라고 알려 주세요."],
     AI_WAIT_TIMEOUT: [`${BLOG_WAIT_MAX_MINUTES}분을 기다렸지만 글이 끝나지 않았습니다`, `서버가 ${BLOG_WAIT_MAX_MINUTES}분 동안 확인했지만 AI가 글을 끝내지 못해 그만 기다립니다. ${cost}`],
     AI_STATE_UNKNOWN: ["AI 요청이 만들어졌는지 확인하지 못했습니다", `보낸 뒤 답을 받지 못했습니다. 이 초안은 결과를 받을 수 없습니다. ${cost}`],
     AI_RESULT_INVALID: ["AI 답이 정해진 모양이 아니었습니다", `글을 쓸 수 없어 버렸습니다(원문은 저장하지 않음). ${cost}`],
@@ -184,7 +187,7 @@ export function failView(draft) {
   };
   const code = draft.errorCode ?? (draft.status === "expired" ? "AI_RESULT_EXPIRED" : draft.status === "unknown" ? "AI_STATE_UNKNOWN" : "AI_UPSTREAM_FAILED");
   const [title, body] = table[code] ?? table.AI_UPSTREAM_FAILED;
-  return { title, body, retry: code !== "AI_CONFIG_INVALID" && code !== "AI_REQUEST_INVALID" };
+  return { title, body, retry: code !== "AI_CONFIG_INVALID" && code !== "AI_REQUEST_INVALID" && code !== "AI_NOT_FOUND" };
 }
 
 // ── 오류 문구(만들기·한도 저장·닫기) ──

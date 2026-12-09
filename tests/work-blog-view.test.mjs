@@ -6,6 +6,7 @@ import {
   BLOG_POLL_SLOW_MS,
   BLOG_RESULT_KEEP_MINUTES,
   BLOG_RETENTION_DAYS,
+  BLOG_WAIT_MAX_MINUTES,
   apiErrorText,
   CHECKLIST_HEADING,
   blogCopyText,
@@ -146,6 +147,15 @@ test("글 초안 화면: 실패 판은 오류마다 제목·설명을 주고, �
   assert.match(failView({ status: "failed", errorCode: "AI_RATE_LIMITED" }).body, /비용도 들지 않았습니다/u);
   assert.equal(failView({ status: "failed", errorCode: "AI_CONFIG_INVALID" }).retry, false);
   assert.equal(failView({ status: "failed", errorCode: "AI_REQUEST_INVALID" }).retry, false);
+  assert.equal(failView({ status: "failed", errorCode: "AI_NOT_FOUND" }).retry, false);
+  assert.match(failView({ status: "failed", errorCode: "AI_NOT_FOUND" }).body, /비용도 들지 않았습니다/u);
+  const queueTimeout = failView({ status: "failed", errorCode: "AI_QUEUE_TIMEOUT" });
+  assert.match(queueTimeout.title, new RegExp(`${BLOG_WAIT_MAX_MINUTES}분 동안 차례가 오지 않았습니다`, "u"));
+  assert.match(queueTimeout.body, /비용은 들지 않았습니다/u);
+  assert.equal(queueTimeout.retry, true);
+  const upstreamDown = failView({ status: "failed", errorCode: "AI_UPSTREAM_DOWN" });
+  assert.match(upstreamDown.body, /비용도 들지 않았습니다/u);
+  assert.equal(upstreamDown.retry, true);
   assert.deepEqual(failView({ status: "failed", errorCode: "ZZ_NEW_CODE" }), failView({ status: "failed", errorCode: "AI_UPSTREAM_FAILED" }));
 });
 

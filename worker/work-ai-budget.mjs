@@ -71,25 +71,32 @@ export async function reserveAiBudget(db, { nowMs, reservedCostMicroUsd }) {
   throw new WorkApiError("AI_BUDGET_EXCEEDED", which === "daily" ? "오늘 만들 수 있는 횟수를 다 썼습니다." : "이번 달 AI 비용 한도에 닿았습니다.", 429, false, [which]);
 }
 
-// 생성 요청이 확실히 만들어지지 않았을 때(OpenAI 4xx) 미리 더한 것을 되돌린다. 초안이 아직 queued이고 OpenAI 작업 ID가 없을 때만(한 번만) 바뀐다.
-// 같은 batch에서 초안을 failed로 바꾸는 문장보다 **먼저** 둔다.
+// Claude로 보내지 않은 것이 확실할 때 미리 더한 것을 되돌린다(2026-12-09 Claude로 옮긴 뒤의 뜻, 한 번만 바뀐다).
+// - claimId 없음: 1분 예약이 아직 가져가지 않은 초안(queued, openai_response_id 비어 있음)을 취소했거나 너무 오래 기다려 닫을 때.
+// - claimId 있음: 1분 예약이 가져간 뒤(openai_response_id = 'claim:<uuid>') Claude가 4xx로 받지 않았을 때. 닫는 문장이 actual_cost를 채우므로 한 번만 바뀐다.
+// 닫힌 초안(취소 뒤 기다리는 끝 정리와 겹친 경우)은 되돌리지 않는다(closed IS NULL). 같은 batch에서 초안을 닫는 문장보다 **먼저** 둔다.
 const REFUND_SQL = `UPDATE ai_usage_daily SET create_requests = MAX(create_requests - 1, 0),
   estimated_cost_micro_usd = MAX(estimated_cost_micro_usd - ?2, 0)
-  WHERE day = ?1 AND EXISTS (SELECT 1 FROM blog_drafts WHERE id = ?3 AND status = 'queued' AND openai_response_id IS NULL)`;
-// 초안 행을 넣지 못했을 때(OpenAI를 부르기 전) 쓰는 조건 없는 되돌리기.
+  WHERE day = ?1 AND EXISTS (SELECT 1 FROM blog_drafts WHERE id = ?3 AND status = 'queued' AND openai_response_id IS NULL AND closed IS NULL)`;
+const REFUND_CLAIMED_SQL = `UPDATE ai_usage_daily SET create_requests = MAX(create_requests - 1, 0),
+  estimated_cost_micro_usd = MAX(estimated_cost_micro_usd - ?2, 0)
+  WHERE day = ?1 AND EXISTS (SELECT 1 FROM blog_drafts WHERE id = ?3 AND openai_response_id = ?4 AND actual_cost_micro_usd IS NULL)`;
+// 초안 행을 넣지 못했을 때(AI를 부르기 전) 쓰는 조건 없는 되돌리기.
 export const REFUND_UNCONDITIONAL_SQL = `UPDATE ai_usage_daily SET create_requests = MAX(create_requests - 1, 0),
   estimated_cost_micro_usd = MAX(estimated_cost_micro_usd - ?2, 0) WHERE day = ?1`;
-export function refundStatement(db, { draftId, day, reservedCostMicroUsd }) {
+export function refundStatement(db, { draftId, day, reservedCostMicroUsd, claimId = null }) {
+  if (claimId) return db.prepare(REFUND_CLAIMED_SQL).bind(day, reservedCostMicroUsd, draftId, claimId);
   return db.prepare(REFUND_SQL).bind(day, reservedCostMicroUsd, draftId);
 }
 
-// 결과를 받았을 때 미리 더한 최대 예상 비용을 실제 값으로 바꾼다. 초안이 아직 진행 중일 때만(두 번 받아도 한 번만) 바뀐다.
-// 같은 batch에서 초안 상태를 바꾸는 문장보다 **먼저** 둔다.
+// 결과를 받았을 때 미리 더한 최대 예상 비용을 실제 값으로 바꾼다. 그 초안을 가져간 1분 예약(openai_response_id = 'claim:<uuid>')이
+// 아직 정산하지 않았을 때만(한 번만) 바뀐다. 상태로 보지 않으므로, 진행 중에 취소한 초안도 실제 비용으로 바로잡힌다(2026-12-09 대장 설계).
+// 같은 batch에서 초안을 닫는 문장보다 **먼저** 둔다.
 const SETTLE_SQL = `UPDATE ai_usage_daily SET estimated_cost_micro_usd = MAX(estimated_cost_micro_usd - ?2 + ?3, 0),
   input_tokens = input_tokens + ?4, output_tokens = output_tokens + ?5
-  WHERE day = ?1 AND EXISTS (SELECT 1 FROM blog_drafts WHERE id = ?6 AND status IN ('queued','in_progress') AND actual_cost_micro_usd IS NULL)`;
-export function settleUsageStatement(db, { draftId, day, reservedCostMicroUsd, actualCostMicroUsd, inputTokens, outputTokens }) {
-  return db.prepare(SETTLE_SQL).bind(day, reservedCostMicroUsd, actualCostMicroUsd, inputTokens, outputTokens, draftId);
+  WHERE day = ?1 AND EXISTS (SELECT 1 FROM blog_drafts WHERE id = ?6 AND openai_response_id = ?7 AND actual_cost_micro_usd IS NULL)`;
+export function settleUsageStatement(db, { draftId, claimId, day, reservedCostMicroUsd, actualCostMicroUsd, inputTokens, outputTokens }) {
+  return db.prepare(SETTLE_SQL).bind(day, reservedCostMicroUsd, actualCostMicroUsd, inputTokens, outputTokens, draftId, claimId);
 }
 
 // 글 초안 카드 배경 그림(설계서 22.22절)처럼 행을 남기지 않는 동기 요청의 바로잡기. 한 요청에서 한 번만 부른다(조건 없음).
@@ -150,28 +157,34 @@ export async function reserveAiBudgetMany(db, { nowMs, count, reservedCostMicroU
   throw new WorkApiError("AI_BUDGET_EXCEEDED", which === "daily" ? "오늘 만들 수 있는 횟수를 다 썼습니다." : "이번 달 AI 비용 한도에 닿았습니다.", 429, false, [which]);
 }
 
-// 작업 행을 넣지 못했을 때(OpenAI를 부르기 전) 예약 전체를 되돌린다(행이 없으므로 조건 없이 1번).
+// 작업 행을 넣지 못했을 때(AI를 부르기 전) 예약 전체를 되돌린다(행이 없으므로 조건 없이 1번).
 const REFUND_MANY_SQL = `UPDATE ai_usage_daily SET create_requests = MAX(create_requests - ?3, 0),
   estimated_cost_micro_usd = MAX(estimated_cost_micro_usd - ?2, 0) WHERE day = ?1`;
 export function refundManyStatement(db, { day, count, reservedCostMicroUsd }) {
   return db.prepare(REFUND_MANY_SQL).bind(day, reservedCostMicroUsd, count);
 }
 
-// 생성 요청이 확실히 만들어지지 않았을 때(OpenAI 4xx) 그 작업 1회 몫을 되돌린다. 작업이 아직 queued이고 OpenAI 응답 ID가 없을 때만(한 번만) 바뀐다.
-// 같은 batch에서 작업을 failed로 바꾸는 문장보다 **먼저** 둔다.
+// Claude로 보내지 않은 것이 확실할 때 그 작업 1회 몫을 되돌린다(한 번만 바뀐다).
+// - claimId 없음: 1분 예약이 아직 가져가지 않은 작업(queued, openai_response_id 비어 있음)을 취소할 때.
+// - claimId 있음: 1분 예약이 가져간 뒤 사진을 읽지 못했거나 Claude 스트림이 시작되기 전에 오류가 났을 때(옛 OpenAI 행을 닫을 때는 옛 ID). 닫는 문장이 openai_response_id를 바꾸므로 한 번만 바뀐다.
+// 같은 batch에서 작업을 닫는 문장보다 **먼저** 둔다.
 const REFUND_JOB_SQL = `UPDATE ai_usage_daily SET create_requests = MAX(create_requests - 1, 0),
   estimated_cost_micro_usd = MAX(estimated_cost_micro_usd - ?2, 0)
   WHERE day = ?1 AND EXISTS (SELECT 1 FROM ai_jobs WHERE id = ?3 AND status = 'queued' AND openai_response_id IS NULL)`;
-export function refundJobStatement(db, { jobId, day, reservedCostMicroUsd }) {
+const REFUND_CLAIMED_JOB_SQL = `UPDATE ai_usage_daily SET create_requests = MAX(create_requests - 1, 0),
+  estimated_cost_micro_usd = MAX(estimated_cost_micro_usd - ?2, 0)
+  WHERE day = ?1 AND EXISTS (SELECT 1 FROM ai_jobs WHERE id = ?3 AND openai_response_id = ?4)`;
+export function refundJobStatement(db, { jobId, day, reservedCostMicroUsd, claimId = null }) {
+  if (claimId) return db.prepare(REFUND_CLAIMED_JOB_SQL).bind(day, reservedCostMicroUsd, jobId, claimId);
   return db.prepare(REFUND_JOB_SQL).bind(day, reservedCostMicroUsd, jobId);
 }
 
-// 결과를 받았을 때 예약한 최대 예상 비용을 실제 값으로 바꾼다. 작업이 아직 열려 있을 때만(queued·in_progress, 두 번 받아도 한 번만) 바뀐다.
-// reservedCostMicroUsd는 열린 행의 토큰 칸(예약값)으로 계산한 값이어야 한다. 이 guard가 "열린 행일 때만 그 칸을 예약값으로 읽는다"를 지킨다
-// (행이 닫히는 문장은 토큰 칸을 실제 값이나 NULL로 함께 바꾼다). 같은 batch에서 작업 상태를 바꾸는 문장보다 **먼저** 둔다.
+// 결과를 받았을 때 예약한 최대 예상 비용을 실제 값으로 바꾼다. 그 작업을 가져간 1분 예약(openai_response_id = 'claim:<uuid>')만,
+// 한 번만 바꾼다(닫는 문장이 openai_response_id를 메시지 ID나 NULL로 바꿈). 상태로 보지 않으므로 진행 중에 취소한 작업도 실제 비용으로 바로잡힌다.
+// reservedCostMicroUsd는 가져갈 때 읽은 토큰 칸(예약값)으로 계산한 값이다. 같은 batch에서 작업을 닫는 문장보다 **먼저** 둔다.
 const SETTLE_JOB_SQL = `UPDATE ai_usage_daily SET estimated_cost_micro_usd = MAX(estimated_cost_micro_usd - ?2 + ?3, 0),
   input_tokens = input_tokens + ?4, output_tokens = output_tokens + ?5
-  WHERE day = ?1 AND EXISTS (SELECT 1 FROM ai_jobs WHERE id = ?6 AND status IN ('queued','in_progress'))`;
-export function settleJobUsageStatement(db, { jobId, day, reservedCostMicroUsd, actualCostMicroUsd, inputTokens, outputTokens }) {
-  return db.prepare(SETTLE_JOB_SQL).bind(day, reservedCostMicroUsd, actualCostMicroUsd, inputTokens, outputTokens, jobId);
+  WHERE day = ?1 AND EXISTS (SELECT 1 FROM ai_jobs WHERE id = ?6 AND openai_response_id = ?7)`;
+export function settleJobUsageStatement(db, { jobId, claimId, day, reservedCostMicroUsd, actualCostMicroUsd, inputTokens, outputTokens }) {
+  return db.prepare(SETTLE_JOB_SQL).bind(day, reservedCostMicroUsd, actualCostMicroUsd, inputTokens, outputTokens, jobId, claimId);
 }

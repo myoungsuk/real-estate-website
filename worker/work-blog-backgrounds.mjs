@@ -8,7 +8,7 @@
 import office from "../src/data/office.json" with { type: "json" };
 import { findPersonalPatterns } from "../src/lib/work/blog-checks.mjs";
 import { WorkAiError, openaiRequest } from "./openai-client.mjs";
-import { estimateCostMicroUsd, readModelPrices } from "./work-ai-config.mjs";
+import { estimateCostMicroUsd, readOpenAiImagePrices } from "./work-ai-config.mjs";
 import { REFUND_UNCONDITIONAL_SQL, reserveAiBudget, settleUnconditionalStatement } from "./work-ai-budget.mjs";
 import { auditStatement, runBatch } from "./work-audit.mjs";
 import { invalid } from "./work-input.mjs";
@@ -74,12 +74,14 @@ export function buildImagePrompt({ description, style }) {
   return `${description}. ${BLOG_IMAGE_STYLES[style]} ${BLOG_IMAGE_FIXED_TEXT}`;
 }
 
-// 모델·단가. 하나라도 없으면 null(만들지 않음).
+// 키·모델·단가. 하나라도 없으면 null(만들지 않음).
+// 2026-12-09 글 초안이 Claude로 옮겨 가 글 초안 설정 검사가 OpenAI 키를 보지 않으므로, 이 기능이 쓰는 OpenAI 키를 여기서 직접 본다(20자 미만이면 없음).
 export function readImageConfig(env) {
+  if (typeof env?.OPENAI_API_KEY !== "string" || env.OPENAI_API_KEY.trim().length < 20) return null;
   const override = typeof env?.OPENAI_MODEL_IMAGE === "string" ? env.OPENAI_MODEL_IMAGE.trim() : "";
   const model = override || BLOG_IMAGE_MODEL;
   if (!MODEL_PATTERN.test(model)) return null;
-  const secretPrices = readModelPrices(env, model);
+  const secretPrices = readOpenAiImagePrices(env, model);
   if (secretPrices) return { model, prices: { textInput: secretPrices.input, imageInput: secretPrices.input, imageOutput: secretPrices.output } };
   const prices = BLOG_IMAGE_PRICES[model];
   return prices ? { model, prices: { ...prices } } : null;
