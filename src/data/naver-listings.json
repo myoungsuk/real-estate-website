@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-12",
+  "checkedAt": "2026-12-13",
   "items": [
     {
       "id": "2645736151",
@@ -1246,6 +1246,20 @@
       "registeredAt": "2026-12-11",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2667370092"
+    },
+    {
+      "id": "2667611873",
+      "title": "리더스시티 5블록",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억 8,000",
+      "areaLabel": "100㎡ · 전용 74㎡",
+      "floorLabel": "중/29층",
+      "direction": "남동향",
+      "summary": "로얄동 초등학교, 상권가까워 생활편리한 동...",
+      "registeredAt": "2026-12-12",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667611873"
     }
   ]
 }
