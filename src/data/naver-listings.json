@@ -632,20 +632,6 @@
       "url": "https://fin.land.naver.com/articles/2663985354"
     },
     {
-      "id": "2663985705",
-      "title": "리더스시티 5블록 506동",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "4억",
-      "areaLabel": "81㎡ · 전용 59.94㎡",
-      "floorLabel": "9/28층",
-      "direction": null,
-      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
-      "registeredAt": "2026-11-25",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2663985705"
-    },
-    {
       "id": "2663985852",
       "title": "리더스시티 4블록 403동",
       "propertyType": "아파트",
@@ -1204,6 +1190,62 @@
       "registeredAt": "2026-12-11",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2667379438"
+    },
+    {
+      "id": "2667364973",
+      "title": "리더스시티 5블록 506동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억",
+      "areaLabel": "81㎡ · 전용 59.94㎡",
+      "floorLabel": "9/28층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-11",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667364973"
+    },
+    {
+      "id": "2667366372",
+      "title": "리더스시티 4블록 402동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억 5,000",
+      "areaLabel": "99㎡ · 전용 74.52㎡",
+      "floorLabel": "13/29층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-11",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667366372"
+    },
+    {
+      "id": "2667367063",
+      "title": "리더스시티 4블록 402동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억 7,000",
+      "areaLabel": "99㎡ · 전용 74.52㎡",
+      "floorLabel": "14/29층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-11",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667367063"
+    },
+    {
+      "id": "2667370092",
+      "title": "신흥SK뷰 102동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "5억 8,000",
+      "areaLabel": "113㎡ · 전용 84.97㎡",
+      "floorLabel": "11/33층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-11",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667370092"
     }
   ]
 }
