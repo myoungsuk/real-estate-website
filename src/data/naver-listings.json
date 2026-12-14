@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-14",
+  "checkedAt": "2026-12-15",
   "items": [
     {
       "id": "2645736151",
@@ -926,20 +926,6 @@
       "url": "https://fin.land.naver.com/articles/2666292812"
     },
     {
-      "id": "2666521681",
-      "title": "리더스시티 4블록",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "4억 5,500",
-      "areaLabel": "99㎡ · 전용 74㎡",
-      "floorLabel": "고/29층",
-      "direction": "남동향",
-      "summary": "급매 초등학교 전망이 탁 트였어요. 시스템에어컨5대외 옵션...",
-      "registeredAt": "2026-12-07",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2666521681"
-    },
-    {
       "id": "2666292973",
       "title": "리더스시티 5블록",
       "propertyType": "아파트",
@@ -1038,20 +1024,6 @@
       "url": "https://fin.land.naver.com/articles/2666979588"
     },
     {
-      "id": "2667068650",
-      "title": "리더스시티 4블록",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "5억 2,000",
-      "areaLabel": "111㎡ · 전용 84㎡",
-      "floorLabel": "4/29층",
-      "direction": "남서향",
-      "summary": "시스템에어컨, 중문등 풀옵선 입주협의 가능",
-      "registeredAt": "2026-12-10",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2667068650"
-    },
-    {
       "id": "2667068990",
       "title": "리더스시티 4블록 410동",
       "propertyType": "아파트",
@@ -1114,7 +1086,7 @@
       "tradeType": "sale",
       "priceLabel": "5억 5,000",
       "areaLabel": "111㎡ · 전용 84㎡",
-      "floorLabel": "저/29층",
+      "floorLabel": "4/29층",
       "direction": "남동향",
       "summary": "안정적인 저층으로 풀옵션된 집이에요. 상가, 버스정류장...",
       "registeredAt": "2026-12-11",
@@ -1218,6 +1190,90 @@
       "registeredAt": "2026-12-12",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2667611873"
+    },
+    {
+      "id": "2667777978",
+      "title": "단독",
+      "propertyType": "단독/다가구",
+      "tradeType": "sale",
+      "priceLabel": "3억 5,000",
+      "areaLabel": "대지 330㎡ · 연면적 125㎡",
+      "floorLabel": "1층",
+      "direction": "남향",
+      "summary": "대전에서 가까워 주말 주택으로 사용가능. 관리 잘 되어 있어요",
+      "registeredAt": "2026-12-14",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667777978"
+    },
+    {
+      "id": "2667888655",
+      "title": "리더스시티 4블록",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "5억 2,000",
+      "areaLabel": "111㎡ · 전용 84㎡",
+      "floorLabel": "4/29층",
+      "direction": "남서향",
+      "summary": "시스템에어컨, 중문등 풀옵선 입주협의 가능",
+      "registeredAt": "2026-12-14",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667888655"
+    },
+    {
+      "id": "2667897865",
+      "title": "리더스시티 4블록",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억 5,500",
+      "areaLabel": "99㎡ · 전용 74㎡",
+      "floorLabel": "고/29층",
+      "direction": "남동향",
+      "summary": "급매 초등학교 전망이 탁 트였어요. 시스템에어컨5대외 옵션...",
+      "registeredAt": "2026-12-14",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667897865"
+    },
+    {
+      "id": "2667778155",
+      "title": "펜타뷰",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "5억 1,000",
+      "areaLabel": "153㎡ · 전용 118㎡",
+      "floorLabel": "7/27층",
+      "direction": "남향",
+      "summary": "남향으로 주인거주 관리 잘 된 집입니다.",
+      "registeredAt": "2026-12-14",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667778155"
+    },
+    {
+      "id": "2667778297",
+      "title": "대전롯데캐슬더퍼스트",
+      "propertyType": "아파트분양권",
+      "tradeType": "sale",
+      "priceLabel": "4억 2,790",
+      "areaLabel": "81㎡ · 전용 59㎡",
+      "floorLabel": "20/25층",
+      "direction": "남향",
+      "summary": "무피 59A 천변뷰 로얄층 채광좋음",
+      "registeredAt": "2026-12-14",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667778297"
+    },
+    {
+      "id": "2667777802",
+      "title": "신흥SK뷰",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억 3,000",
+      "areaLabel": "80㎡ · 전용 59㎡",
+      "floorLabel": "고/33층",
+      "direction": "남동향",
+      "summary": "조합원 세대로 식장산 조망이 한눈에 펼쳐진 집입니다",
+      "registeredAt": "2026-12-14",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667777802"
     }
   ]
 }
