@@ -1282,7 +1282,7 @@
 .rt-strip__sort:focus-within { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .rt-strip__sort[hidden] { display: none; }
 .rt-sort-note { margin: 0 0 10px; color: var(--ds-ink-soft); font-size: 1rem; }
-/* 주요 거래 묶음 머리 줄(신고가·금액·84㎡대·59㎡대 TOP 10): 묶음 이름·건수 / 묶음 '다 담기'와 넘친 건수. 표·카드 모두 줄 하나를 다 쓴다. */
+/* 주요 거래 묶음 머리 줄(신고가·금액·84㎡대·74㎡대·59㎡대 TOP 10): 묶음 이름·건수 / 묶음 '다 담기'와 넘친 건수. 표·카드 모두 줄 하나를 다 쓴다. */
 .rt-table tr.rt-group > th { padding: 18px 8px 10px; border-top: 0; border-bottom: 1px solid var(--ds-edge); color: var(--ds-ink); background: transparent; font-size: 1rem; font-weight: 400; text-align: left; white-space: normal; }
 .rt-table tr.rt-group:first-child > th { padding-top: 8px; }
 .rt-group__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }

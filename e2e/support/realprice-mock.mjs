@@ -75,8 +75,8 @@ export const inArea = (params) => (item) => {
   const max = params.get("areaMax");
   return (min === null || item.areaM2 >= Number(min)) && (max === null || item.areaM2 <= Number(max));
 };
-// 주요 거래를 부른 요청 글(동시에 여러 번 부르므로 순서와 상관없이 비교하려고 정렬).
-export const majorCalls = (calls) => calls.trades.filter((query) => new URLSearchParams(query).get("view") === "major").slice(-3).sort();
+// 주요 거래를 부른 요청 글(동시에 여러 번 부르므로 순서와 상관없이 비교하려고 정렬). 한 번에 많아야 4번(전체·84㎡대·74㎡대·59㎡대, 2026-12-14 74㎡대 더함).
+export const majorCalls = (calls) => calls.trades.filter((query) => new URLSearchParams(query).get("view") === "major").slice(-4).sort();
 // 거래 흐름(보드 63번) 가짜 응답: 첫 거래는 앞선 최고 3억 9,500만(신고가 101.5%), 넷째 거래(가상숲4단지)는 첫 거래·한 달만, 나머지는 평범한 흐름.
 export function insightOf(id) {
   const item = [...firstPage, ...secondPage].find((trade) => trade.tradeKey === id);

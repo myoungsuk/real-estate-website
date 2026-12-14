@@ -750,7 +750,7 @@
     },
     "promo-pick": {
       "route": "/admin/work/realprice/",
-      "sources": "b1849dd59909733c71aa2eb64740b3a3110e65b1ef0ace26c94373c1a29a488b",
+      "sources": "291bd98740e2525a79038d429d0a247590e7509e45c739e5ea5a62b93783e2a0",
       "shots": {
         "promo-phone-1-pick": {
           "width": 780,

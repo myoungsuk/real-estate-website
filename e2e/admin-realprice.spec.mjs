@@ -117,11 +117,11 @@ test("실거래가 D안 390px: 상태 한 줄은 접힘, 찾기칸·거르기 �
   await page.getByRole("radio", { name: "새 거래" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("radio", { name: "주요 거래" })).toBeChecked();
-  await expect.poll(() => majorCalls(calls), "주요 거래는 '전체'·84㎡대·59㎡대를 한 번씩").toEqual(["view=major", "view=major&areaMin=55&areaMax=60", "view=major&areaMin=80&areaMax=85"]);
+  await expect.poll(() => majorCalls(calls), "주요 거래는 '전체'·84㎡대·74㎡대·59㎡대를 한 번씩").toEqual(["view=major", "view=major&areaMin=55&areaMax=60", "view=major&areaMin=70&areaMax=79.99", "view=major&areaMin=80&areaMax=85"]);
   await expect(page.locator('[data-rt-chip-text="period"]')).toHaveText("최근 30일");
   await expect(page.locator("#rt-period")).toBeDisabled();
   await expect(page.getByRole("button", { name: "분양권만" })).toBeDisabled();
-  await expect(page.locator("[data-rt-on-text]")).toHaveText("최근 30일 매매 신고가·금액·84㎡대·59㎡대 TOP 10");
+  await expect(page.locator("[data-rt-on-text]")).toHaveText("최근 30일 매매 신고가·금액·84㎡대·74㎡대·59㎡대 TOP 10");
   await expect(page.locator("#rt-list-title"), "여러 묶음에 나온 거래는 한 번만 셈").toHaveText("주요 거래 11건 보는 중", { useInnerText: true });
   await expect(page.locator("[data-rt-sort-wrap]"), "주요 거래에서는 정렬을 숨김").toBeHidden();
   await page.keyboard.press("ArrowRight");
@@ -228,7 +228,7 @@ test("실거래가 D안 PC: 1280px은 같은 순서에 찾기칸·단추가 한 
   assertNoErrors();
 });
 
-test("실거래가 D안 주요 거래·다 담기: view=major 묶음 4개(신고가·금액·84㎡대·59㎡대, 요청 최대 3번)와 묶음 담기, 0건 안내, '위에서 6건 담기'는 해제를 건너뛰고 최대 6건", async ({ page }) => {
+test("실거래가 D안 주요 거래·다 담기: view=major 묶음 5개(신고가·금액·84㎡대·74㎡대·59㎡대, 요청 최대 4번)와 묶음 담기, 0건 안내, '위에서 6건 담기'는 해제를 건너뛰고 최대 6건", async ({ page }) => {
   const assertNoErrors = collectErrors(page);
   let majorItems = firstPage.slice(0, 11);
   const calls = await setup(page, {
@@ -260,13 +260,14 @@ test("실거래가 D안 주요 거래·다 담기: view=major 묶음 4개(신고
   await page.getByRole("button", { name: "비우기" }).click();
   await expect(take).toHaveText("위에서 6건 담기");
 
-  // 주요 거래(2026-11-30 묶음 4개): '전체'·84㎡대·59㎡대 요청을 한 번씩, 더 보기 없음. 묶음 머리 줄 4개 + 신고가 1 + 금액 10 + 84㎡대 10(59㎡대는 거래 없음)
+  // 주요 거래(2026-11-30 묶음 4개, 2026-12-14 74㎡대를 더해 5개): '전체'·84㎡대·74㎡대·59㎡대 요청을 한 번씩, 더 보기 없음.
+  // 묶음 머리 줄 5개 + 신고가 1 + 금액 10 + 84㎡대 10(74㎡대·59㎡대는 거래 없음)
   await page.getByRole("radio", { name: "주요 거래" }).check();
-  await expect.poll(() => majorCalls(calls)).toEqual(["view=major", "view=major&areaMin=55&areaMax=60", "view=major&areaMin=80&areaMax=85"]);
-  await expect(rows(page)).toHaveCount(25);
+  await expect.poll(() => majorCalls(calls)).toEqual(["view=major", "view=major&areaMin=55&areaMax=60", "view=major&areaMin=70&areaMax=79.99", "view=major&areaMin=80&areaMax=85"]);
+  await expect(rows(page)).toHaveCount(26);
   const heads = page.locator("[data-rt-rows] > tr.rt-group");
-  await expect(heads.locator(".rt-group__title")).toHaveText(["신고가 TOP 10", "금액 TOP 10", "84㎡대 TOP 10", "59㎡대 TOP 10"]);
-  await expect(heads.locator(".rt-group__count")).toHaveText(["1건", "10건", "전용 80 ~ 85㎡ · 10건", "전용 55 ~ 60㎡ · 거래 없음"]);
+  await expect(heads.locator(".rt-group__title")).toHaveText(["신고가 TOP 10", "금액 TOP 10", "84㎡대 TOP 10", "74㎡대 TOP 10", "59㎡대 TOP 10"]);
+  await expect(heads.locator(".rt-group__count")).toHaveText(["1건", "10건", "전용 80 ~ 85㎡ · 10건", "전용 70 ~ 80㎡ 미만 · 거래 없음", "전용 55 ~ 60㎡ · 거래 없음"]);
   await expect(page.locator("#rt-list-title"), "신고가 1건은 금액 묶음에도 있어 한 번만 셈").toHaveText("주요 거래 10건 보는 중", { useInnerText: true });
   await expect(page.locator("[data-rt-more]")).toBeHidden();
   await expect(page.locator('[data-rt-filter="excludeCancelled"]')).toBeDisabled();
@@ -274,6 +275,7 @@ test("실거래가 D안 주요 거래·다 담기: view=major 묶음 4개(신고
   await expect(take, "주요 거래에서는 위 '다 담기' 대신 묶음마다 '다 담기'").toBeHidden();
   const groupTake = (key) => page.locator(`[data-rt-group-take="${key}"]`);
   await expect(groupTake("m59"), "빈 묶음에는 '다 담기'가 없음").toHaveCount(0);
+  await expect(groupTake("m74")).toHaveCount(0);
   await expect(groupTake("m84")).toHaveText("84㎡대 위에서 6건 담기");
   await expect(heads.nth(2).locator("[data-rt-group-note]")).toHaveText("4건은 자리가 없어 담지 못합니다(최대 6건).");
   await groupTake("high").click();
@@ -294,6 +296,7 @@ test("실거래가 D안 주요 거래·다 담기: view=major 묶음 4개(신고
   await expect.poll(() => majorCalls(calls)).toEqual([
     new URLSearchParams({ view: "major", q: "가상숲" }).toString(),
     new URLSearchParams({ view: "major", q: "가상숲", areaMin: "55", areaMax: "60" }).toString(),
+    new URLSearchParams({ view: "major", q: "가상숲", areaMin: "70", areaMax: "79.99" }).toString(),
     new URLSearchParams({ view: "major", q: "가상숲", areaMin: "80", areaMax: "85" }).toString(),
   ].sort());
   await expect(page.locator("[data-rt-zero] h3")).toHaveText("'가상숲' 거래가 최근 30일 주요 거래에는 없습니다");

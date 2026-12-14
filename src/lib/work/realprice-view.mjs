@@ -189,13 +189,15 @@ export function listCaption({ sort = REALPRICE_SORT_DEFAULT, major = false } = {
 
 // ── 주요 거래 묶음(2026-11-30, 대조표 7.1절 '주요 거래') ──
 // 서버 view=major(최근 30일 매매, 해제·직거래 뺌, 신고가 전부 + 금액 상위 10건)를 면적만 바꿔 부르고, 받은 거래를 묶음마다 금액 높은 순 10건으로 나눈다.
-// '전체' 응답 하나로 신고가 TOP 10과 금액 TOP 10을, 면적을 좁힌 응답으로 84㎡대·59㎡대 TOP 10을 만든다(서버의 금액 상위 10건이 그 면적 안 상위 10건).
-// 59㎡대 = 전용 55 ~ 60㎡, 84㎡대 = 전용 80 ~ 85㎡(서버는 아래·위 값을 모두 포함해 비교). 사용자가 고른 평형과는 겹치는 곳만 보고, 겹치지 않으면 그 묶음을 두지 않는다.
+// '전체' 응답 하나로 신고가 TOP 10과 금액 TOP 10을, 면적을 좁힌 응답으로 84㎡대·74㎡대·59㎡대 TOP 10을 만든다(서버의 금액 상위 10건이 그 면적 안 상위 10건).
+// 59㎡대 = 전용 55 ~ 60㎡, 74㎡대 = 전용 70 ~ 79.99㎡(2026-12-14 사용자 결정 "주요 거래에 74㎡대 묶음 넣고": 리더스시티 4블록 74타입이 어느 묶음에도 들지 못했다),
+// 84㎡대 = 전용 80 ~ 85㎡(서버는 아래·위 값을 모두 포함해 비교). 사용자가 고른 평형과는 겹치는 곳만 보고, 겹치지 않으면 그 묶음을 두지 않는다.
 export const REALPRICE_MAJOR_GROUP_TOP = REALPRICE_VIEW_MAJOR_TOP;
 export const REALPRICE_MAJOR_GROUPS = Object.freeze([
   { key: "high", source: "all", label: "신고가 TOP 10", short: "신고가" },
   { key: "top", source: "all", label: "금액 TOP 10", short: "금액" },
   { key: "m84", source: "m84", label: "84㎡대 TOP 10", short: "84㎡대", min: 80, max: 85, range: "전용 80 ~ 85㎡" },
+  { key: "m74", source: "m74", label: "74㎡대 TOP 10", short: "74㎡대", min: 70, max: 79.99, range: "전용 70 ~ 80㎡ 미만" },
   { key: "m59", source: "m59", label: "59㎡대 TOP 10", short: "59㎡대", min: 55, max: 60, range: "전용 55 ~ 60㎡" },
 ]);
 

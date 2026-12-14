@@ -11,6 +11,7 @@
 //   목록 거르기·커서와 함께 보내면 400으로 거절한다. 응답은 items(보낸 순서)·missing(없어진 ID)·receivedAt(해제 아닌 거래 달의
 //   마지막 성공 시각 가운데 가장 이른 것)·recordHighReady·warnings이고, 사용량 세기·상한·감사 규칙은 목록과 같다.
 // - q(P1-f 찾기칸): 띄어쓰기를 뺀 단지 이름·법정동 이름에 찾는 말이 든 거래만(instr, LIKE를 쓰지 않아 %·_도 글자 그대로). 1 ~ 30자.
+//   단지 이름의 '블록'·'블럭'·'BL'은 같은 말로 본다(APT_NAME_SEARCH_SQL, 2026-12-14 "4블록 찾기도 고쳐": 국토부 이름이 '리더스시티4BL'이라 '4블록'으로 못 찾았다).
 // - view=major(P1-f 주요 거래): 최근 30일(계약일, 한국 날짜) 매매에서 해제·직거래를 빼고 신고가 전부 + 금액 상위 10건.
 //   기간·종류·해제·직거래·커서·쪽 크기는 정해져 있어 함께 보내면 400. q·단지·법정동·면적·금액·관심 단지 거르기는 함께 쓴다.
 //   q·view가 없으면 문장에 NULL만 더 넘겨 응답이 이전과 글자 하나까지 같다(시험 P1-f).
@@ -47,6 +48,8 @@ export const REALPRICE_NEW_DAYS = 7; // isNew: 처음 채우기가 아닌 행이
 export const REALPRICE_WATCH_MAX = 20;
 export const REALPRICE_WATCH_NAME_MAX = 40;
 export const REALPRICE_COMPLEX_QUERY_MAX = 30;
+// 찾기용 단지 이름: 소문자·띄어쓰기 뺌·'블록'·'블럭' → 'bl'. 찾는 말도 parseComplexQuery()가 같게 바꾼다(둘이 어긋나면 못 찾음).
+export const APT_NAME_SEARCH_SQL = "replace(replace(replace(lower(apt_nm), ' ', ''), '블록', 'bl'), '블럭', 'bl')";
 export const REALPRICE_COMPLEX_RESULT_MAX = 50;
 export const REALPRICE_COMPLEX_SEARCH_MONTHS = 36; // 단지 찾기는 최근 36개월 매매 범위만 읽는다(표 전체를 훑지 않게)
 export const REALPRICE_WATCH_VERSION_SETTING = "realprice_watch_version";
@@ -92,7 +95,7 @@ const TRADE_FILTER = `(?7 = 1 OR cancelled = 0)
     AND (?13 IS NULL OR COALESCE(price_won, deposit_won) >= ?13) AND (?14 IS NULL OR COALESCE(price_won, deposit_won) <= ?14)
     AND (?15 = 0 OR apt_seq IN (SELECT apt_seq FROM rt_watch_complexes))
     AND (?16 IS NULL OR deal_date < ?16 OR (deal_date = ?16 AND trade_key < ?17))
-    AND (?19 IS NULL OR instr(replace(lower(apt_nm), ' ', ''), ?19) > 0 OR instr(replace(lower(umd_nm), ' ', ''), ?19) > 0)
+    AND (?19 IS NULL OR instr(${APT_NAME_SEARCH_SQL}, ?19) > 0 OR instr(replace(lower(umd_nm), ' ', ''), ?19) > 0)
     AND (?20 IS NULL OR deal_date >= ?20)
     AND (?21 IS NULL OR lawd_cd = ?21)`;
 const TRADE_BRANCH = (from, to) => `SELECT * FROM (SELECT * FROM rt_trades WHERE trade_key >= ${from} AND trade_key < ${to}
@@ -164,7 +167,7 @@ WHERE ${REALPRICE_COMPARABLE_WHERE}`;
 // 구(lawd_cd)는 단지 고유번호가 같으면 늘 같다(고유번호가 구 코드로 시작).
 export const REALPRICE_COMPLEXES_SQL = `SELECT apt_seq, apt_nm, umd_nm, lawd_cd, COUNT(*) AS trade_count, MAX(deal_date) AS last_deal_date
 FROM rt_trades
-WHERE trade_key >= ?1 AND trade_key < ?2 AND apt_seq IS NOT NULL AND instr(replace(lower(apt_nm), ' ', ''), ?3) > 0
+WHERE trade_key >= ?1 AND trade_key < ?2 AND apt_seq IS NOT NULL AND instr(${APT_NAME_SEARCH_SQL}, ?3) > 0
 GROUP BY apt_seq
 ORDER BY trade_count DESC, apt_seq
 LIMIT ?4`;
@@ -689,7 +692,7 @@ export function parseComplexQuery(value) {
   if (value === null || value === undefined) throw invalid(["q"]);
   const text = value.normalize("NFKC").trim();
   if (text.length < 1 || text.length > REALPRICE_COMPLEX_QUERY_MAX || CONTROL_PATTERN.test(text)) throw invalid(["q"]);
-  const needle = text.toLowerCase().replace(/\s+/gu, "");
+  const needle = text.toLowerCase().replace(/\s+/gu, "").replace(/블[록럭]/gu, "bl");
   if (needle.length < 1) throw invalid(["q"]);
   return needle;
 }
