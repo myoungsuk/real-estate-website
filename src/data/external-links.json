@@ -1,5 +1,33 @@
 [
   {
+    "id": "naver-blog-224515287903",
+    "type": "blog",
+    "status": "published",
+    "title": "전세 만기 전 중도 이사, 다음 세입자 복비 누가 내야 할까?",
+    "summary": "리더스시티행복한부동산 공식 블로그에서 “전세 만기 전 중도 이사, 다음 세입자 복비 누가 내야 할까?” 관련 내용을 확인해 보세요.",
+    "category": "추천매물",
+    "url": "https://blog.naver.com/PostView.naver?blogId=p5468300&logNo=224515287903",
+    "publishedAt": "2026-12-14",
+    "thumbnail": {
+      "src": "/images/blog/224515287903.webp",
+      "alt": "전세 만기 전 중도 이사, 다음 세입자 복비 누가 내야 할까? 블로그 글 썸네일"
+    }
+  },
+  {
+    "id": "youtube-mhe7388hqd4",
+    "type": "youtube",
+    "youtubeFormat": "short",
+    "status": "published",
+    "title": "대전 동구 천동중학교 공사 현장, 2027년 3월 개교 예정 #천동중학교 #대전동구#천동#리더스시티#shorts",
+    "summary": "공식 YouTube 채널에서 “대전 동구 천동중학교 공사 현장, 2027년 3월 개교 예정 #천동중학교 #대전동구#천동#리더스시티#shorts” Shorts를 확인해 보세요.",
+    "url": "https://www.youtube.com/watch?v=mhe7388Hqd4",
+    "publishedAt": "2026-12-14",
+    "thumbnail": {
+      "src": "/images/youtube/mhe7388Hqd4.webp",
+      "alt": "대전 동구 천동중학교 공사 현장, 2027년 3월 개교 예정 #천동중학교 #대전동구#천동#리더스시티#shorts YouTube Shorts 썸네일"
+    }
+  },
+  {
     "id": "naver-blog-224513282550",
     "type": "blog",
     "status": "published",
