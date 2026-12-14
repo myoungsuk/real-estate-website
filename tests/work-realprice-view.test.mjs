@@ -279,10 +279,10 @@ test("P1-f 거르기 단추 글자와 '켜짐' 줄", () => {
   assert.deepEqual(chipText("price", ""), { text: "금액", set: false });
   assert.equal(activeFilterLine(DEFAULT_REALPRICE_FILTERS), "거르기 없음 · 해제 거래 뺌");
   assert.equal(activeFilterLine({ ...DEFAULT_REALPRICE_FILTERS, q: "가상숲", area: "middle", highOnly: true, excludeCancelled: false }), "켜짐: '가상숲' · 60 ~ 85㎡ · 신고가만 · 해제 포함");
-  assert.equal(activeFilterLine(DEFAULT_REALPRICE_FILTERS, { major: true }), "최근 30일 매매 신고가·금액·84㎡대·59㎡대 TOP 10");
+  assert.equal(activeFilterLine(DEFAULT_REALPRICE_FILTERS, { major: true }), "최근 30일 매매 신고가·금액·84㎡대·74㎡대·59㎡대 TOP 10");
   assert.equal(
     activeFilterLine({ ...DEFAULT_REALPRICE_FILTERS, period: "36", kind: "presale", price: "over7" }, { major: true }),
-    "최근 30일 매매 신고가·금액·84㎡대·59㎡대 TOP 10 · 켜짐: 7억 초과",
+    "최근 30일 매매 신고가·금액·84㎡대·74㎡대·59㎡대 TOP 10 · 켜짐: 7억 초과",
     "주요 거래는 서버가 정한 기간·종류를 켜짐 줄에 쓰지 않음",
   );
 });
@@ -354,9 +354,13 @@ test("높은 가격순 기준 한 줄: 종류 '전체'는 매매·전월세 기�
   assert.equal(listCaption({ sort: "price", major: true }), "주요 거래 목록(묶음마다 금액 높은 순)");
 });
 
-test("주요 거래 묶음(2026-11-30): 신고가·금액은 '전체' 응답 하나로, 84㎡대(전용 80 ~ 85㎡)·59㎡대(전용 55 ~ 60㎡)는 면적을 좁힌 요청으로. 고른 평형과 겹치지 않는 면적 묶음은 부르지 않음", () => {
-  assert.deepEqual(REALPRICE_MAJOR_GROUPS.map((group) => [group.key, group.label]), [["high", "신고가 TOP 10"], ["top", "금액 TOP 10"], ["m84", "84㎡대 TOP 10"], ["m59", "59㎡대 TOP 10"]]);
-  const [, , m84, m59] = REALPRICE_MAJOR_GROUPS;
+test("주요 거래 묶음(2026-11-30): 신고가·금액은 '전체' 응답 하나로, 84㎡대(전용 80 ~ 85㎡)·74㎡대(전용 70 ~ 79.99㎡, 2026-12-14)·59㎡대(전용 55 ~ 60㎡)는 면적을 좁힌 요청으로. 고른 평형과 겹치지 않는 면적 묶음은 부르지 않음", () => {
+  assert.deepEqual(REALPRICE_MAJOR_GROUPS.map((group) => [group.key, group.label]), [["high", "신고가 TOP 10"], ["top", "금액 TOP 10"], ["m84", "84㎡대 TOP 10"], ["m74", "74㎡대 TOP 10"], ["m59", "59㎡대 TOP 10"]]);
+  const [, , m84, m74, m59] = REALPRICE_MAJOR_GROUPS;
+  assert.deepEqual(majorAreaRange(DEFAULT_REALPRICE_FILTERS, m74), { min: "70", max: "79.99" }, "74.52㎡·74.96㎡(리더스시티 4블록)가 들고 80㎡와 겹치지 않음");
+  assert.deepEqual(majorAreaRange({ ...DEFAULT_REALPRICE_FILTERS, area: "middle" }, m74), { min: "70", max: "79.99" });
+  assert.equal(majorAreaRange({ ...DEFAULT_REALPRICE_FILTERS, area: "small" }, m74), null);
+  assert.equal(majorAreaRange({ ...DEFAULT_REALPRICE_FILTERS, area: "large" }, m74), null);
   assert.deepEqual(majorAreaRange(DEFAULT_REALPRICE_FILTERS, m84), { min: "80", max: "85" });
   assert.deepEqual(majorAreaRange(DEFAULT_REALPRICE_FILTERS, m59), { min: "55", max: "60" });
   assert.deepEqual(majorAreaRange({ ...DEFAULT_REALPRICE_FILTERS, area: "small" }, m59), { min: "55", max: "60" });
@@ -367,6 +371,7 @@ test("주요 거래 묶음(2026-11-30): 신고가·금액은 '전체' 응답 하
   assert.deepEqual(majorQueries(DEFAULT_REALPRICE_FILTERS, { todayKst: TODAY }), [
     { source: "all", query: "view=major" },
     { source: "m84", query: "view=major&areaMin=80&areaMax=85" },
+    { source: "m74", query: "view=major&areaMin=70&areaMax=79.99" },
     { source: "m59", query: "view=major&areaMin=55&areaMax=60" },
   ]);
   assert.deepEqual(majorQueries({ ...DEFAULT_REALPRICE_FILTERS, area: "small", q: "가상숲" }, { todayKst: TODAY, watch: true }).map((entry) => entry.source), ["all", "m59"]);

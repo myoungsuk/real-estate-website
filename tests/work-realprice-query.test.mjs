@@ -724,6 +724,33 @@ test("P1-f q: 띄어쓰기를 뺀 단지 이름·법정동 이름에 든 거래�
   assert.equal(plan.some((detail) => /^SCAN rt_trades\b/u.test(detail)), false, "q가 있어도 표 전체를 훑지 않음");
 });
 
+test("찾는 말의 '블록'·'블럭'·'BL'은 같은 말(2026-12-14 \"4블록 찾기도 고쳐\"): '4블록'으로 국토부 이름 '리더스시티4BL'을, '5bl'로 '리더스시티 5블록'을 찾는다", async () => {
+  const { database, db } = freshDb({ d1Meta: true });
+  markAllMonthsOk(database);
+  keyCounter = 3000;
+  const keys = {
+    bl4: insertTrade(database, { date: "2026-11-22", aptSeq: "L4", aptNm: "리더스시티4BL", area: 7452, price: 463_000_000 }),
+    bl5: insertTrade(database, { date: "2026-11-10", aptSeq: "L5", aptNm: "리더스시티5BL", area: 8495, price: 520_000_000 }),
+    block5: insertTrade(database, { kind: "presale", date: "2026-11-05", aptSeq: "L5P", aptNm: "리더스시티 5블록", area: 8495, price: 500_000_000 }),
+    other: insertTrade(database, { date: "2026-11-01", aptSeq: "Z1", aptNm: "가상숲2단지", area: 5998, price: 300_000_000 }),
+  };
+  const env = stagePEnv(db);
+  const keysOf = async (text) => {
+    const result = await trades(env, `?q=${encodeURIComponent(text)}`);
+    assert.equal(result.status, 200, text);
+    return result.json.data.items.map((item) => item.tradeKey).sort();
+  };
+  assert.deepEqual(await keysOf("리더스시티 4블록"), [keys.bl4], "'4블록' → '4BL'");
+  assert.deepEqual(await keysOf("4블럭"), [keys.bl4], "'블럭'도 같은 말");
+  assert.deepEqual(await keysOf("4BL"), [keys.bl4], "'4BL'은 전처럼 찾음");
+  assert.deepEqual(await keysOf("5bl"), [keys.bl5, keys.block5].sort(), "'5bl'로 '리더스시티 5블록'도 찾음");
+  assert.deepEqual(await keysOf("5블록"), [keys.bl5, keys.block5].sort());
+  assert.deepEqual(await keysOf("리더스시티"), [keys.bl4, keys.bl5, keys.block5].sort(), "'블록'이 없는 찾는 말은 전과 같음");
+  const complexes = await work(env, `/realprice/complexes?q=${encodeURIComponent("리더스시티4블록")}`);
+  assert.equal(complexes.status, 200);
+  assert.deepEqual(complexes.json.data.items.map((item) => item.aptName), ["리더스시티4BL"], "설정 화면 단지 찾기도 같은 규칙");
+});
+
 test("P1-f view=major: 최근 30일 매매(해제·직거래 빼기)의 신고가 전부 + 금액 상위 10건, 계약일 내림차순, 커서 없음", async () => {
   const { database, db, keys } = p1fFixture();
   const env = stagePEnv(db);

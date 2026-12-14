@@ -12,7 +12,7 @@
 // - coverage: 세는 구간의 달을 모두 받았는지(빠진 달이 있으면 건수가 실제보다 적을 수 있음)와, 동구 자료가 끊김 없이 덮는 시작 달(매매·전월세 따로).
 import { WorkApiError } from "./work-security.mjs";
 import { invalid } from "./work-input.mjs";
-import { APT_SEQ_PATTERN, addReadUsage, parseComplexQuery, readTradesContext } from "./realprice-query.mjs";
+import { APT_NAME_SEARCH_SQL, APT_SEQ_PATTERN, addReadUsage, parseComplexQuery, readTradesContext } from "./realprice-query.mjs";
 import { REALPRICE_START_MONTHS, expectedMonths, monthId, rowsReadOf } from "./realprice-store.mjs";
 import { REALPRICE_BASE_LAWD, lawdOfAptSeq } from "../src/lib/work/realprice-regions.mjs";
 import { DEAL_NEWS_AREA_BAND, DEAL_NEWS_DEAL_TYPES } from "../src/lib/deal-news.mjs";
@@ -138,7 +138,7 @@ export const REALPRICE_DEAL_COMPLEXES_SQL = `SELECT apt_seq, apt_nm, umd_nm, dea
   FROM rt_trades
   WHERE ((trade_key >= ?1 AND trade_key < ?2) OR (trade_key >= ?3 AND trade_key < ?4))
     AND kind IN ('sale', 'rent') AND apt_seq IS NOT NULL AND lawd_cd = ?5 AND cancelled = 0
-    AND deal_date >= ?6 AND deal_date <= ?7 AND instr(replace(lower(apt_nm), ' ', ''), ?8) > 0
+    AND deal_date >= ?6 AND deal_date <= ?7 AND instr(${APT_NAME_SEARCH_SQL}, ?8) > 0
 )
 GROUP BY apt_seq, deal, band
 ORDER BY apt_seq, deal, band

@@ -26,7 +26,7 @@ import { COMPLEX_FLOW_RULE } from "../../../../lib/work/realprice-complex-view.m
 // 1221px 이상 표는 칸 3개(흐름 아래 3개월 건수, 거래 종류·표시는 금액 아래, 법정동·준공연도는 단지 아래 작은 줄), 1220px 이하 카드는 '흐름·직전 거래'를 눌러 펼친다. 쪽을 그린 뒤 보이는 매매 ID만 30개씩 한 번에 묻고 페이지 메모리에서 다시 쓴다.
 // 오른쪽 미리보기 칸(D-3, 2026-11-23 사용자 승인 "이대로 구현"·"세로로 2장"): 1221px 이상만 380px 칸에 담은 거래의 홍보물 카드(지금 홍보물 화면 그림 그대로, 2장이면 세로)와
 // 그림 저장·글 복사·종이로 뽑기(A4)를 두고, 층·동은 표의 전용면적 아래 작은 줄로 내린다. 1220px 이하는 칸 없이 아래 막대 '홍보물 만들기' 그대로다.
-// 중개날개 대조표 7.1절 3위(2026-11-30): 'n건 보는 중' 제목 옆 '정렬'(계약일순·올라온 순·높은 가격순, 주요 거래에서는 숨김), 주요 거래 묶음 4개(신고가·금액·84㎡대·59㎡대 TOP 10, 묶음마다 '다 담기'),
+// 중개날개 대조표 7.1절 3위(2026-11-30): 'n건 보는 중' 제목 옆 '정렬'(계약일순·올라온 순·높은 가격순, 주요 거래에서는 숨김), 주요 거래 묶음 4개(신고가·금액·84㎡대·59㎡대 TOP 10, 2026-12-14 74㎡대를 더해 5개, 묶음마다 '다 담기'),
 // 미리보기 칸 '담는 방식'(모아 보기·표 한 장·한 건씩)과 '넣을 것'(그래프·최근 거래). 고른 값은 모두 화면 메모리에만 둔다.
 const settingsHref = "/admin/work/realprice/settings/";
 const mainLead = "대전 5개 구(동구·중구·서구·유성구·대덕구) 아파트 실거래 신고 자료를 10분마다 조금씩 받아 둡니다. 계약일 기준이며, 신고 기한(30일) 때문에 최근 거래는 늘어날 수 있습니다.";
@@ -595,7 +595,7 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
       let mode: Mode = "new";
       // 정렬(2026-11-30): 거르기가 아니라 '모두 끄기'·'거르기 초기화'로 바뀌지 않는다. 화면 메모리에만 둔다.
       let sort = REALPRICE_SORT_DEFAULT;
-      // 주요 거래 묶음(신고가·금액·84㎡대·59㎡대 TOP 10). 같은 거래가 여러 묶음에 나올 수 있고, shown에는 한 번만 넣는다.
+      // 주요 거래 묶음(신고가·금액·84㎡대·74㎡대·59㎡대 TOP 10). 같은 거래가 여러 묶음에 나올 수 있고, shown에는 한 번만 넣는다.
       let groups: Group[] = [];
       // 지금 목록에 그린 거래('신고가만'이면 받은 거래 가운데 신고가만). '다 담기'는 이 순서로 담는다.
       let shown: Trade[] = [];
@@ -1518,7 +1518,7 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         tableWrap.hidden = items.length === 0;
       }
 
-      // 주요 거래는 '전체'와 고른 평형과 겹치는 면적 묶음(84㎡대·59㎡대)마다 view=major를 한 번씩 부른다(많아야 3번, 동시에).
+      // 주요 거래는 '전체'와 고른 평형과 겹치는 면적 묶음(84㎡대·74㎡대·59㎡대)마다 view=major를 한 번씩 부른다(많아야 4번, 동시에).
       let majorResponses: Record<string, Trade[]> | null = null;
       async function loadMajor(request: number, signal: AbortSignal) {
         const calls = majorQueries(filters, { watch: false, todayKst: todayInKorea() });
