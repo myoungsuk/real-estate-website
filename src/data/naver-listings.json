@@ -282,20 +282,6 @@
       "url": "https://fin.land.naver.com/articles/2662988059"
     },
     {
-      "id": "2663060950",
-      "title": "리더스시티 4블록 408동",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "5억 2,500",
-      "areaLabel": "111㎡ · 전용 84.96㎡",
-      "floorLabel": "7/26층",
-      "direction": null,
-      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
-      "registeredAt": "2026-11-20",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2663060950"
-    },
-    {
       "id": "2662772860",
       "title": "리더스시티 4블록 402동",
       "propertyType": "아파트",
@@ -1016,7 +1002,7 @@
       "tradeType": "sale",
       "priceLabel": "5억",
       "areaLabel": "100㎡ · 전용 74.52㎡",
-      "floorLabel": "중/27층",
+      "floorLabel": "11/27층",
       "direction": null,
       "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
       "registeredAt": "2026-12-09",
@@ -1274,6 +1260,34 @@
       "registeredAt": "2026-12-14",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2667777802"
+    },
+    {
+      "id": "2667794795",
+      "title": "리더스시티 5블록 505동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억 8,000",
+      "areaLabel": "100㎡ · 전용 74.52㎡",
+      "floorLabel": "22/29층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-14",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667794795"
+    },
+    {
+      "id": "2667898995",
+      "title": "리더스시티 4블록 408동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "5억 2,500",
+      "areaLabel": "111㎡ · 전용 84.96㎡",
+      "floorLabel": "7/26층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-14",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2667898995"
     }
   ]
 }
