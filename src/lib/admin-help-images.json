@@ -750,23 +750,23 @@
     },
     "promo-pick": {
       "route": "/admin/work/realprice/",
-      "sources": "291bd98740e2525a79038d429d0a247590e7509e45c739e5ea5a62b93783e2a0",
+      "sources": "68db640452b77ec29f43932e55614ccb529954e8a1d642084e60529400d9866a",
       "shots": {
         "promo-phone-1-pick": {
           "width": 780,
           "height": 1800,
-          "bytes": 59684,
-          "sha256": "898082467d850e03323c67a96ec9313db5cba8bd27046875018c0d4c3fcd44e2",
+          "bytes": 59718,
+          "sha256": "2da6a1cd43512034cd4997af4e7d723ba3895a3ef07bf65a949f0c7dd801964d",
           "marks": [
             [
               0.8513,
-              0.2694,
+              0.2661,
               0.9641,
-              0.3183
+              0.315
             ],
             [
               0.4641,
-              0.9656,
+              0.9622,
               0.7637,
               1
             ]
@@ -776,7 +776,7 @@
           "width": 1520,
           "height": 622,
           "bytes": 46132,
-          "sha256": "5c3bb1098298fbd0d39cba6fafc9cc8a2a97d43020b29e2f94efc80c0aedc2b2",
+          "sha256": "9047a51d736e1fbbe4d7b62d338c1dcc0c9e257bc4fa9acd4a29ee6893f8ee36",
           "marks": [
             [
               0.0234,
@@ -802,33 +802,33 @@
     },
     "promo-make": {
       "route": "/admin/work/realprice/promo/",
-      "sources": "6cab05712cf3193fc927583560f8837988176facf66f9bd9aa1021e964a521a2",
+      "sources": "a547239717a36084a7e93fa6a2e960979c246e455c7432268b61608a9394dafd",
       "shots": {
         "promo-phone-2-card": {
           "width": 780,
-          "height": 1858,
-          "bytes": 62056,
-          "sha256": "84bd903f858ecb9812ebe4300889e05d3470f44cfe8b2ee0311b75e11af154f7",
+          "height": 1910,
+          "bytes": 57582,
+          "sha256": "2de37aa31eb0ee2c0f54f653b13e243f8f1e2b789b51395542cf7c693c0139e1",
           "marks": [
             [
               0.0949,
-              0.0129,
+              0.0126,
               0.9051,
-              0.0689
+              0.067
             ],
             [
               0.0949,
-              0.9311,
+              0.9329,
               0.9051,
-              0.9871
+              0.9874
             ]
           ]
         },
         "promo-phone-3-post": {
           "width": 780,
           "height": 590,
-          "bytes": 20950,
-          "sha256": "9bce583567e02051cbb07e9770b1e54b84f67d85f747186b2fa179d73ee14379",
+          "bytes": 20760,
+          "sha256": "d8823aa01fc4d9df83dc46065e94d97520a41c8e34c3f62d08f08b4c69d3e377",
           "marks": [
             [
               0.0949,
@@ -841,8 +841,8 @@
         "promo-wide-2-card": {
           "width": 1520,
           "height": 1451,
-          "bytes": 61728,
-          "sha256": "5550ccb6ff37b2aa0f01b073d3ca670bc1d64f59d511346a2c839285ed5177a0",
+          "bytes": 56048,
+          "sha256": "632289ce562c9f9a011b8942f60995d8ddc5145035c3209bf7772de3efdf1eb5",
           "marks": [
             [
               0.0101,
@@ -861,8 +861,8 @@
         "promo-wide-3-post": {
           "width": 1520,
           "height": 222,
-          "bytes": 15078,
-          "sha256": "5a1c8e9f6824638334e961ff4c4fd95b579d20f423770c835186571eff597a4b",
+          "bytes": 14760,
+          "sha256": "40d3cb25393f5d525de15d09bf3cf426cb84489c767a11bdd51a31b1638a70c0",
           "marks": [
             [
               0.0101,

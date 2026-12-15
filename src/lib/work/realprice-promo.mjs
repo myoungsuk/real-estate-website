@@ -5,11 +5,11 @@
 import { formatKoreanWon } from "./work-format.mjs";
 import { OFFICE_DISCLOSURE_FIELDS, officeFieldsMissing, officeLines } from "./ad-disclosure.mjs";
 import { areaText, dateText, floorText, kindLabel, priceParts } from "./realprice-view.mjs";
-import { promoBasisLine, promoFlow } from "./realprice-insight-view.mjs";
+import { promoFlow } from "./realprice-insight-view.mjs";
 import { REALPRICE_BASE_LAWD, regionFullName, regionName } from "./realprice-regions.mjs";
 
 // 서버 상수와 같은 값(tests/work-realprice-promo.test.mjs가 worker 상수와 대조한다).
-export const PROMO_IDS_MAX = 6; // REALPRICE_IDS_MAX
+export const PROMO_IDS_MAX = 10; // REALPRICE_IDS_MAX(2026-12-15 사용자 결정으로 6 → 10)
 export const PROMO_TRADE_ID_PATTERN = /^(sale|rent|presale):\d{6}:[0-9a-f]{20}:\d{1,4}$/u; // worker TRADE_KEY_PATTERN
 export const PROMO_COMPARE_FROM = "200601"; // REALPRICE_START_MONTHS.sale: 신고가 비교 범위의 시작 연월
 export const PROMO_PATH = "/admin/work/realprice/promo/";
@@ -19,9 +19,16 @@ export const PROMO_PATH = "/admin/work/realprice/promo/";
 // 블로그·카카오톡 1:1 채팅은 이 글 길이에서 걸리는 상한이 없어 두지 않는다. 글에 이모지를 넣지 않아 글자 수는 코드 포인트로 센다.
 export const PROMO_LIMITS = Object.freeze({ threads: 500, instagram: 2200, instagramHashtags: 30 });
 export const PROMO_CARD_SIZE = Object.freeze({ width: 1080, height: 1350 });
-// 한 장에 거래 4건까지, 5 ~ 6건은 3건씩 두 장(2026-11-24 사용자 답 "4곳까지 1장", 그 전 2026-11-20 "3건씩 나눠 최대 2장").
+// A4 인쇄 판(2026-12-15 사용자 답 "괜찮아, 표 한 장으로 해"(13:52:16)): 담는 방식과 상관없이 담은 거래를 모두(10건까지) 세로가 긴 표 한 장에 그린다.
+// 크기는 A4 인쇄 영역(여백 12mm, 186×273mm) 비율이고 폭은 카드와 같은 1080px이라 글자 크기도 표 카드와 같다.
+export const PROMO_PRINT_SIZE = Object.freeze({ width: 1080, height: Math.round((1080 * 273) / 186) });
+// 모아 보기: 한 장에 거래 4건까지, 그보다 많으면 3건을 넘지 않게 고르게 나눈다(5건 3 + 2, 6건 3 + 3, 7건 3 + 2 + 2, 10건 3 + 3 + 2 + 2).
+// 2026-11-24 사용자 답 "4곳까지 1장", 그 전 2026-11-20 "3건씩 나눠 최대 2장". 담기 10건(2026-12-15)에서 3건씩 자르면 7건이 3 + 3 + 1이 되고,
+// 1건만 남은 장은 한 건 모양(단지 이름을 제목에만 씀)인데 제목이 "실거래 7건 · 3/3장"이라 단지 이름이 빠지므로 고르게 나눈다.
 export const PROMO_ONE_CARD_MAX = 4;
 export const PROMO_SPLIT_ROWS = 3;
+// 표 한 장(그림 저장): 한 장에 6줄까지, 7 ~ 10건은 고르게 두 장(7건 4 + 3, 10건 5 + 5, 2026-12-15 사용자 결정). A4 인쇄 판은 나누지 않는다.
+export const PROMO_TABLE_ROWS_MAX = 6;
 // 카드 모양 4가지(2026-11-24 사용자 답: 처음 모양 "기본"). 고른 모양은 화면 메모리에만 두고 브라우저에 저장하지 않는다.
 export const PROMO_STYLES = Object.freeze([
   ["basic", "기본"],
@@ -64,8 +71,6 @@ const promoPlace = (items) => {
   return code ? regionFullName(code) : "대전";
 };
 export const promoAreaLabel = (items) => `${promoPlace(items)} 아파트 실거래가`;
-export const PROMO_SOURCE = "국토교통부 실거래가 공개 자료(공공데이터포털)";
-export const PROMO_NOTICE_SHORT = "계약일 기준, 최근 거래는 신고 기한(30일) 때문에 늘어날 수 있음, 해제 거래 제외.";
 
 // 사무소 명시사항 5항목(DEC-WT-23, 설계서 22.10절)은 ad-disclosure.mjs 한 곳에 둔다(보드 45번 C). 기존 이름은 그대로 다시 내보낸다.
 export const PROMO_DISCLOSURE_FIELDS = OFFICE_DISCLOSURE_FIELDS;
@@ -74,7 +79,7 @@ export const PROMO_DISCLOSURE_FIELDS = OFFICE_DISCLOSURE_FIELDS;
 
 const uniqueIds = (ids) => [...new Set(ids)];
 
-// 화면 주소의 ?ids=를 읽는다. 서버 검사와 같은 규칙(1 ~ 6개, 형식, ids는 한 번)이고, 어긋나면 ids 없이 error를 돌려준다.
+// 화면 주소의 ?ids=를 읽는다. 서버 검사와 같은 규칙(1 ~ PROMO_IDS_MAX개, 형식, ids는 한 번)이고, 어긋나면 ids 없이 error를 돌려준다.
 export function parsePromoIds(search) {
   const params = new URLSearchParams(search);
   const values = params.getAll("ids");
@@ -119,7 +124,7 @@ export function takeVisible(visible, pickedKeys, max = PROMO_IDS_MAX) {
   return { add, skippedCancelled };
 }
 
-// '다 담기' 단추 글자: 다 찼으면 "6건 담음"(꺼짐), 담을 것이 없으면 꺼짐, 남은 자리보다 보이는 거래가 적으면 "보이는 n건 담기",
+// '다 담기' 단추 글자: 다 찼으면 "10건 담음"(꺼짐), 담을 것이 없으면 꺼짐, 남은 자리보다 보이는 거래가 적으면 "보이는 n건 담기",
 // 많으면 "위에서 n건 담기". 이미 담은 거래가 있으면 "… n건 더 담기".
 /** @param {any[]} visible @param {Set<string>} pickedKeys */
 export function takeButtonView(visible, pickedKeys, max = PROMO_IDS_MAX) {
@@ -141,7 +146,7 @@ export function takeResultText(added, skippedCancelled, total) {
 // 주요 거래 묶음의 '다 담기'(2026-11-30): 묶음 이름을 붙인 단추 글자와, 자리가 모자라 못 담는 건수(over). 담기 상한은 그대로 PROMO_IDS_MAX건이다.
 // 묶음 안 거래가 남은 자리보다 많으면 위(금액 높은 순)에서 남은 자리만큼 담고, 못 담는 건수를 단추 옆에 미리 알린다.
 // 다 찼을 때(2026-11-30 사용자 결정 "'자리 없음'으로"): 그 묶음에서 담은 것이 있으면 'n건 담음', 없으면 '자리 없음'.
-// 담은 것이 없는 묶음에 '6건 담음'이 보이면 그 묶음을 담은 것처럼 읽혀서다. 해제 거래만 있는 묶음은 그대로 '담을 거래 없음'.
+// 담은 것이 없는 묶음에 '10건 담음'이 보이면 그 묶음을 담은 것처럼 읽혀서다. 해제 거래만 있는 묶음은 그대로 '담을 거래 없음'.
 export function takeGroupView(short, visible, pickedKeys, max = PROMO_IDS_MAX) {
   const room = max - pickedKeys.size;
   const candidates = visible.filter((item) => isPromoSelectable(item) && !pickedKeys.has(item.tradeKey)).length;
@@ -188,6 +193,7 @@ export const disclosureProblems = officeFieldsMissing;
 export const disclosureLines = officeLines;
 
 // 만들 수 없는 이유(없으면 null). 화면은 이 문장을 보여 주고 복사·내려받기·인쇄를 막는다.
+// 받은 시각은 2026-12-15부터 그림·글 어디에도 쓰지 않지만, 받은 시각을 모르면 만들지 않는 막기(P1-e)는 그대로 둔다(최소 수정).
 export function promoBlockReason({ items, receivedAt, office }) {
   const missing = disclosureProblems(office);
   if (missing.length > 0) return `사무소 명시사항(${missing.join("·")})이 비어 있어 홍보물을 만들 수 없습니다. 사무소 정보를 먼저 채워 주세요.`;
@@ -197,16 +203,6 @@ export function promoBlockReason({ items, receivedAt, office }) {
 }
 
 // ── 문구 조각 ──
-
-const kstParts = (iso) => Object.fromEntries(new Intl.DateTimeFormat("en-US", {
-  timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-}).formatToParts(new Date(iso)).map(({ type, value }) => [type, value]));
-
-// 받은 시각 "2026. 11. 20. 09:50"(한국 시각)
-export function receivedText(iso) {
-  const p = kstParts(iso);
-  return `${p.year}. ${p.month}. ${p.day}. ${p.hour}:${p.minute}`;
-}
 
 const isHigh = (item) => item.recordHigh === true && Number.isSafeInteger(item.prevMaxWon);
 const allHigh = (items) => items.length > 0 && items.every(isHigh);
@@ -370,9 +366,6 @@ export function textCount(kind, text) {
 
 // ── 카드 그림 자료(그리기는 src/lib/work-realprice-card.ts) ──
 
-// 흐름 기준 줄의 머리말(TR-11 PR #156 검토 권함 2, 2026-11-25). 카드 그림 아래 칸에서 basis 앞에 붙인다(work-realprice-card.ts).
-export const PROMO_BASIS_LABEL = "흐름 기준";
-
 // flow: 거래 흐름(보드 63번). 계산하지 못한 거래·흐름을 받지 못한 때는 null이라 지금 모양 그대로 그린다.
 const itemFlow = (item, insight) => (item.kind === "sale" && insight ? promoFlow(insight, { high: isHigh(item), buildYear: item.buildYear ?? null }) : null);
 const cardItem = (item, insight) => ({
@@ -405,13 +398,28 @@ export function promoRecentLines(item, area, max = PROMO_RECENT_MAX) {
     });
 }
 
-// 장 나누기: 4건까지 한 장, 5 ~ 6건은 3건씩 두 장(5건은 3 + 2). 담는 최대 건수(PROMO_IDS_MAX)를 넘는 거래는 넣지 않는다.
+// 한 장에 max건을 넘지 않게 고르게 나눈다(앞 장이 한 건 더 많음). 빈 목록이면 빈 배열.
+function evenPages(list, max) {
+  const count = Math.ceil(list.length / max);
+  const pages = [];
+  for (let index = 0, at = 0; index < count; index += 1) {
+    const size = Math.floor(list.length / count) + (index < list.length % count ? 1 : 0);
+    pages.push(list.slice(at, at + size));
+    at += size;
+  }
+  return pages;
+}
+
+// 모아 보기 장 나누기: 4건까지 한 장, 그보다 많으면 3건을 넘지 않게 고르게(위 PROMO_SPLIT_ROWS 설명). 담는 최대 건수(PROMO_IDS_MAX)를 넘는 거래는 넣지 않는다.
 export function promoPages(items) {
   const list = items.slice(0, PROMO_IDS_MAX);
   if (list.length <= PROMO_ONE_CARD_MAX) return list.length ? [list] : [];
-  const pages = [];
-  for (let at = 0; at < list.length; at += PROMO_SPLIT_ROWS) pages.push(list.slice(at, at + PROMO_SPLIT_ROWS));
-  return pages;
+  return evenPages(list, PROMO_SPLIT_ROWS);
+}
+
+// 표 한 장(그림 저장) 장 나누기: 6줄까지 한 장, 7 ~ 10건은 고르게 두 장.
+export function promoTablePages(items) {
+  return evenPages(items.slice(0, PROMO_IDS_MAX), PROMO_TABLE_ROWS_MAX);
 }
 
 // 금액을 큰 숫자와 작은 단위로 나눈다("5억 8,750만 원" → "5억 8,750" + "만 원", "4억 원" → "4억" + "원"). 월세 둘째 줄은 나누지 않는다.
@@ -426,20 +434,28 @@ export function promoUpText(item) {
   return `▲ ${formatKoreanWon(item.priceWon - item.prevMaxWon).replace(/ 원$/u, "")}`;
 }
 
-// 장마다 그림 자료. 여러 장이면 제목 끝에 " · 1/2장". 아래 칸에는 사무소 명시사항 5항목과, 그 위 작은 글로 출처 두 줄(source: 출처·받은 시각 /
-// 계약일 기준·신고 기한 안내·해제 거래 제외)과 흐름 기준 줄(basis, 그 장에 흐름을 그린 거래가 있을 때만)을 장마다 둔다(2026-11-25 사용자 요청
-// "출처랑 명함부분은 … 표에만 나오게끔". 2026-11-24 "완전히 뺌"으로 뺐던 출처 상자와 같은 날 뺀 흐름 기준 줄을 작은 글로 되돌림).
-// 신고가 판정 기준은 그림에도 넣지 않는다(P1-e 받은 시각 막기는 그대로). 2026-11-27부터 글 4가지에는 출처·흐름 기준·명시사항 5항목을 넣지 않으므로
-// 이 셋은 그림 아래 칸에만 있다(글 끝에는 상호·연락처 한 줄만, 2026-11-27 사용자 답 15:54:03).
-// insights: 거래 ID → 거래 흐름 응답 한 개(없거나 못 받았으면 빈 값). basis는 그 장에 실제로 그린 흐름 항목만 적는다.
-// layout(담는 방식): group 지금 장 나누기 · table 담은 거래 모두 한 장(표) · each 거래마다 한 장(제목은 그 거래 하나로, 장 번호를 붙이지 않음).
+// 장마다 그림 자료. 여러 장이면 제목 끝에 " · 1/2장". 아래 칸에는 사무소 명시사항 5항목만 장마다 둔다.
+// 출처·받은 시각 줄, 계약일 기준·신고 기한·해제 제외 줄, 흐름 기준 줄은 그림·인쇄 모두에서 뺐다(2026-12-15 사용자 답 '인쇄·그림 모두 뺌'.
+// 2026-11-25 사용자 요청 "출처랑 명함부분은 … 표에만 나오게끔"으로 그림 아래 칸 위에 작은 글로 두었던 것을 되돌림). 글 4가지에도 넣지 않으므로(2026-11-27)
+// 이 셋은 이제 어디에도 나오지 않는다. 신고가 판정 기준도 넣지 않는다(P1-e 받은 시각 막기는 그대로).
+// insights: 거래 ID → 거래 흐름 응답 한 개(없거나 못 받았으면 빈 값).
+// layout(담는 방식): group 모아 보기 장 나누기(promoPages) · table 표(promoTablePages, 6줄까지 한 장) · each 거래마다 한 장(제목은 그 거래 하나로, 장 번호를 붙이지 않음).
 // parts(넣을 것): chart가 false면 흐름선만 빼고 직전 거래·최고가 대비·3개월 칸은 그대로, recent가 true면 recent(거래 ID → 단지 상세 고른 면적)의 최근 거래 줄을 넣는다.
 // 처음 값(group·그래프 켬·최근 거래 끔)이면 카드 자료는 이 칸을 더하기 전과 같다(layout·recent 칸을 넣지 않음).
-export function promoCards({ items, receivedAt, office, insights = {}, style = PROMO_STYLE_DEFAULT, layout = PROMO_LAYOUT_DEFAULT, parts = PROMO_PARTS_DEFAULT, recent = {} }) {
+export function promoCards(input) {
+  return buildCards(input, isPromoLayout(input.layout) ? input.layout : PROMO_LAYOUT_DEFAULT);
+}
+
+// A4 인쇄 판 자료 한 장(만들 수 없으면 null): 담는 방식과 상관없이 담은 거래 모두를 표 한 장으로(layout "print", 크기 PROMO_PRINT_SIZE).
+// 카드 모양(style)·넣을 것(parts·recent)은 그림과 같은 값을 쓴다(2026-12-15 사용자 답 "괜찮아, 표 한 장으로 해"(13:52:16)).
+export function promoPrintCard(input) {
+  return buildCards(input, "print")[0] ?? null;
+}
+
+function buildCards({ items, receivedAt, office, insights = {}, style = PROMO_STYLE_DEFAULT, parts = PROMO_PARTS_DEFAULT, recent = {} }, shape) {
   if (promoBlockReason({ items, receivedAt, office })) return [];
-  const shape = isPromoLayout(layout) ? layout : PROMO_LAYOUT_DEFAULT;
   const list = items.slice(0, PROMO_IDS_MAX);
-  const pages = shape === "table" ? (list.length ? [list] : []) : shape === "each" ? list.map((item) => [item]) : promoPages(items);
+  const pages = shape === "print" ? (list.length ? [list] : []) : shape === "table" ? promoTablePages(list) : shape === "each" ? list.map((item) => [item]) : promoPages(items);
   const title = promoTitle(items);
   const chart = parts?.chart !== false;
   const withRecent = parts?.recent === true;
@@ -458,8 +474,6 @@ export function promoCards({ items, receivedAt, office, insights = {}, style = P
       areaLabel: promoAreaLabel(items),
       range: dealRange(pageItems),
       items: cardItems,
-      source: [`출처: ${PROMO_SOURCE}, ${receivedText(receivedAt)} 받음.`, PROMO_NOTICE_SHORT],
-      basis: promoBasisLine(cardItems.map((item) => item.flow)),
       style: isPromoStyle(style) ? style : PROMO_STYLE_DEFAULT,
       // 사무소 명시사항 5항목(DEC-WT-23): 상호는 크게, 대표·등록번호·주소는 작은 글, 연락처는 크게 그린다(2026-11-24 사용자 답 "상호를 크게").
       office: { name: office.legalName, representative: office.representative, address: office.address, mobile: office.mobile, registrationNumber: office.registrationNumber },

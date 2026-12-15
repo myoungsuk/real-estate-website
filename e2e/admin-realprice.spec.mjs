@@ -46,9 +46,9 @@ test("실거래가 D안 390px: 상태 한 줄은 접힘, 찾기칸·거르기 �
   await expect(page.locator("#rt-list-title")).toHaveText("새 거래 30건 보는 중", { useInnerText: true });
   await expect(page.locator("[data-rt-on-text]")).toHaveText("거르기 없음 · 해제 거래 뺌");
   await expect(page.locator("[data-rt-clear-all]")).toBeHidden();
-  await expect(page.locator("[data-rt-take]")).toHaveText("위에서 6건 담기");
+  await expect(page.locator("[data-rt-take]")).toHaveText("위에서 10건 담기");
   const sizes = await tapSizes(page);
-  expect(sizes.map((size) => size.name), "단추 10개(979px 이하는 구 고르기 단추 하나)").toEqual(["찾기", "전체 구", "최근 3개월", "평형", "금액", "신고가만", "분양권만", "더 보기", "계약일순", "위에서 6건 담기", "담기 칸"]);
+  expect(sizes.map((size) => size.name), "단추 10개(979px 이하는 구 고르기 단추 하나)").toEqual(["찾기", "전체 구", "최근 3개월", "평형", "금액", "신고가만", "분양권만", "더 보기", "계약일순", "위에서 10건 담기", "담기 칸"]);
   expect(sizes.filter((size) => size.width < 44 || size.height < 44), "44px보다 작은 단추").toEqual([]);
   const firstBox = await rows(page).first().boundingBox();
   expect(firstBox.y, "첫 거래는 시안 D-390 위치(631px)보다 내려가지 않음").toBeLessThanOrEqual(631);
@@ -228,7 +228,7 @@ test("실거래가 D안 PC: 1280px은 같은 순서에 찾기칸·단추가 한 
   assertNoErrors();
 });
 
-test("실거래가 D안 주요 거래·다 담기: view=major 묶음 5개(신고가·금액·84㎡대·74㎡대·59㎡대, 요청 최대 4번)와 묶음 담기, 0건 안내, '위에서 6건 담기'는 해제를 건너뛰고 최대 6건", async ({ page }) => {
+test("실거래가 D안 주요 거래·다 담기: view=major 묶음 5개(신고가·금액·84㎡대·74㎡대·59㎡대, 요청 최대 4번)와 묶음 담기, 0건 안내, '위에서 10건 담기'는 해제를 건너뛰고 최대 10건(2026-12-15 6 → 10)", async ({ page }) => {
   const assertNoErrors = collectErrors(page);
   let majorItems = firstPage.slice(0, 11);
   const calls = await setup(page, {
@@ -241,24 +241,27 @@ test("실거래가 D안 주요 거래·다 담기: view=major 묶음 5개(신고
   await page.goto("/admin/work/realprice/");
   await expect(rows(page)).toHaveCount(30);
 
-  // 다 담기: 해제 빼기를 끄면 맨 위가 해제 거래 → 건너뛰고 다음 6건
+  // 다 담기: 해제 빼기를 끄면 맨 위가 해제 거래 → 건너뛰고 다음 10건
   await page.locator("[data-rt-more-toggle]").click();
   await page.locator('[data-rt-filter="excludeCancelled"]').uncheck();
   await expect(rows(page)).toHaveCount(31);
   const take = page.locator("[data-rt-take]");
-  await expect(take).toHaveText("위에서 6건 담기");
+  await expect(take).toHaveText("위에서 10건 담기");
   await take.click();
-  await expect(page.locator("[data-rt-pick-text]")).toHaveText("담은 거래 6건(최대 6건)");
-  await expect(page.locator("[data-rt-live]")).toHaveText("6건을 담았습니다. 해제 거래 1건은 건너뛰었습니다. 담은 거래 6건(최대 6건).");
-  await expect(take).toHaveText("6건 담음");
+  await expect(page.locator("[data-rt-pick-text]")).toHaveText("담은 거래 10건(최대 10건)");
+  await expect(page.locator("[data-rt-live]")).toHaveText("10건을 담았습니다. 해제 거래 1건은 건너뛰었습니다. 담은 거래 10건(최대 10건).");
+  await expect(take).toHaveText("10건 담음");
   await expect(take).toBeDisabled();
   expect(await pickState(rows(page).first()), "해제 거래는 잠긴 칸").toBe("잠김");
   expect(await pickState(rows(page).nth(1))).toBe("✓");
-  await expect(rows(page).nth(7).getByRole("checkbox"), "6건을 담으면 나머지는 잠김").toBeDisabled();
-  expect(await pickState(rows(page).nth(7))).toBe("잠김");
-  await expect(page.locator("[data-rt-promo-link]")).toHaveAttribute("href", `/admin/work/realprice/promo/?ids=${firstPage.slice(0, 6).map((item) => item.tradeKey).join(",")}`);
+  await expect(rows(page).nth(11).getByRole("checkbox"), "10건을 담으면 나머지는 잠김").toBeDisabled();
+  expect(await pickState(rows(page).nth(11))).toBe("잠김");
+  await expect(page.locator("[data-rt-promo-link]")).toHaveAttribute("href", `/admin/work/realprice/promo/?ids=${firstPage.slice(0, 10).map((item) => item.tradeKey).join(",")}`);
   await page.getByRole("button", { name: "비우기" }).click();
-  await expect(take).toHaveText("위에서 6건 담기");
+  await expect(take).toHaveText("위에서 10건 담기");
+  // 묶음 자리 모자람을 보려고 주요 거래에 없는 4건(firstPage 11 ~ 14번째)을 먼저 담는다(거르기를 바꿔도 담은 것은 남음).
+  for (const index of [12, 13, 14, 15]) await rows(page).nth(index).getByRole("checkbox").check();
+  await expect(page.locator("[data-rt-pick-text]")).toHaveText("담은 거래 4건");
 
   // 주요 거래(2026-11-30 묶음 4개, 2026-12-14 74㎡대를 더해 5개): '전체'·84㎡대·74㎡대·59㎡대 요청을 한 번씩, 더 보기 없음.
   // 묶음 머리 줄 5개 + 신고가 1 + 금액 10 + 84㎡대 10(74㎡대·59㎡대는 거래 없음)
@@ -277,14 +280,14 @@ test("실거래가 D안 주요 거래·다 담기: view=major 묶음 5개(신고
   await expect(groupTake("m59"), "빈 묶음에는 '다 담기'가 없음").toHaveCount(0);
   await expect(groupTake("m74")).toHaveCount(0);
   await expect(groupTake("m84")).toHaveText("84㎡대 위에서 6건 담기");
-  await expect(heads.nth(2).locator("[data-rt-group-note]")).toHaveText("4건은 자리가 없어 담지 못합니다(최대 6건).");
+  await expect(heads.nth(2).locator("[data-rt-group-note]")).toHaveText("4건은 자리가 없어 담지 못합니다(최대 10건).");
   await groupTake("high").click();
-  await expect(page.locator("[data-rt-live]")).toHaveText("신고가 묶음에서 1건을 담았습니다. 담은 거래 1건.");
+  await expect(page.locator("[data-rt-live]")).toHaveText("신고가 묶음에서 1건을 담았습니다. 담은 거래 5건.");
   await expect(groupTake("high")).toHaveText("신고가 다 담음");
   await expect(groupTake("high")).toBeDisabled();
   await expect(groupTake("top"), "이미 담은 신고가 1건은 빼고 남은 자리 5건").toHaveText("금액 위에서 5건 담기");
   await groupTake("top").click();
-  await expect(page.locator("[data-rt-live]")).toHaveText("금액 묶음에서 5건을 담았습니다. 4건은 자리가 없어 담지 못했습니다(최대 6건). 담은 거래 6건(최대 6건).");
+  await expect(page.locator("[data-rt-live]")).toHaveText("금액 묶음에서 5건을 담았습니다. 4건은 자리가 없어 담지 못했습니다(최대 10건). 담은 거래 10건(최대 10건).");
   await expect(groupTake("high"), "다 차면 그 묶음에서 담은 건수(사용자 결정 2026-11-30)").toHaveText("1건 담음");
   await expect(groupTake("top")).toHaveText("6건 담음");
   await expect(groupTake("m84"), "가짜 거래는 모두 84㎡대라 담은 6건이 이 묶음에도 있음").toHaveText("6건 담음");
@@ -674,7 +677,7 @@ test("실거래가 설정: 꺼져 있거나 설정이 빠졌으면 상태 화면
 
 // ── P1-e 홍보물(TK-38 ~ TK-40, P1-f에서 D안): 목록 담기·홍보물 화면·그림 저장·A4 인쇄 ──
 
-test("P1-e 목록 담기: 해제는 못 담음, 최대 6건에서 나머지 잠금, 막대의 '홍보물 만들기' 주소는 담은 ID, 키보드 Space로 담기", async ({ page }) => {
+test("P1-e 목록 담기: 해제는 못 담음, 최대 10건에서 나머지 잠금, 막대의 '홍보물 만들기' 주소는 담은 ID, 키보드 Space로 담기", async ({ page }) => {
   const assertNoErrors = collectErrors(page);
   await setup(page, { width: 390, trades: (params) => envelope({ items: params.get("cancelled") === "include" ? [cancelledTrade, ...firstPage] : firstPage, nextCursor: null, recordHighReady: true, coverage: {}, warnings: [] }) });
   await page.goto("/admin/work/realprice/");
@@ -704,11 +707,11 @@ test("P1-e 목록 담기: 해제는 못 담음, 최대 6건에서 나머지 잠�
   const barBox = await bar.boundingBox();
   expect(barBox.y + barBox.height, "휴대폰은 아래 탭(56px) 위에 붙음").toBeLessThanOrEqual(900 - 56 + 1);
 
-  for (const index of [2, 3, 4, 5]) await rows(page).nth(index).getByRole("checkbox").check();
-  await expect(page.locator("[data-rt-pick-text]")).toHaveText("담은 거래 6건(최대 6건)");
-  await expect(rows(page).nth(6).getByRole("checkbox"), "6건을 담으면 나머지는 잠김").toBeDisabled();
-  await rows(page).nth(5).getByRole("checkbox").uncheck();
-  await expect(rows(page).nth(6).getByRole("checkbox")).toBeEnabled();
+  for (const index of [2, 3, 4, 5, 6, 7, 8, 9]) await rows(page).nth(index).getByRole("checkbox").check();
+  await expect(page.locator("[data-rt-pick-text]")).toHaveText("담은 거래 10건(최대 10건)");
+  await expect(rows(page).nth(10).getByRole("checkbox"), "10건을 담으면 나머지는 잠김").toBeDisabled();
+  await rows(page).nth(9).getByRole("checkbox").uncheck();
+  await expect(rows(page).nth(10).getByRole("checkbox")).toBeEnabled();
 
   // 해제 빼기를 끄면 해제 거래가 보이지만 담을 수 없고, 거르기를 바꿔도 담은 것은 남는다.
   await page.locator("[data-rt-more-toggle]").click();
@@ -718,7 +721,7 @@ test("P1-e 목록 담기: 해제는 못 담음, 최대 6건에서 나머지 잠�
   await expect(cancelledBox).toBeDisabled();
   await expect(cancelledBox).toHaveAccessibleName(/해제된 거래라 홍보물에 담을 수 없음$/u);
   expect(await pickState(rows(page).first())).toBe("잠김");
-  await expect(page.locator("[data-rt-pick-text]")).toHaveText("담은 거래 5건");
+  await expect(page.locator("[data-rt-pick-text]")).toHaveText("담은 거래 9건");
   await expect(rows(page).nth(1).getByRole("checkbox")).toBeChecked();
 
   await page.getByRole("button", { name: "비우기" }).click();
@@ -927,16 +930,19 @@ test("P1-e 상태: ids 없음·모두 해제·불러오기 실패는 만들지 �
   assertNoErrors();
 });
 
-test("P1-e TK-40 인쇄: 메뉴·단추·설명은 숨기고 카드 그림만 A4 한 장(PDF 1쪽)", async ({ page }) => {
+// 2026-12-15 사용자 답 "괜찮아, 표 한 장으로 해": 담는 방식과 상관없이 담은 거래 모두(10건까지)를 세로로 긴 표 그림 하나로 뽑는다.
+test("P1-e TK-40 인쇄: 메뉴·단추·설명은 숨기고 담은 10건을 표 그림 하나로 A4 한 장(PDF 1쪽)", async ({ page }) => {
   const assertNoErrors = collectErrors(page);
-  await setup(page, { width: 1280, trades: () => promoAnswer({ items: [...promoItems, trade(4), trade(5)] }) });
+  await setup(page, { width: 1280, trades: () => promoAnswer({ items: [...promoItems, ...[4, 5, 6, 7, 8, 9, 10].map((n) => trade(n))] }) });
   await page.goto(`/admin/work/realprice/promo/?ids=${idsOf(promoItems)}`);
-  await expect(page.locator("[data-promo-download]")).toHaveCount(2);
+  await expect(page.locator("[data-promo-download]"), "모아 보기 10건은 3 + 3 + 2 + 2").toHaveCount(4);
+  await expect(page.locator(".rt-print-sheet img")).toHaveAttribute("alt", /^A4 인쇄 표: 실거래 10건/u);
   await expect(page.getByRole("button", { name: "종이로 뽑기(A4)" })).toBeEnabled();
   await page.emulateMedia({ media: "print" });
   for (const selector of [".admin-bar", ".admin-top", ".admin-tabbar", "[data-promo-main]", ".work-doc__header", ".admin-page-help"]) await expect(page.locator(selector).first(), selector).toBeHidden();
-  await expect(page.locator(".rt-print-sheet img")).toHaveCount(2);
-  for (const image of await page.locator(".rt-print-sheet img").all()) await expect(image).toBeVisible();
+  await expect(page.locator(".rt-print-sheet img")).toHaveCount(1);
+  await expect(page.locator(".rt-print-sheet img")).toBeVisible();
+  expect(await page.locator(".rt-print-sheet img").evaluate((image) => image.naturalHeight), "A4 인쇄 영역 비율 그림").toBe(1585);
   const pdf = (await page.pdf({ format: "A4", preferCSSPageSize: true })).toString("latin1");
   expect((pdf.match(/\/Type\s*\/Page(?!s)/gu) ?? []).length, "A4 한 장").toBe(1);
   await page.emulateMedia({ media: "screen" });
@@ -994,10 +1000,8 @@ test("새 카드 4건 한 장·긴 단지 이름: 4가지 모양 모두 글자�
     expect(texts, `${name}: 딱지`).toEqual(expect.arrayContaining(["▲ 신고가", "분양권"]));
     expect(texts, `${name}: 오름 폭`).toContain("▲ 600만");
     expect(texts, `${name}: 상호 크게`).toContain("리더스시티행복한공인중개사사무소");
-    // 2026-11-25부터 출처·받은 시각·계약일 기준 안내는 그림 아래 칸 위 작은 글로 다시 넣는다(스레드 글에서 뺀 대신).
-    expect(texts.some((text) => text.includes("국토교통부")), `${name}: 그림에 출처`).toBe(true);
-    expect(texts.some((text) => /11\. 19\. 12:10 받음/u.test(text)), `${name}: 그림에 받은 시각`).toBe(true);
-    expect(texts.some((text) => text.includes("계약일 기준")), `${name}: 그림에 계약일 기준 안내`).toBe(true);
+    // 2026-12-15 사용자 답 '인쇄·그림 모두 뺌': 출처·받은 시각·계약일 기준 안내·흐름 기준 줄은 그림에 없다.
+    expect(texts.filter((text) => /국토교통부|받음|계약일 기준|신고 기한|흐름 기준/u.test(text)), `${name}: 그림에 출처·받은 시각·기준 줄 없음`).toEqual([]);
   }
   // 글 4가지에는 긴 이름을 줄이지 않고 그대로 쓴다.
   await page.locator("[data-promo-text-fold] > summary").click();
@@ -1248,7 +1252,7 @@ test("D-3 미리보기 칸 1280px: 담으면 ids로 한 번 다시 읽어 홍보
   await promo.close();
 });
 
-test("D-3 미리보기 칸: 5건 이상은 카드 2장을 세로로, 다시 읽을 때 해제로 바뀐 거래는 빼고 알림, 비우면 빈 칸", async ({ page }) => {
+test("D-3 미리보기 칸: 5건 이상은 카드 여러 장을 세로로(9건은 3장), 다시 읽을 때 해제로 바뀐 거래는 빼고 알림, 비우면 빈 칸", async ({ page }) => {
   const assertNoErrors = collectErrors(page);
   const calls = await setup(page, { width: 1280, trades: previewTrades((items) => ({ items: items.map((item, index) => (index === 2 ? { ...item, cancelled: true } : item)) })) });
   await page.goto("/admin/work/realprice/");
@@ -1256,14 +1260,14 @@ test("D-3 미리보기 칸: 5건 이상은 카드 2장을 세로로, 다시 읽�
   await page.locator("[data-rt-take]").click();
   const panel = page.locator("[data-rt-preview]");
   const images = panel.locator("[data-rt-preview-cards] img");
-  await expect(images).toHaveCount(2);
+  await expect(images).toHaveCount(3);
   expect(idCalls(calls)).toHaveLength(1);
   await expect(panel.locator("[data-rt-preview-notice-text]")).toHaveText("해제된 거래 1건을 뺐습니다.");
   await expect(panel.locator("[data-rt-preview-notice]"), "해제 알림이 보임(날개-2 깨 보기로 보탬)").toBeVisible();
-  await expect(panel.locator("[data-rt-preview-count]")).toHaveText("담은 거래 5건 · 그림 2장");
-  await expect(panel.locator("[data-rt-preview-download]")).toHaveText(["1장 저장", "2장 저장"]);
+  await expect(panel.locator("[data-rt-preview-count]")).toHaveText("담은 거래 9건 · 그림 3장");
+  await expect(panel.locator("[data-rt-preview-download]")).toHaveText(["1장 저장", "2장 저장", "3장 저장"]);
   await expect(panel.locator("[data-rt-preview-download]").nth(1)).toHaveAttribute("download", "realprice-20261119-2.png");
-  await expect(images.nth(0)).toHaveAccessibleName(/^카드 그림 1\/2장: /u);
+  await expect(images.nth(0)).toHaveAccessibleName(/^카드 그림 1\/3장: /u);
   const stack = await images.evaluateAll((list) => {
     const [a, b] = list.map((element) => element.getBoundingClientRect());
     const body = document.querySelector(".rt-preview__body");
@@ -1286,7 +1290,7 @@ test("D-3 미리보기 칸 '담는 방식·넣을 것'(2026-11-30): 처음에는
   await page.locator("[data-rt-take]").click();
   const panel = page.locator("[data-rt-preview]");
   const images = panel.locator("[data-rt-preview-cards] img");
-  await expect(images).toHaveCount(2);
+  await expect(images, "모아 보기 10건은 3 + 3 + 2 + 2").toHaveCount(4);
   const more = panel.locator("[data-rt-preview-more]");
   await expect(more).not.toHaveAttribute("open", "");
   await expect(more.locator("summary")).toHaveText("담는 방식·넣을 것 모아 보기 · 그래프");
@@ -1296,12 +1300,12 @@ test("D-3 미리보기 칸 '담는 방식·넣을 것'(2026-11-30): 처음에는
   await more.locator("summary").click();
   await expect(more).toHaveAttribute("open", "");
   await panel.getByRole("radio", { name: "표 한 장", exact: true }).check();
-  await expect(images).toHaveCount(1);
+  await expect(images, "표 10건은 5 + 5").toHaveCount(2);
   await expect(more.locator("summary")).toHaveText("담는 방식·넣을 것 표 한 장 · 그래프");
-  await expect(panel.locator("[data-rt-preview-count]")).toHaveText("담은 거래 6건 · 그림 1장");
+  await expect(panel.locator("[data-rt-preview-count]")).toHaveText("담은 거래 10건 · 그림 2장");
   await panel.getByRole("radio", { name: "한 건씩", exact: true }).check();
   await panel.getByRole("checkbox", { name: "그래프" }).uncheck();
-  await expect(images).toHaveCount(6);
+  await expect(images).toHaveCount(10);
   await expect(more.locator("summary")).toHaveText("담는 방식·넣을 것 한 건씩");
   assertNoErrors();
 });
@@ -1363,25 +1367,29 @@ test("D-3 1220px 이하는 칸이 없고 다시 읽지 않음(아래 막대 '홍
   assertNoErrors();
 });
 
-test("D-3 종이로 뽑기(A4): 누를 때만 카드 그림 판을 붙여 인쇄 화면에는 그림만, 인쇄가 끝나면 뗌", async ({ page }) => {
+// 2026-12-15 사용자 답 "괜찮아, 표 한 장으로 해": 인쇄 판은 카드 그림 장 수와 상관없이 표 그림 하나다.
+test("D-3 종이로 뽑기(A4): 누를 때만 표 한 장 인쇄 판을 붙여 인쇄 화면에는 그 그림만, 인쇄가 끝나면 뗌", async ({ page }) => {
   const assertNoErrors = collectErrors(page);
   await setup(page, { width: 1280, trades: previewTrades() });
   await page.goto("/admin/work/realprice/");
   await expect(rows(page)).toHaveCount(30);
   await expect(page.locator(".rt-print-sheet"), "평소에는 인쇄 판이 없음").toHaveCount(0);
   await page.locator("[data-rt-take]").click();
-  await expect(page.locator("[data-rt-preview-cards] img")).toHaveCount(2);
+  await expect(page.locator("[data-rt-preview-cards] img")).toHaveCount(4);
   await page.evaluate(() => {
     window.__printed = [];
     window.print = () => window.__printed.push(document.querySelectorAll(".rt-print-sheet img").length);
   });
   await page.locator("[data-rt-preview-print]").click();
-  await expect.poll(() => page.evaluate(() => window.__printed)).toEqual([2]);
+  await expect.poll(() => page.evaluate(() => window.__printed)).toEqual([1]);
   await page.emulateMedia({ media: "print" });
-  await expect(page.locator(".rt-print-sheet img")).toHaveCount(2);
-  await expect(page.locator(".rt-print-sheet img").first()).toBeVisible();
+  await expect(page.locator(".rt-print-sheet img")).toHaveCount(1);
+  await expect(page.locator(".rt-print-sheet img")).toHaveAttribute("alt", /^A4 인쇄 표: 실거래 10건/u);
+  await expect(page.locator(".rt-print-sheet img")).toBeVisible();
   await expect(page.locator("[data-rt-main]")).toBeHidden();
   await expect(page.locator("[data-rt-preview]")).toBeHidden();
+  const pdf = (await page.pdf({ format: "A4", preferCSSPageSize: true })).toString("latin1");
+  expect((pdf.match(/\/Type\s*\/Page(?!s)/gu) ?? []).length, "A4 한 장").toBe(1);
   await page.emulateMedia({ media: "screen" });
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   await expect(page.locator(".rt-print-sheet")).toHaveCount(0);

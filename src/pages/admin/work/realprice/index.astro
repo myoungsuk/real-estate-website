@@ -242,7 +242,7 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
               </div>
               <p class="rt-strip__on"><span data-rt-on-text>거르기 없음 · 해제 거래 뺌</span><button class="rt-strip__clear" type="button" data-rt-clear-all hidden>모두 끄기</button></p>
             </div>
-            <button class="rt-take" type="button" data-rt-take hidden>위에서 6건 담기</button>
+            <button class="rt-take" type="button" data-rt-take hidden>위에서 {PROMO_IDS_MAX}건 담기</button>
           </div>
           <p class="rt-sort-note" data-rt-sort-note hidden></p>
           <p class="admin-inline-notice rt-notice" data-rt-notice hidden><span aria-hidden="true">i</span><span data-rt-notice-text></span></p>
@@ -362,7 +362,7 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
               </button>
             ))}
           </div>
-          <p class="rt-preview__hint" id="rt-preview-post" data-rt-preview-post>올릴 곳 단추를 누르면 그곳에 맞춘 글이 복사됩니다(출처·명시사항은 그림에 있고, 글에는 상호·연락처 한 줄만).</p>
+          <p class="rt-preview__hint" id="rt-preview-post" data-rt-preview-post>올릴 곳 단추를 누르면 그곳에 맞춘 글이 복사됩니다(명시사항은 그림에 있고, 글에는 상호·연락처 한 줄만).</p>
           <p class="admin-form-status" role="status" aria-live="polite" data-rt-preview-status></p>
           <button class="admin-secondary-button" type="button" data-rt-preview-print>종이로 뽑기(A4)</button>
           <a class="admin-text-link rt-preview__more" href={PROMO_PATH} data-rt-preview-link>크게 보기·글 미리 보기 <span aria-hidden="true">→</span></a>
@@ -467,6 +467,7 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
       isPromoStyle,
       promoCards,
       promoFileName,
+      promoPrintCard,
       promoHref,
       promoLookSummary,
       promoSteps,
@@ -837,6 +838,8 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
       let previewTimer = 0;
       let previewTexts: Record<PromoKind, string> | null = null;
       let previewImages: { src: string; alt: string }[] = [];
+      // A4 인쇄 판 자료(담은 거래 모두 표 한 장). 그림은 '종이로 뽑기(A4)'를 누를 때만 그린다.
+      let previewPrint: PromoCard | null = null;
 
       function schedulePreview() {
         window.clearTimeout(previewTimer);
@@ -967,6 +970,7 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
         previewCount.textContent = `담은 거래 ${ids.length}건`;
         previewLink.href = promoHref(ids) ?? PROMO_PATH;
         previewImages = [];
+        previewPrint = null;
         previewCards.replaceChildren();
         previewDownloads.replaceChildren();
         previewShare.replaceChildren();
@@ -1024,7 +1028,9 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
             previewNotice.hidden = false;
           }
         }
-        const cards = promoCards({ ...input, insights: flow, style, layout: previewLayout(), parts, recent }) as PromoCard[];
+        const drawn = { ...input, insights: flow, style, parts, recent };
+        const cards = promoCards({ ...drawn, layout: previewLayout() }) as PromoCard[];
+        const printCard = promoPrintCard(drawn) as PromoCard | null;
         const canvas = document.createElement("canvas");
         const today = todayInKorea();
         const figures: HTMLElement[] = [];
@@ -1064,6 +1070,7 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
           return;
         }
         previewImages = images;
+        previewPrint = printCard;
         previewCards.replaceChildren(...figures);
         previewDownloads.replaceChildren(...links);
         // 저장 단추와 같은 그림·파일 이름으로 '카톡·문자로 보내기'(모두 한 번에)·장마다 '복사'(홍보물 화면과 같음). 안 되는 브라우저에서는 단추가 없다.
@@ -1104,21 +1111,22 @@ const chipTextOf = (key: "period" | "area" | "price") => chipText(key, String(de
       }
 
       // 종이로 뽑기(A4): 누를 때만 인쇄용 판(.rt-print-sheet, 홍보물 화면과 같은 인쇄 CSS)을 붙였다가 인쇄가 끝나면 뗀다. 평소 목록 인쇄는 그대로다.
+      // 판은 담는 방식과 상관없이 담은 거래 모두를 표 한 장으로 그린다(2026-12-15 사용자 답 "괜찮아, 표 한 장으로 해"(13:52:16), 홍보물 화면과 같음).
       pick<HTMLButtonElement>("[data-rt-preview-print]").addEventListener("click", async () => {
-        if (previewImages.length === 0) return;
+        const card = previewPrint;
+        if (previewImages.length === 0 || !card) return;
+        const result = await renderPromoCard(document.createElement("canvas"), card);
+        if (card !== previewPrint) return;
         for (const old of root.querySelectorAll(".rt-print-sheet")) old.remove();
         const sheet = document.createElement("div");
         sheet.className = "rt-print-sheet";
-        sheet.dataset.count = String(previewImages.length);
-        const printed = previewImages.map(({ src, alt }) => {
-          const image = document.createElement("img");
-          image.src = src;
-          image.alt = alt;
-          return image;
-        });
-        sheet.append(...printed);
+        sheet.dataset.a4 = "";
+        const printed = document.createElement("img");
+        printed.src = result.dataUrl;
+        printed.alt = `A4 인쇄 표: ${card.title}`;
+        sheet.append(printed);
         root.append(sheet);
-        await Promise.all(printed.map((image) => image.decode().catch(() => undefined)));
+        await printed.decode().catch(() => undefined);
         window.addEventListener("afterprint", () => sheet.remove(), { once: true });
         window.print();
       });

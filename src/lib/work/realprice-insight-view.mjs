@@ -1,4 +1,5 @@
-// 실거래가 거래 흐름(보드 63번) 화면 순수 함수: 흐름선 좌표, 직전 거래·최고가 대비·3개월 글자, 읽을 거래 고르기, 홍보물 기준 줄.
+// 실거래가 거래 흐름(보드 63번) 화면 순수 함수: 흐름선 좌표, 직전 거래·최고가 대비·3개월 글자, 읽을 거래 고르기.
+// 홍보물 기준 줄(promoBasisLine)은 그림·인쇄에서 흐름 기준 줄을 뺀 2026-12-15(사용자 답 '인쇄·그림 모두 뺌')에 함께 지웠다.
 // 서버 요청·브라우저 저장·주소 변경은 하지 않는다(src/lib/work 공통 규칙, T0-115). 응답 모양은 worker/realprice-insights.mjs를 따른다.
 // 2026-11-20 운영자 결정: 최고가 대비 = '앞선 최고 기준'(신고가는 100%를 넘음), 흐름 12개월, 세대수는 운영자가 연결한 단지만, '평'은 쓰지 않는다.
 import { formatKoreanWon } from "./work-format.mjs";
@@ -8,9 +9,6 @@ import { dateText, floorText } from "./realprice-view.mjs";
 export const INSIGHT_IDS_MAX = 30; // REALPRICE_INSIGHT_IDS_MAX
 export const INSIGHT_MONTHS = 12; // REALPRICE_INSIGHT_MONTHS
 export const INSIGHT_COMPARE_FROM_TEXT = "2006년 1월"; // REALPRICE_START_MONTHS.sale
-export const INSIGHT_BASIS = "같은 단지·같은 전용면적";
-export const INSIGHT_FLOW_RULE = `흐름선: ${INSIGHT_MONTHS}개월 월별 가운데 값`;
-export const INSIGHT_REAL_RULE = "최고·직전: 실제 거래";
 export const INSIGHT_ONE_MONTH_NOTE = "흐름선은 거래가 있는 달이 두 달 이상일 때 그립니다";
 
 // 계산하지 않은 까닭(available:false) → 화면 글자. budget·pending은 빈 칸으로 두지 않고 그 뜻을 쓴다(날개대장 조건 2).
@@ -126,17 +124,5 @@ export function promoFlow(insight, { high = false, buildYear = null } = {}) {
     stats,
     strip: [view.prevPrice ? `직전 ${view.prevPrice.replace(/ 원$/u, "")}` : null, view.maxText ? `최고가 대비 ${view.ratioText}` : null, `3개월 ${view.recentText}`].filter(Boolean).join(" · "),
     sub,
-    real: Boolean(view.prevPrice || view.maxText),
   };
-}
-
-// 홍보물 기준 줄: 실제로 그린 항목만 적는다(날개대장 조건 4·시안 고칠 것 1). 그린 흐름이 없으면 빈 글자.
-export function promoBasisLine(flows) {
-  const drawn = flows.filter(Boolean);
-  if (drawn.length === 0) return "";
-  const parts = [];
-  if (drawn.some((flow) => flow.chart)) parts.push(INSIGHT_FLOW_RULE);
-  if (drawn.some((flow) => flow.real)) parts.push(INSIGHT_REAL_RULE);
-  if (parts.length === 0) parts.push("최근 3개월: 계약일 기준 거래 수");
-  return `${INSIGHT_BASIS} · ${parts.join(" · ")}`;
 }

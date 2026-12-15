@@ -1,4 +1,4 @@
-// 실거래가 거래 흐름(보드 63번) 화면 순수 함수 시험: 서버 상수 대조, 흐름선 좌표, 직전·최고가 대비 글자, 읽을 ID 묶음, 홍보물 칸·기준 줄.
+// 실거래가 거래 흐름(보드 63번) 화면 순수 함수 시험: 서버 상수 대조, 흐름선 좌표, 직전·최고가 대비 글자, 읽을 ID 묶음, 홍보물 칸(기준 줄은 2026-12-15 사용자 답 '인쇄·그림 모두 뺌'으로 지움).
 // 단지 이름·숫자는 모두 가상이다.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +9,6 @@ import {
   insightBatches,
   insightView,
   isInsightCandidate,
-  promoBasisLine,
   promoFlow,
   sparkGeometry,
 } from "../src/lib/work/realprice-insight-view.mjs";
@@ -75,28 +74,26 @@ test("63 읽을 ID: 매매·해제 아님·직거래 아님만, 이미 받은 ID
   assert.equal(batches.flat().some((key) => ["rent:x", "c", "d"].includes(key)), false);
 });
 
-test("63 홍보물: 칸은 값이 있는 것만(앞선 최고 없으면 최고가 대비도 뺌), 기준 줄은 실제로 그린 항목만", () => {
+test("63 홍보물: 칸은 값이 있는 것만(앞선 최고 없으면 최고가 대비도 뺌)", () => {
   const flow = promoFlow(SAMPLE, { high: true, buildYear: 2020 });
   assert.deepEqual(flow?.stats, [{ label: "앞선 최고", value: "4억 1,300만" }, { label: "최고가 대비", value: "▲ 101.7%" }, { label: "최근 3개월", value: "4건" }]);
   assert.deepEqual(flow?.sub, ["2020년 준공", "2,135세대"]);
   assert.equal(flow?.strip, "직전 4억 1,200만 · 최고가 대비 ▲ 101.7% · 3개월 4건");
-  assert.equal(promoBasisLine([flow]), "같은 단지·같은 전용면적 · 흐름선: 12개월 월별 가운데 값 · 최고·직전: 실제 거래");
+  assert.equal(Object.hasOwn(flow, "real"), false, "기준 줄에만 쓰던 real 칸은 2026-12-15에 뺌");
   const first = promoFlow({ ...SAMPLE, prev: null, prevMaxWon: null, ratioPct: null, households: null, series: series([null, null, null, null, null, null, null, null, null, null, null, 300_000_000]) }, { buildYear: null });
   assert.deepEqual([first?.stats, first?.sub, first?.prevLine, first?.chart, first?.strip], [[{ label: "최근 3개월", value: "4건" }], [], "", false, "3개월 4건"]);
-  assert.equal(promoBasisLine([first]), "같은 단지·같은 전용면적 · 최근 3개월: 계약일 기준 거래 수");
   assert.equal(promoFlow({ available: false, reason: "budget" }), null);
-  assert.equal(promoBasisLine([null, null]), "");
 });
 
-test("63 홍보물 카드 자료: 흐름을 받은 매매만 flow, 못 받은 거래는 지금 모양(flow null)이고 기준 줄은 빈 글자", () => {
+test("63 홍보물 카드 자료: 흐름을 받은 매매만 flow, 못 받은 거래는 지금 모양(flow null)이고 기준 줄 칸은 없음", () => {
   const office = { legalName: "가상공인중개사사무소", representative: "가상", address: "대전광역시 동구 가상로 1", mobile: "010-0000-0000", registrationNumber: "00000-0000-00000" };
   const sale = { tradeKey: SAMPLE.tradeKey, kind: "sale", dealDate: "2026-11-18", umdName: "가상동", aptName: "가상숲1단지", areaM2: 84.97, floor: 14, buildYear: 2020, priceWon: 420_000_000, depositWon: null, monthlyRentWon: null, cancelled: false, recordHigh: true, prevMaxWon: 413_000_000 };
   const rent = { ...sale, tradeKey: "rent:202611:00000000000000000002:1", kind: "rent", priceWon: null, depositWon: 200_000_000, recordHigh: null, prevMaxWon: null };
   const input = { items: [sale, rent], receivedAt: "2026-11-20T03:10:00.000Z", office };
   const plain = promoCards(input)[0];
-  assert.deepEqual([plain.items.map((item) => item.flow), plain.basis], [[null, null], ""]);
+  assert.deepEqual([plain.items.map((item) => item.flow), Object.hasOwn(plain, "basis")], [[null, null], false]);
   const withFlow = promoCards({ ...input, insights: { [SAMPLE.tradeKey]: SAMPLE, [rent.tradeKey]: { tradeKey: rent.tradeKey, available: false, reason: "not_sale" } } })[0];
   assert.equal(withFlow.items[0].flow?.strip, "직전 4억 1,200만 · 최고가 대비 ▲ 101.7% · 3개월 4건");
   assert.equal(withFlow.items[1].flow, null);
-  assert.match(withFlow.basis, /^같은 단지·같은 전용면적 · 흐름선/u);
+  assert.equal(Object.hasOwn(withFlow, "basis"), false);
 });

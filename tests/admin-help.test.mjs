@@ -25,6 +25,8 @@ const HELP_FILES = new Set([
 const COMPOSED_LABELS = {
   "새 인스타그램": ["newButton.textContent = `새 ${label}`", ': "인스타그램";'],
   "선택 ○건 확인 완료": ["`선택 ${selectedCount.toLocaleString(\"ko-KR\")}건 확인 완료`"],
+  // 2026-12-15: 담기 한도를 상수로 적는다(숫자는 realpricePromoMax 대조 시험이 PROMO_IDS_MAX와 맞춤).
+  "위에서 10건 담기": ["위에서 {PROMO_IDS_MAX}건 담기"],
 };
 
 const routeOf = (file) => {

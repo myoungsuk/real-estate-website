@@ -53,7 +53,7 @@ export const APT_NAME_SEARCH_SQL = "replace(replace(replace(lower(apt_nm), ' ', 
 export const REALPRICE_COMPLEX_RESULT_MAX = 50;
 export const REALPRICE_COMPLEX_SEARCH_MONTHS = 36; // 단지 찾기는 최근 36개월 매매 범위만 읽는다(표 전체를 훑지 않게)
 export const REALPRICE_WATCH_VERSION_SETTING = "realprice_watch_version";
-export const REALPRICE_IDS_MAX = 6; // 홍보물에 고를 수 있는 거래 수(설계서 22.10)
+export const REALPRICE_IDS_MAX = 10; // 홍보물에 고를 수 있는 거래 수(설계서 22.10, 2026-12-15 사용자 결정으로 6 → 10)
 export const REALPRICE_MAJOR_DAYS = 30; // 주요 거래: 오늘(한국 날짜)을 넣어 최근 30일 계약(P1-f)
 export const REALPRICE_MAJOR_TOP = 10; // 주요 거래: 금액 상위 10건(신고가는 모두 더함)
 export const REALPRICE_MAJOR_SCAN_MAX = 6000; // 주요 거래가 읽는 최근 30일 매매 행의 상한(동구만 평소 약 250건, 5개 구는 약 2,000건 추정, 0008에서 2,000 → 6,000). 넘으면 warnings RT_MAJOR_PARTIAL
@@ -532,7 +532,7 @@ async function readTodayUsage(db, nowMs) {
   return { rowsRead: Number(row?.rows_read ?? 0) };
 }
 
-// ids(쉼표로 이은 거래 ID 1 ~ 6개)가 없으면 null. 형식이 틀리거나 7개 이상이거나 목록 매개변수와 함께 오면 400. 같은 ID는 하나로 합친다(보낸 순서 유지).
+// ids(쉼표로 이은 거래 ID 1 ~ REALPRICE_IDS_MAX개)가 없으면 null. 형식이 틀리거나 상한보다 많거나 목록 매개변수와 함께 오면 400. 같은 ID는 하나로 합친다(보낸 순서 유지).
 export function parseTradeIds(params) {
   if (!params.has("ids")) return null;
   const conflicts = TRADES_LIST_PARAMS.filter((name) => params.has(name));

@@ -1417,8 +1417,10 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
   .rt-preview__blocked { display: grid; gap: 10px; justify-items: start; }
   .rt-preview__blocked p { margin: 0; color: var(--ds-ink); font-weight: 700; }
   .rt-preview__act { display: grid; gap: 8px; padding: 12px 16px 14px; border-top: 1px solid var(--ds-edge); }
-  .rt-preview__downloads { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
-  .rt-preview__save { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; text-decoration: none; }
+  /* 담기 10건(2026-12-15)이면 모아 보기가 4장이라, 저장·복사 단추를 한 줄에 4개까지 글자를 꺾지 않고 세운다(넘으면 다음 줄). 꺾이면 단추가 높아져 카드 그림 칸이 사라짐. */
+  .rt-preview__downloads { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.75rem, 1fr)); gap: 8px; }
+  .rt-preview__save { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding-inline: 6px; white-space: nowrap; text-decoration: none; }
+  .rt-preview__act > .work-card-share > button[data-card-copy] { flex-basis: 4.75rem; padding-inline: 6px; white-space: nowrap; }
   .rt-preview__size,
   .rt-preview__hint { margin: 0; color: var(--ds-ink-soft); font-size: 1rem; }
   .rt-preview__more { justify-self: start; }
@@ -1659,10 +1661,9 @@ html:has(.rt-pick-bar:not([hidden])) { scroll-padding-bottom: calc(var(--rt-pick
   .work-doc:has(> .rt-print-sheet img) > :not(.rt-print-sheet) { display: none !important; }
   .rt-print-sheet { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 6mm; break-inside: avoid; }
   .rt-print-sheet img { display: block; flex: 0 0 auto; width: 150mm; max-width: 100%; height: auto; border: 0.3mm solid var(--ds-edge); }
-  .rt-print-sheet[data-count="2"] img { width: 88mm; }
-  /* 한 건씩(거래마다 한 장, 2026-11-30): 3 ~ 6장도 A4 한 장에 둔다(4장은 2 × 2, 3·5·6장은 한 줄에 3장). */
-  .rt-print-sheet[data-count="4"] img { width: 88mm; }
-  .rt-print-sheet:is([data-count="3"], [data-count="5"], [data-count="6"]) img { width: 58mm; }
+  /* 실거래가 A4 인쇄 판(2026-12-15 사용자 답 "괜찮아, 표 한 장으로 해"): 담은 거래 모두를 그린 세로 긴 표 한 장(186×273mm 비율)을 인쇄 영역 높이에 맞춘다.
+     높이를 270mm로 3mm 덜 써서 반올림으로 둘째 쪽이 생기지 않게 한다(폭은 약 184mm로 186mm 안). */
+  .rt-print-sheet[data-a4] img { width: auto; height: 270mm; max-width: 100%; object-fit: contain; }
 }
 
 /* 홍보 종이(보드 45번 C): 거래 완료 알림 그림·명함 A안 흰 종이.
