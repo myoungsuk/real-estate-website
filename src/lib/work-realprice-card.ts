@@ -2,9 +2,10 @@
 // canvas 1080×1350에 그리고 toDataURL('image/png')로 내려받는다(설계서 22.10절). 그림 자료는 src/lib/work/realprice-promo.mjs의
 // promoCards()가 만들고, 이 파일은 그리기만 한다(서버 요청·브라우저 저장 없음). 신고가는 색만이 아니라 "▲ 신고가" 글자로 알린다.
 // 모양: 기본(흰 바탕·남색 줄) · 깔끔 카드(회색 바탕에 흰 둥근 칸) · 잡지(위 띠가 로고 산호색) · 다크(남색 바탕·밝은 산호색 금액).
-// 담는 방식(2026-11-30): layout이 없으면 지금 그대로(1건은 한 건 모양, 여러 건은 줄 모양), "table"이면 표 한 장, "each"는 거래마다 한 건 모양.
+// 담는 방식(2026-11-30): layout이 없으면 지금 그대로(1건은 한 건 모양, 여러 건은 줄 모양), "table"이면 표(한 장에 6줄까지), "each"는 거래마다 한 건 모양.
 // 최근 거래(넣을 것에서 켰을 때만 recent가 옴): 한 건 모양은 칸 3개 아래 목록, 줄 모양은 설명 줄 아래 한 줄(2건까지), 표는 그 거래 줄 아래 한 줄.
-import { PROMO_BASIS_LABEL, PROMO_CARD_SIZE, priceSplit } from "./work/realprice-promo.mjs";
+// A4 인쇄 판(layout "print", 2026-12-15 사용자 답 "괜찮아, 표 한 장으로 해"(13:52:16)): 표와 같은 그리기를 세로가 긴 판(PROMO_PRINT_SIZE)에 한다.
+import { PROMO_CARD_SIZE, PROMO_PRINT_SIZE, priceSplit } from "./work/realprice-promo.mjs";
 import { sparkGeometry } from "./work/realprice-insight-view.mjs";
 // 줄 나누기·글·가로줄·로고 자르기는 업무 카드 공통 파일(보드 45번 C)에서 가져온다.
 import { CARD_COLORS, font, hline, loadLogo, text, width, type Logo, type Pen } from "./work-card-draw";
@@ -23,7 +24,7 @@ type Flow = {
 type CardItem = { name: string; dong: string; kind: string; high: boolean; presale: boolean; up: string; price: Price; priceText: string; area: string; floor: string; date: string; prev: string; flow?: Flow | null; recent?: string[] };
 type Office = { name: string; representative: string; address: string; mobile: string; registrationNumber: string };
 export type PromoStyle = "basic" | "clean" | "magazine" | "dark";
-export type PromoLayout = "table" | "each";
+export type PromoLayout = "table" | "each" | "print";
 export type PromoCard = {
   layout?: PromoLayout;
   title: string;
@@ -31,8 +32,6 @@ export type PromoCard = {
   areaLabel: string;
   range: string;
   items: CardItem[];
-  source: string[];
-  basis: string;
   style: PromoStyle;
   office: Office;
 };
@@ -46,8 +45,6 @@ const MAXW = W - PAD * 2;
 const C = CARD_COLORS;
 const HIGH_LABEL = "▲ 신고가";
 const PRESALE_LABEL = "분양권";
-const NOTE_PX = 24; // 아래 칸 위 출처·흐름 기준 줄: 카드에서 가장 작은 글(소재지)과 같은 크기
-const NOTE_GAP = 16; // 출처·흐름 기준 줄과 아래 칸 회색 선 사이
 const RECENT_LABEL = "최근 거래";
 const RECENT_ROW_MAX = 2; // 줄 모양 한 줄에 넣는 최근 거래 수(한 건 모양·표는 받은 만큼, 3건까지)
 const BAND_YELLOW = "#FFEFB8"; // 잡지 머리 띠: 연한 노랑(2026-11-24 사용자 요청 "바탕색은 좀더 연하거나 노란색 계열", 그 전 산호 #F06951)
@@ -173,6 +170,9 @@ function spark(pen: Pen, t: Theme, flow: Flow, x: number, y: number, w: number, 
   ctx.restore();
 }
 
+// 표로 그리는 판: 표 한 장(그림)과 A4 인쇄 판.
+const isTable = (card: PromoCard) => card.layout === "table" || card.layout === "print";
+
 // 재기만 하고 그리지 않는다(아래 칸 높이·깔끔 카드 흰 칸 높이를 먼저 잴 때).
 function measure<T>(pen: Pen, fn: () => T): T {
   const was = pen.draw;
@@ -196,7 +196,7 @@ function head(pen: Pen, card: PromoCard, t: Theme, s: number) {
       line(pen, card.areaLabel, PAD, y + chipH / 2 + 1, chipPx, { weight: 800, color: t.chipInk });
     }
     y += chipH + Math.round(26 * s);
-    if (card.items.length === 1 && card.layout !== "table") y = text(pen, card.title, PAD, y, { px: Math.round(66 * s), weight: 800, color: t.ink, lh: 1.14 });
+    if (card.items.length === 1 && !isTable(card)) y = text(pen, card.title, PAD, y, { px: Math.round(66 * s), weight: 800, color: t.ink, lh: 1.14 });
     else y -= Math.round(26 * s);
     return y;
   };
@@ -434,10 +434,10 @@ function markOf(logo: Logo): Mark {
 }
 
 // 아래 칸: 집 모양 + 상호(크고 굵게) / 대표·등록번호(작게) + 연락처(크게) / 소재지(작게). 사무소 명시사항 5항목이 모두 들어간다.
-// 그 위(회색 선 위)에 작은 글로 출처 두 줄(출처·받은 시각 / 계약일 기준·신고 기한·해제 제외)과 흐름 기준 줄(그 장에 흐름을 그린 거래가 있을 때만)을 둔다
-// (2026-11-25 사용자 요청 "출처랑 명함부분은 … 표에만 나오게끔". 2026-11-24 "완전히 뺌"으로 뺐던 출처 상자·흐름 기준 줄을 상자 없이 작은 글로 되돌림).
-// 글자는 카드에서 가장 작은 글(소재지 24px)과 같고 길면 줄을 나눈다(자르지 않음). 본문 글자를 줄여도 아래 칸 글자는 줄이지 않는다. 돌려주는 값은 작은 글의 위 끝이다.
-function foot(pen: Pen, card: PromoCard, t: Theme, logo: Logo) {
+// 그 위에 두던 작은 글(출처·받은 시각 줄, 계약일 기준·신고 기한·해제 제외 줄, 흐름 기준 줄)은 그림·인쇄 모두에서 뺐다(2026-12-15 사용자 답 '인쇄·그림 모두 뺌',
+// 2026-11-25 "출처랑 명함부분은 … 표에만 나오게끔"을 되돌림). 본문 글자를 줄여도 아래 칸 글자는 줄이지 않는다. 돌려주는 값은 회색 선의 위 끝이다.
+// height: 판 높이(카드 1350, A4 인쇄 판 PROMO_PRINT_SIZE.height).
+function foot(pen: Pen, card: PromoCard, t: Theme, logo: Logo, height: number) {
   const o = card.office;
   const markW = 76;
   const tx = PAD + markW + 20;
@@ -460,23 +460,21 @@ function foot(pen: Pen, card: PromoCard, t: Theme, logo: Logo) {
     }
     return y;
   };
-  const notes = (y0: number) => [...card.source, card.basis ? `${PROMO_BASIS_LABEL}: ${card.basis}` : ""].filter(Boolean)
-    .reduce((y, value) => text(pen, value, PAD, y, { px: NOTE_PX, color: t.soft, lh: 1.4 }), y0);
   const h = measure(pen, () => body(0));
-  const top = H - BOTTOM - h;
-  const noteTop = top - NOTE_GAP - measure(pen, () => notes(0));
-  notes(noteTop);
+  const top = height - BOTTOM - h;
   if (pen.draw) { pen.ctx.fillStyle = t.panel ? "#D7DCE1" : t.edge; pen.ctx.fillRect(PAD, top, MAXW, 2); }
   body(top);
-  return noteTop;
+  return top;
 }
 
 export type CardResult = { dataUrl: string; overflow: boolean; minBodyPx: number };
 
 // 그리기: 아래 칸 위로 본문이 넘치면 본문 글자를 5%씩 줄인다(80%까지). 그래도 넘치면 overflow로 알린다.
+// A4 인쇄 판(layout "print")은 같은 폭에 세로만 긴 판(PROMO_PRINT_SIZE)에 그린다.
 export async function renderPromoCard(canvas: HTMLCanvasElement, card: PromoCard): Promise<CardResult> {
+  const height = card.layout === "print" ? PROMO_PRINT_SIZE.height : H;
   canvas.width = W;
-  canvas.height = H;
+  canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas");
   const [logo] = await Promise.all([loadLogo(), document.fonts?.ready]);
@@ -485,15 +483,15 @@ export async function renderPromoCard(canvas: HTMLCanvasElement, card: PromoCard
   const layout = (pen: Pen, s: number, grow = 0) => {
     const hs = Math.min(1, s);
     const y = head(pen, card, t, hs) + Math.round(26 * hs);
-    if (card.layout === "table") return table(pen, card, t, s, y);
+    if (isTable(card)) return table(pen, card, t, s, y);
     return card.items.length === 1 ? one(pen, card, t, s, y, grow) : rows(pen, card, t, s, y);
   };
   const probe: Pen = { ctx, draw: false, minPx: 999, dy: 0, pad: PAD, maxW: MAXW };
-  const footTop = foot(probe, card, t, logo);
+  const footTop = foot(probe, card, t, logo, height);
   let scale = 1;
   let bottom = 0;
   // 여러 건은 아래 칸 위에 자리가 남으면 1.45배까지 키운다(3 + 2장처럼 줄이 적은 장의 빈 곳을 줄임). 넘치면 0.8배까지 줄인다.
-  const scales = card.items.length > 1 || card.layout === "table" ? [1.45, 1.35, 1.25, 1.15, 1.05, 1, 0.95, 0.9, 0.85, 0.8] : [1, 0.95, 0.9, 0.85, 0.8];
+  const scales = card.items.length > 1 || isTable(card) ? [1.45, 1.35, 1.25, 1.15, 1.05, 1, 0.95, 0.9, 0.85, 0.8] : [1, 0.95, 0.9, 0.85, 0.8];
   // 키운 배율은 1배보다 글을 더 자르면(말줄임이 늘면) 쓰지 않는다(금액 옆 설명 줄의 계약일이 잘리지 않게).
   cuts = 0;
   layout(probe, 1);
@@ -507,12 +505,12 @@ export async function renderPromoCard(canvas: HTMLCanvasElement, card: PromoCard
     if (bottom <= footTop - 20) break;
   }
   // 한 건 카드가 1배로 들어가고 자리가 남으면 흐름선을 최대 240px 키운다(아래 칸과 60px 띄움).
-  const grow = card.items.length === 1 && card.layout !== "table" && scale === 1 ? Math.min(240, Math.max(0, footTop - 60 - bottom)) : 0;
-  ctx.clearRect(0, 0, W, H);
+  const grow = card.items.length === 1 && !isTable(card) && scale === 1 ? Math.min(240, Math.max(0, footTop - 60 - bottom)) : 0;
+  ctx.clearRect(0, 0, W, height);
   ctx.fillStyle = t.bg;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, W, height);
   const pen: Pen = { ctx, draw: true, minPx: 999, dy: 0, pad: PAD, maxW: MAXW };
   bottom = layout(pen, scale, grow);
-  foot(pen, card, t, logo);
+  foot(pen, card, t, logo, height);
   return { dataUrl: canvas.toDataURL("image/png"), overflow: bottom > footTop - 20, minBodyPx: pen.minPx };
 }

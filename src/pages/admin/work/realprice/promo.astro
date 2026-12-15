@@ -7,6 +7,8 @@ import { PROMO_IDS_MAX, PROMO_LAYOUT_DEFAULT, PROMO_LAYOUTS, PROMO_PARTS_DEFAULT
 // 단계 P 실거래가 홍보물(P1-e, 운영자 시안 승인 2026-11-20 10:43:09: 카드 A안, 4 ~ 6건은 3건씩 최대 2장(2026-11-24부터 4건까지 한 장), 해시태그·카카오톡은 권하는 대로).
 // 2026-11-24 사용자 답(새 모양): 담은 거래 요약 → 카드 모양 4가지(처음 '기본') → 카드 그림 → 그림 저장 → 올릴 곳 단추 4개(누르면 그곳 글 복사, '✓ 복사됨').
 // 4건까지 한 장, 5 ~ 6건은 3건씩 두 장. 글 미리 보기는 접어 두고, 맨 아래에 A4 인쇄. 글·그림은 브라우저에서만 만들고 서버에 저장하지 않는다.
+// 2026-12-15: 담기 10건까지(모아 보기는 3건을 넘지 않게 고르게, 표는 6줄까지 한 장). A4 인쇄는 담는 방식과 상관없이 담은 거래 모두를 세로가 긴 표 한 장으로
+// 그린다(사용자 답 "괜찮아, 표 한 장으로 해"(13:52:16)). 그림·인쇄 아래 칸 위의 출처·받은 시각·계약일 기준·흐름 기준 줄은 뺐다(사용자 답 '인쇄·그림 모두 뺌').
 // 2026-11-30(중개날개 대조표 7.1절 3위): 카드 모양 아래 '담는 방식'(모아 보기·표 한 장·한 건씩)과 '넣을 것'(그래프·최근 거래). 고른 값은 화면 메모리에만 두고 글 4가지는 그대로다.
 const listHref = "/admin/work/realprice/";
 ---
@@ -24,7 +26,7 @@ const listHref = "/admin/work/realprice/";
       <span class="admin-stage-badge">국토교통부 공개 자료</span>
     </header>
 
-    <p class="work-doc__lead rt-promo__lead">담은 실거래(최대 {PROMO_IDS_MAX}건)로 올릴 그림과 글을 만듭니다. 숫자는 받은 자료 그대로이고, 그림에는 출처·받은 시각·사무소 명시사항이 자동으로 붙습니다(글에는 상호·연락처 한 줄만 붙습니다).</p>
+    <p class="work-doc__lead rt-promo__lead">담은 실거래(최대 {PROMO_IDS_MAX}건)로 올릴 그림과 글을 만듭니다. 숫자는 받은 자료 그대로이고, 그림에는 사무소 명시사항이 자동으로 붙습니다(글에는 상호·연락처 한 줄만 붙습니다).</p>
 
     <AdminPageHelp page="/admin/work/realprice/promo/" />
 
@@ -87,7 +89,7 @@ const listHref = "/admin/work/realprice/";
         <p class="rt-loading" role="status" data-promo-card-loading>카드 그림을 그리고 있습니다…</p>
         <div class="rt-promo__card-list" data-promo-card-list></div>
         <p class="rt-promo__warn" data-promo-card-warn hidden>글이 길어 그림 아래 칸과 겹칠 수 있습니다. 그림을 확인해 주세요.</p>
-        <p class="work-help">1080×1350 PNG(인스타그램 세로 피드 크기)입니다. 모아 보기는 5건부터 두 장으로 나눕니다.</p>
+        <p class="work-help">1080×1350 PNG(인스타그램 세로 피드 크기)입니다. 모아 보기는 5건부터 한 장에 3건까지, 표 한 장은 7건부터 두 장으로 나눕니다.</p>
         <div class="rt-step__downloads" data-promo-downloads></div>
         <div class="work-card-share" data-promo-share></div>
 
@@ -100,7 +102,7 @@ const listHref = "/admin/work/realprice/";
             </button>
           ))}
         </div>
-        <p class="rt-places__post" id="promo-post" data-promo-step-post>그림을 저장한 뒤 올릴 곳 단추를 누르면 그곳에 맞춘 글이 복사됩니다(출처·명시사항은 그림에 있고, 글에는 상호·연락처 한 줄만).</p>
+        <p class="rt-places__post" id="promo-post" data-promo-step-post>그림을 저장한 뒤 올릴 곳 단추를 누르면 그곳에 맞춘 글이 복사됩니다(명시사항은 그림에 있고, 글에는 상호·연락처 한 줄만).</p>
         <p class="admin-form-status" role="status" aria-live="polite" data-promo-status></p>
 
         <details class="rt-promo__fold" data-promo-text-fold>
@@ -112,12 +114,12 @@ const listHref = "/admin/work/realprice/";
 
         <div class="rt-promo__print">
           <button class="admin-secondary-button" type="button" data-promo-print disabled>종이로 뽑기(A4)</button>
-          <p class="work-help">카드 그림만 A4 한 장에 나옵니다. PDF가 필요하면 인쇄 창에서 'PDF로 저장'을 고르세요.</p>
+          <p class="work-help">담은 거래가 모두 표 한 장으로 A4 한 장에 나옵니다(담는 방식과 상관없이). PDF가 필요하면 인쇄 창에서 'PDF로 저장'을 고르세요.</p>
         </div>
       </section>
     </div>
 
-    <div class="rt-print-sheet" data-promo-sheet></div>
+    <div class="rt-print-sheet" data-promo-sheet data-a4></div>
   </div>
 
   <script>
@@ -136,6 +138,7 @@ const listHref = "/admin/work/realprice/";
       priceText,
       promoCards,
       promoFileName,
+      promoPrintCard,
       promoSteps,
       promoTexts,
       textCount,
@@ -283,12 +286,12 @@ const listHref = "/admin/work/realprice/";
       }
 
       // 카드 그림: 크게 보기 그림과 ① 저장 링크(data 주소, CSP img-src에 blob이 없어 data를 쓴다). 서버 값은 textContent·속성으로만 넣는다.
-      async function drawCards(cards: PromoCard[], seq: number) {
+      // printCard: A4 인쇄 판(담은 거래 모두 표 한 장). 인쇄 창에서 바로 뽑아도 나오게 미리 그려 인쇄 칸에 넣어 둔다.
+      async function drawCards(cards: PromoCard[], printCard: PromoCard | null, seq: number) {
         const canvas = document.createElement("canvas");
         const today = todayInKorea();
         const figures: HTMLElement[] = [];
         const links: HTMLElement[] = [];
-        const prints: HTMLImageElement[] = [];
         const shared: CardImage[] = [];
         let overflow = false;
         for (const [index, card] of cards.entries()) {
@@ -324,9 +327,14 @@ const listHref = "/admin/work/realprice/";
           linkFile.textContent = name;
           wrap.append(link, linkFile);
           links.push(wrap);
+        }
+        const prints: HTMLImageElement[] = [];
+        if (printCard) {
+          const result = await renderPromoCard(canvas, printCard);
+          if (seq !== drawSeq) return;
           const printed = document.createElement("img");
           printed.src = result.dataUrl;
-          printed.alt = image.alt;
+          printed.alt = `A4 인쇄 표: ${printCard.title}`;
           prints.push(printed);
         }
         cardList.replaceChildren(...figures);
@@ -337,7 +345,6 @@ const listHref = "/admin/work/realprice/";
           status.dataset.state = state;
         }));
         sheet.replaceChildren(...prints);
-        sheet.dataset.count = String(cards.length);
         cardWarn.hidden = !overflow;
         cardLoading.hidden = true;
         printButton.disabled = false;
@@ -361,10 +368,11 @@ const listHref = "/admin/work/realprice/";
             notice.hidden = false;
           }
         }
-        const cards = promoCards({ ...cardInput, style: selectedStyle(), layout: selectedLayout(), parts, recent }) as PromoCard[];
+        const look = { ...cardInput, style: selectedStyle(), parts, recent };
+        const cards = promoCards({ ...look, layout: selectedLayout() }) as PromoCard[];
         cardTotal = cards.length;
         try {
-          await drawCards(cards, seq);
+          await drawCards(cards, promoPrintCard(look) as PromoCard | null, seq);
         } catch {
           if (seq === drawSeq) cardLoading.textContent = "카드 그림을 그리지 못했습니다. 화면을 새로 고쳐 주세요. 글은 그대로 복사할 수 있습니다.";
         }

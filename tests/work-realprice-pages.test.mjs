@@ -129,7 +129,7 @@ test("메뉴: 업무 도구 아래 단계에 '실거래가'를 더하고(2026-11
   assert.match(css, /\.admin-menu__subitem\[aria-current="true"\] \{[^}]*font-weight: 800;/u);
 });
 
-test("P1-e 홍보물: 목록 고르기는 메모리만(최대 6건·해제 막음), 홍보물 화면은 ids로 다시 읽고, 그림은 data 주소 PNG, A4는 인쇄 CSS", async () => {
+test("P1-e 홍보물: 목록 고르기는 메모리만(최대 10건·해제 막음), 홍보물 화면은 ids로 다시 읽고, 그림은 data 주소 PNG, A4는 인쇄 CSS", async () => {
   const [index, promo, card, promoLib, css, draw, promoLoad] = await Promise.all([
     readSource(PAGES[0]),
     readSource(PAGES[2]),
@@ -152,7 +152,11 @@ test("P1-e 홍보물: 목록 고르기는 메모리만(최대 6건·해제 막�
   assert.match(promoLoad, /const selection = promoSelection\(data\);/u, "해제·찾지 못한 거래는 빼고 알림");
   assert.match(promoLoad, /blocked: promoBlockReason\(input\)/u, "명시사항·받은 시각이 없으면 막음");
   assert.match(promo, /link\.download = name;/u);
-  assert.match(promo, /<div class="rt-print-sheet" data-promo-sheet><\/div>/u);
+  // 2026-12-15 사용자 답 "괜찮아, 표 한 장으로 해": A4는 담는 방식과 상관없이 표 한 장(promoPrintCard) 그림 하나를 인쇄 영역 높이에 맞춘다.
+  assert.match(promo, /<div class="rt-print-sheet" data-promo-sheet data-a4><\/div>/u);
+  assert.match(promo, /promoCards\(\{ \.\.\.look, layout: selectedLayout\(\) \}\)[\s\S]*promoPrintCard\(look\)/u, "홍보물 화면: 인쇄 판은 그림과 같은 모양·넣을 것");
+  assert.match(index, /promoCards\(\{ \.\.\.drawn, layout: previewLayout\(\) \}\)[\s\S]*promoPrintCard\(drawn\)/u, "미리보기 칸: 인쇄 판은 그림과 같은 모양·넣을 것");
+  assert.match(css, /\.rt-print-sheet\[data-a4\] img \{ width: auto; height: 270mm; max-width: 100%; object-fit: contain; \}/u, "A4 한 장 높이");
   assert.match(card, /canvas\.toDataURL\("image\/png"\)/u, "CSP img-src에 blob이 없어 data 주소");
   assert.doesNotMatch(`${card}\n${promo}\n${index}`, /createObjectURL|blob:/u);
   // 로고 읽기는 업무 카드 공통 파일로 옮겼다(보드 45번 C). 카드는 그 함수를 가져다 쓴다.

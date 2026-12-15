@@ -563,15 +563,15 @@ test("P1-e ids: 보낸 순서로 돌려주고 같은 ID는 합침, 못 찾은 ID
   assert.deepEqual([none.status, none.json.data.items, none.json.data.missing, none.json.data.receivedAt], [200, [], [absent], null]);
 });
 
-test("P1-e ids 검사: 빈 값·형식 틀림·7개·ids 두 번·목록 매개변수와 함께면 400 VALIDATION_FAILED(칸 이름만), 값은 SQL에 이어 붙이지 않음", async () => {
+test("P1-e ids 검사: 빈 값·형식 틀림·11개(2026-12-15 상한 6 → 10)·ids 두 번·목록 매개변수와 함께면 400 VALIDATION_FAILED(칸 이름만), 값은 SQL에 이어 붙이지 않음", async () => {
   const { db, keys } = idsFixture();
   const env = stagePEnv(db);
-  const seven = Array.from({ length: 7 }, (_, index) => `sale:202610:${String(index).padStart(20, "0")}:0`).join(",");
+  const eleven = Array.from({ length: 11 }, (_, index) => `sale:202610:${String(index).padStart(20, "0")}:0`).join(",");
   for (const [query, fields] of [
     ["?ids=", ["ids"]],
     ["?ids=sale:202610:xyz:1", ["ids"]],
     [`?ids=${keys.high},`, ["ids"]],
-    [`?ids=${seven}`, ["ids"]],
+    [`?ids=${eleven}`, ["ids"]],
     [`?ids=${encodeURIComponent(`${keys.high}' OR '1'='1`)}`, ["ids"]],
     [`?ids=${keys.high}&ids=${keys.rent}`, ["ids"]],
     [`?ids=${keys.high}&kind=sale`, ["ids", "kind"]],
@@ -584,6 +584,8 @@ test("P1-e ids 검사: 빈 값·형식 틀림·7개·ids 두 번·목록 매개�
   }
   const six = [keys.prior, keys.high, keys.rent, keys.cancelled, keys.presale, `rent:202611:${"0".repeat(20)}:9`].join(",");
   assert.equal((await trades(env, `?ids=${six}`)).status, 200, "6개는 됨");
+  const ten = [six, ...[10, 11, 12, 13].map((n) => `rent:202611:${"0".repeat(20)}:${n}`)].join(",");
+  assert.equal((await trades(env, `?ids=${ten}`)).status, 200, "10개는 됨(없는 ID는 missing)");
   assert.equal((await trades(env, `?ids=${keys.high}&unknown=1`)).status, 200, "모르는 매개변수는 목록처럼 무시");
   const plan = rows(freshDb().database, `EXPLAIN QUERY PLAN ${REALPRICE_TRADES_BY_IDS_SQL}`, JSON.stringify([keys.high])).map((row) => row.detail);
   assert.ok(plan.some((detail) => detail.startsWith("SEARCH rt_trades USING PRIMARY KEY (trade_key=?)")), plan.join("\n"));
