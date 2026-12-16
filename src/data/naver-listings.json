@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-15",
+  "checkedAt": "2026-12-16",
   "items": [
     {
       "id": "2645736151",
@@ -260,7 +260,7 @@
       "tradeType": "sale",
       "priceLabel": "3억 9,000",
       "areaLabel": "81㎡ · 전용 59.94㎡",
-      "floorLabel": "고/29층",
+      "floorLabel": "22/29층",
       "direction": null,
       "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
       "registeredAt": "2026-11-23",
@@ -926,20 +926,6 @@
       "url": "https://fin.land.naver.com/articles/2666292973"
     },
     {
-      "id": "2666293240",
-      "title": "리더스시티 5블록 506동",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "4억 7,000",
-      "areaLabel": "100㎡ · 전용 74.52㎡",
-      "floorLabel": "8/28층",
-      "direction": null,
-      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
-      "registeredAt": "2026-12-07",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2666293240"
-    },
-    {
       "id": "2666616362",
       "title": "어진마을 102동",
       "propertyType": "아파트",
@@ -1044,7 +1030,7 @@
       "tradeType": "sale",
       "priceLabel": "3억 7,500",
       "areaLabel": "111㎡ · 전용 84.98㎡",
-      "floorLabel": "중/21층",
+      "floorLabel": "12/21층",
       "direction": null,
       "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
       "registeredAt": "2026-12-10",
@@ -1120,20 +1106,6 @@
       "registeredAt": "2026-12-11",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2667364973"
-    },
-    {
-      "id": "2667366372",
-      "title": "리더스시티 4블록 402동",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "4억 5,000",
-      "areaLabel": "99㎡ · 전용 74.52㎡",
-      "floorLabel": "13/29층",
-      "direction": null,
-      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
-      "registeredAt": "2026-12-11",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2667366372"
     },
     {
       "id": "2667367063",
@@ -1288,6 +1260,34 @@
       "registeredAt": "2026-12-14",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2667898995"
+    },
+    {
+      "id": "2668173790",
+      "title": "리더스시티 4블록 402동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억 5,000",
+      "areaLabel": "99㎡ · 전용 74.52㎡",
+      "floorLabel": "13/29층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-15",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2668173790"
+    },
+    {
+      "id": "2668174815",
+      "title": "리더스시티 5블록 506동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억 7,000",
+      "areaLabel": "100㎡ · 전용 74.52㎡",
+      "floorLabel": "8/28층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-15",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2668174815"
     }
   ]
 }
