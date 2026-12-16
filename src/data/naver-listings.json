@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-16",
+  "checkedAt": "2026-12-17",
   "items": [
     {
       "id": "2645736151",
@@ -1302,6 +1302,20 @@
       "registeredAt": "2026-12-15",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2668304653"
+    },
+    {
+      "id": "2668510421",
+      "title": "리더스시티 4블록",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "5억 4,000",
+      "areaLabel": "111㎡ · 전용 84㎡",
+      "floorLabel": "중/29층",
+      "direction": "남서향",
+      "summary": "조망 탁트여서 야구장이 한눈에 들어오는 집 시스템에어컨외...",
+      "registeredAt": "2026-12-16",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2668510421"
     }
   ]
 }
