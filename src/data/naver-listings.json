@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-17",
+  "checkedAt": "2026-12-18",
   "items": [
     {
       "id": "2645736151",
@@ -126,20 +126,6 @@
       "registeredAt": "2026-07-27",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2640120487"
-    },
-    {
-      "id": "2662315983",
-      "title": "리더스시티 5블록",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "3억 8,000",
-      "areaLabel": "81㎡ · 전용 59㎡",
-      "floorLabel": "8/29층",
-      "direction": "남서향",
-      "summary": "풀옵션 되어 있는 집, 거실, 주방 조망 예뻐요",
-      "registeredAt": "2026-11-17",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2662315983"
     },
     {
       "id": "2662769063",
@@ -1122,20 +1108,6 @@
       "url": "https://fin.land.naver.com/articles/2667777978"
     },
     {
-      "id": "2667888655",
-      "title": "리더스시티 4블록",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "5억 2,000",
-      "areaLabel": "111㎡ · 전용 84㎡",
-      "floorLabel": "4/29층",
-      "direction": "남서향",
-      "summary": "시스템에어컨, 중문등 풀옵선 입주협의 가능",
-      "registeredAt": "2026-12-14",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2667888655"
-    },
-    {
       "id": "2667897865",
       "title": "리더스시티 4블록",
       "propertyType": "아파트",
@@ -1302,6 +1274,20 @@
       "registeredAt": "2026-12-16",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2668381176"
+    },
+    {
+      "id": "2668623704",
+      "title": "리더스시티 4블록",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "5억 2,000",
+      "areaLabel": "111㎡ · 전용 84㎡",
+      "floorLabel": "4/29층",
+      "direction": "남서향",
+      "summary": "시스템에어컨, 중문등 풀옵선 입주협의 가능",
+      "registeredAt": "2026-12-17",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2668623704"
     }
   ]
 }
