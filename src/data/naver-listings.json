@@ -268,20 +268,6 @@
       "url": "https://fin.land.naver.com/articles/2663672512"
     },
     {
-      "id": "2662988059",
-      "title": "신흥SK뷰 108동",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "6억",
-      "areaLabel": "113㎡ · 전용 84.97㎡",
-      "floorLabel": "저/33층",
-      "direction": null,
-      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
-      "registeredAt": "2026-11-20",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2662988059"
-    },
-    {
       "id": "2662772860",
       "title": "리더스시티 4블록 402동",
       "propertyType": "아파트",
@@ -302,7 +288,7 @@
       "tradeType": "sale",
       "priceLabel": "3억 6,000",
       "areaLabel": "111㎡ · 전용 84.98㎡",
-      "floorLabel": "저/7층",
+      "floorLabel": "2/7층",
       "direction": null,
       "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
       "registeredAt": "2026-11-19",
@@ -450,20 +436,6 @@
       "url": "https://fin.land.naver.com/articles/2662489325"
     },
     {
-      "id": "2662131366",
-      "title": "리더스시티 4블록 402동",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "3억 8,500",
-      "areaLabel": "80㎡ · 전용 59.94㎡",
-      "floorLabel": "7/29층",
-      "direction": null,
-      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
-      "registeredAt": "2026-11-16",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2662131366"
-    },
-    {
       "id": "2663426060",
       "title": "대전르에브스위첸1단지",
       "propertyType": "아파트분양권",
@@ -574,20 +546,6 @@
       "registeredAt": "2026-11-25",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2663985354"
-    },
-    {
-      "id": "2663985852",
-      "title": "리더스시티 4블록 403동",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "3억 8,000",
-      "areaLabel": "79㎡ · 전용 59.64㎡",
-      "floorLabel": "24/29층",
-      "direction": null,
-      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
-      "registeredAt": "2026-11-25",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2663985852"
     },
     {
       "id": "2663994060",
@@ -1316,6 +1274,34 @@
       "registeredAt": "2026-12-16",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2668510421"
+    },
+    {
+      "id": "2668378998",
+      "title": "리더스시티 4블록 403동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "3억 8,000",
+      "areaLabel": "79㎡ · 전용 59.64㎡",
+      "floorLabel": "24/29층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-16",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2668378998"
+    },
+    {
+      "id": "2668381176",
+      "title": "신흥SK뷰 108동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "6억",
+      "areaLabel": "113㎡ · 전용 84.97㎡",
+      "floorLabel": "9/33층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-16",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2668381176"
     }
   ]
 }
