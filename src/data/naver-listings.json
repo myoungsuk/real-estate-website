@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-18",
+  "checkedAt": "2026-12-19",
   "items": [
     {
       "id": "2645736151",
@@ -1204,6 +1204,20 @@
       "registeredAt": "2026-12-17",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2668626319"
+    },
+    {
+      "id": "2668818712",
+      "title": "리더스시티 5블록",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "3억 8,000",
+      "areaLabel": "81㎡ · 전용 59㎡",
+      "floorLabel": "8/29층",
+      "direction": "남서향",
+      "summary": "풀옵션 되어 있는 집, 거실, 주방 조망 예뻐요",
+      "registeredAt": "2026-12-18",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2668818712"
     }
   ]
 }
