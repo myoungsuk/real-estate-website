@@ -15,6 +15,20 @@
     }
   },
   {
+    "id": "youtube-keltb1xp1yk",
+    "type": "youtube",
+    "youtubeFormat": "short",
+    "status": "published",
+    "title": "대전 동구 천동 부동산 ㅣ 리더스시티행복한부동산 소개 #shorts #대전부동산 #대전동구부동산 #리더스시티 #행복한부동산 #대전아파트분양",
+    "summary": "공식 YouTube 채널에서 “대전 동구 천동 부동산 ㅣ 리더스시티행복한부동산 소개 #shorts #대전부동산 #대전동구부동산 #리더스시티 #행복한부동산 #대전아파트분양” Shorts를 확인해 보세요.",
+    "url": "https://www.youtube.com/watch?v=keltb1XP1Yk",
+    "publishedAt": "2026-12-19",
+    "thumbnail": {
+      "src": "/images/youtube/keltb1XP1Yk.webp",
+      "alt": "대전 동구 천동 부동산 ㅣ 리더스시티행복한부동산 소개 #shorts #대전부동산 #대전동구부동산 #리더스시티 #행복한부동산 #대전아파트분양 YouTube Shorts 썸네일"
+    }
+  },
+  {
     "id": "naver-blog-224521624918",
     "type": "blog",
     "status": "published",
