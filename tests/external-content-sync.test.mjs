@@ -72,6 +72,18 @@ test("네이버 RSS에서 공식 logNo·제목·게시일·썸네일을 정규�
   assert.match(item.thumbnailUrl, /^https:\/\/blogthumb\.pstatic\.net\//u);
 });
 
+test("대표 그림이 동영상 썸네일인 네이버 글도 받고, 네이버가 아닌 그림 주소는 계속 거부한다", () => {
+  const image = "https://blogthumb.pstatic.net/example/new-post.png?type=s3";
+  const video = "https://phinf.pstatic.net/image.nmv/blog_2026_12_19_300/example_10.jpg?type=f480x480";
+  assert.ok(naverRss.includes(image));
+  const [item] = parseNaverBlogFeed(naverRss.replace(image, video));
+  assert.equal(item.thumbnailUrl, video);
+  assert.throws(
+    () => parseNaverBlogFeed(naverRss.replace(image, "https://phinf.pstatic.net.example.com/image.nmv/a.jpg")),
+    /허용된 HTTPS 호스트가 아닙니다/u,
+  );
+});
+
 test("네이버 RSS의 승인 블로그 ID 불일치를 거부한다", () => {
   const wrongFeed = naverRss.replaceAll("p5468300", "another-blog");
   assert.throws(() => parseNaverBlogFeed(wrongFeed), /승인된 블로그/u);

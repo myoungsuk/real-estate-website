@@ -9,6 +9,7 @@ export const YOUTUBE_CHANNEL_ID = "UCuOZDnM5vxOZELDgu-y-hNg";
 export const BLOG_THUMBNAIL_HOSTS = new Set([
   "blogfiles.pstatic.net",
   "blogthumb.pstatic.net",
+  "phinf.pstatic.net", // 글의 대표 그림이 동영상일 때 RSS가 주는 썸네일 주소
   "postfiles.pstatic.net",
   "ssl.pstatic.net",
 ]);
