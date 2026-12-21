@@ -36,12 +36,12 @@ export async function expectOneLineChoices(page, label) {
   expect(names, `${label}: 긴 단추도 눌러 봄`).toEqual(expect.arrayContaining(["다세대주택", "위반건축물"]));
   return names;
 }
-// 매매 아파트(층 숫자가 있는 것) 4건, 월세 아파트 1건, 분양권 1건을 공개 목록에서 고른다.
+// 매매 아파트(층 숫자와 방향이 있는 것, 방향이 비면 화면이 그림을 만들지 않음) 4건, 월세 아파트 1건, 분양권 1건을 공개 목록에서 고른다.
 // 이 화면은 빌드 때 공개 naver-listings.json으로 그려져 가상 매물을 넣을 수 없고, 매물은 매일 부동산뱅크 동기화로 바뀐다.
 // 그래서 번호를 박지 않고 조건으로 고르며, 모자라면 그 시험(또는 그 대목)만 까닭을 남기고 건너뛴다.
 // 잠금 규칙(분양권 잠금·매매와 월세 섞지 않음·3건 상한)은 tests/work-listing-paper.test.mjs가 가상 매물로 늘 본다.
 export const SHORT_OF = (what, count) => `공개 매물에 ${what}이(가) ${count}건 모자라 건너뜀(매물 동기화로 바뀜, 잠금 규칙은 tests/work-listing-paper.test.mjs가 봄)`;
-export const saleApartments = naver.items.filter((item) => item.tradeType === "sale" && item.propertyType === "아파트" && /^\d+\/\d+층$/u.test(item.floorLabel ?? ""));
+export const saleApartments = naver.items.filter((item) => item.tradeType === "sale" && item.propertyType === "아파트" && /^\d+\/\d+층$/u.test(item.floorLabel ?? "") && item.direction);
 export const rentApartment = naver.items.find((item) => item.tradeType !== "sale" && item.propertyType === "아파트");
 export const presale = naver.items.find((item) => item.propertyType === "아파트분양권");
 
