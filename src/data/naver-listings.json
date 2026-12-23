@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-23",
+  "checkedAt": "2026-12-24",
   "items": [
     {
       "id": "2645736151",
@@ -140,90 +140,6 @@
       "registeredAt": "2026-11-23",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2663672512"
-    },
-    {
-      "id": "2663426060",
-      "title": "대전르에브스위첸1단지",
-      "propertyType": "아파트분양권",
-      "tradeType": "sale",
-      "priceLabel": "4억 6,310",
-      "areaLabel": "84㎡ · 전용 59㎡",
-      "floorLabel": "22/29층",
-      "direction": "남동향",
-      "summary": "무피. 초등학교 상가가까운 생활 편리한 동 24층중 22층",
-      "registeredAt": "2026-11-23",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2663426060"
-    },
-    {
-      "id": "2663675101",
-      "title": "아침LH",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "4억 2,500",
-      "areaLabel": "154㎡ · 전용 118㎡",
-      "floorLabel": "12/22층",
-      "direction": "남동향",
-      "summary": "현관창문, 중간문, 보일러 교체 협의 입주 가능",
-      "registeredAt": "2026-11-23",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2663675101"
-    },
-    {
-      "id": "2663426349",
-      "title": "대전르에브스위첸1단지",
-      "propertyType": "아파트분양권",
-      "tradeType": "sale",
-      "priceLabel": "4억 3,590",
-      "areaLabel": "84㎡ · 전용 59㎡",
-      "floorLabel": "7/29층",
-      "direction": "남동향",
-      "summary": "초등학교 상가 가까운 생활편리한동",
-      "registeredAt": "2026-11-23",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2663426349"
-    },
-    {
-      "id": "2663426870",
-      "title": "대전르에브스위첸1단지",
-      "propertyType": "아파트분양권",
-      "tradeType": "sale",
-      "priceLabel": "4억 5,290",
-      "areaLabel": "84㎡ · 전용 59㎡",
-      "floorLabel": "10/26층",
-      "direction": "남동향",
-      "summary": "갤러리가든뷰 초등학교 통학편리한동",
-      "registeredAt": "2026-11-23",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2663426870"
-    },
-    {
-      "id": "2663426627",
-      "title": "위드힐",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "3억 7,500",
-      "areaLabel": "111㎡ · 전용 84㎡",
-      "floorLabel": "24/27층",
-      "direction": "남동향",
-      "summary": "조망 좋은 남동향 공실, 즉시입주 협의 가능",
-      "registeredAt": "2026-11-23",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2663426627"
-    },
-    {
-      "id": "2663426225",
-      "title": "대전르에브스위첸1단지",
-      "propertyType": "아파트분양권",
-      "tradeType": "sale",
-      "priceLabel": "4억 4,630",
-      "areaLabel": "85㎡ · 전용 59㎡",
-      "floorLabel": "8/29층",
-      "direction": "남서향",
-      "summary": "귀한 B타입 무피 조망 좋은 집입니다",
-      "registeredAt": "2026-11-23",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2663426225"
     },
     {
       "id": "2663985354",
