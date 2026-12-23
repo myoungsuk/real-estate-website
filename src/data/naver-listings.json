@@ -1302,6 +1302,20 @@
       "registeredAt": "2026-12-22",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2669560924"
+    },
+    {
+      "id": "2669713766",
+      "title": "리더스시티 5블록 501동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "5억 6,000",
+      "areaLabel": "113㎡ · 전용 84.95㎡",
+      "floorLabel": "25/27층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-22",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2669713766"
     }
   ]
 }
