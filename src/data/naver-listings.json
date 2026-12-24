@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-24",
+  "checkedAt": "2026-12-25",
   "items": [
     {
       "id": "2645736151",
@@ -212,20 +212,6 @@
       "url": "https://fin.land.naver.com/articles/2665567809"
     },
     {
-      "id": "2665592668",
-      "title": "휴먼시아2단지",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "2억 6,000",
-      "areaLabel": "111㎡ · 전용 84㎡",
-      "floorLabel": "5/25층",
-      "direction": "남향",
-      "summary": "저층이지만 해잘들고 전망좋은 집입니다",
-      "registeredAt": "2026-12-03",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2665592668"
-    },
-    {
       "id": "2665593180",
       "title": "대전르에브스위첸1단지",
       "propertyType": "아파트분양권",
@@ -252,20 +238,6 @@
       "registeredAt": "2026-12-03",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2665592927"
-    },
-    {
-      "id": "2665592584",
-      "title": "리더스시티 4블록",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "5억 4,000",
-      "areaLabel": "111㎡ · 전용 84㎡",
-      "floorLabel": "19/29층",
-      "direction": "남동향",
-      "summary": "시스템에어컨6대설치 입주협의",
-      "registeredAt": "2026-12-03",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2665592584"
     },
     {
       "id": "2665591248",
@@ -574,20 +546,6 @@
       "registeredAt": "2026-12-10",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2667069305"
-    },
-    {
-      "id": "2667361808",
-      "title": "리더스시티 5블록",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "3억 8,000",
-      "areaLabel": "81㎡ · 전용 59㎡",
-      "floorLabel": "13/29층",
-      "direction": "남서향",
-      "summary": "시스템에어컨4대, 중문등 옵션 다수 설치",
-      "registeredAt": "2026-12-11",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2667361808"
     },
     {
       "id": "2667328805",
@@ -1218,6 +1176,48 @@
       "registeredAt": "2026-12-22",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2669713766"
+    },
+    {
+      "id": "2670145295",
+      "title": "휴먼시아2단지",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "2억 6,000",
+      "areaLabel": "111㎡ · 전용 84㎡",
+      "floorLabel": "5/25층",
+      "direction": "남향",
+      "summary": "공실 저층이지만 해잘들고 전망좋은 집입니다",
+      "registeredAt": "2026-12-24",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2670145295"
+    },
+    {
+      "id": "2670144251",
+      "title": "리더스시티 5블록",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "3억 8,000",
+      "areaLabel": "81㎡ · 전용 59㎡",
+      "floorLabel": "13/29층",
+      "direction": "남서향",
+      "summary": "시스템에어컨4대, 중문등 옵션 다수 설치",
+      "registeredAt": "2026-12-24",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2670144251"
+    },
+    {
+      "id": "2670167735",
+      "title": "위드힐",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "3억 7,500",
+      "areaLabel": "111㎡ · 전용 84㎡",
+      "floorLabel": "24/27층",
+      "direction": "남동향",
+      "summary": "조망 좋은 남동향 공실, 즉시입주",
+      "registeredAt": "2026-12-24",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2670167735"
     }
   ]
 }
