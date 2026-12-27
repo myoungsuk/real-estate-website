@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-26",
+  "checkedAt": "2026-12-27",
   "items": [
     {
       "id": "2645736151",
@@ -1204,6 +1204,20 @@
       "registeredAt": "2026-12-24",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2669989707"
+    },
+    {
+      "id": "2670322108",
+      "title": "리더스시티 4블록 407동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억 5,000",
+      "areaLabel": "98㎡ · 전용 74.96㎡",
+      "floorLabel": "저/27층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-26",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2670322108"
     }
   ]
 }
