@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-28",
+  "checkedAt": "2026-12-29",
   "items": [
     {
       "id": "2645736151",
@@ -448,20 +448,6 @@
       "registeredAt": "2026-12-08",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2666616710"
-    },
-    {
-      "id": "2666747874",
-      "title": "리더스시티 5블록 507동",
-      "propertyType": "아파트",
-      "tradeType": "jeonse",
-      "priceLabel": "3억",
-      "areaLabel": "81㎡ · 전용 59.94㎡",
-      "floorLabel": "중/29층",
-      "direction": null,
-      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
-      "registeredAt": "2026-12-08",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2666747874"
     },
     {
       "id": "2666979588",
@@ -1014,7 +1000,7 @@
       "title": "리더스시티 5블록 513동",
       "propertyType": "아파트",
       "tradeType": "sale",
-      "priceLabel": "5억 5,000",
+      "priceLabel": "5억 4,000",
       "areaLabel": "113㎡ · 전용 84.95㎡",
       "floorLabel": "고/28층",
       "direction": null,
@@ -1204,6 +1190,20 @@
       "registeredAt": "2026-12-26",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2670322108"
+    },
+    {
+      "id": "2670708391",
+      "title": "리더스시티 5블록 501동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "4억 6,000",
+      "areaLabel": "100㎡ · 전용 74.52㎡",
+      "floorLabel": "저/27층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-28",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2670708391"
     }
   ]
 }
