@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-29",
+  "checkedAt": "2026-12-30",
   "items": [
     {
       "id": "2645736151",
@@ -272,7 +272,7 @@
       "title": "신흥SK뷰 103동",
       "propertyType": "아파트",
       "tradeType": "monthly-rent",
-      "priceLabel": "1억/130",
+      "priceLabel": "5,000/150",
       "areaLabel": "113㎡ · 전용 84.97㎡",
       "floorLabel": "중/33층",
       "direction": null,
@@ -1204,6 +1204,34 @@
       "registeredAt": "2026-12-28",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2670708391"
+    },
+    {
+      "id": "2670862191",
+      "title": "리더스시티 5블록 502동",
+      "propertyType": "아파트",
+      "tradeType": "sale",
+      "priceLabel": "5억 9,000",
+      "areaLabel": "113㎡ · 전용 84.95㎡",
+      "floorLabel": "고/20층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-29",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2670862191"
+    },
+    {
+      "id": "2670937655",
+      "title": "리더스시티 5블록 505동",
+      "propertyType": "아파트",
+      "tradeType": "monthly-rent",
+      "priceLabel": "5,000/130",
+      "areaLabel": "113㎡ · 전용 84.96㎡",
+      "floorLabel": "고/29층",
+      "direction": null,
+      "summary": "네이버에 공개된 광고 매물입니다. 자세한 조건은 상세 화면에서 확인해 주세요.",
+      "registeredAt": "2026-12-29",
+      "source": "네이버페이 부동산",
+      "url": "https://fin.land.naver.com/articles/2670937655"
     }
   ]
 }
