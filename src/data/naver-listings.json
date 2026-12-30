@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-30",
+  "checkedAt": "2026-12-31",
   "items": [
     {
       "id": "2645736151",
@@ -1120,20 +1120,6 @@
       "registeredAt": "2026-12-22",
       "source": "네이버페이 부동산",
       "url": "https://fin.land.naver.com/articles/2669713766"
-    },
-    {
-      "id": "2670145295",
-      "title": "휴먼시아2단지",
-      "propertyType": "아파트",
-      "tradeType": "sale",
-      "priceLabel": "2억 6,000",
-      "areaLabel": "111㎡ · 전용 84㎡",
-      "floorLabel": "5/25층",
-      "direction": "남향",
-      "summary": "공실 저층이지만 해잘들고 전망좋은 집입니다",
-      "registeredAt": "2026-12-24",
-      "source": "네이버페이 부동산",
-      "url": "https://fin.land.naver.com/articles/2670145295"
     },
     {
       "id": "2670144251",

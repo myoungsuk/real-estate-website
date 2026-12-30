@@ -1,7 +1,7 @@
 {
   "version": 1,
   "officePath": "/r/info/503143",
-  "updatedAt": "2026-12-25",
+  "updatedAt": "2026-12-31",
   "items": [
     {
       "naverId": "2665567134",
@@ -118,10 +118,6 @@
     {
       "naverId": "2670144251",
       "bankId": "148379157"
-    },
-    {
-      "naverId": "2670145295",
-      "bankId": "148378411"
     },
     {
       "naverId": "2670167735",
